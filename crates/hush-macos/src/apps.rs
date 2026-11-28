@@ -140,14 +140,20 @@ pub(crate) fn installed(query: &str) -> Vec<AppInfo> {
     apps
 }
 
-/// The app the user is in: the owner of the frontmost normal window. The
-/// window server's list is always current and in front-to-back order;
-/// asking Accessibility for the focused app instead fails whenever that app
-/// is slow to answer (kAXErrorCannotComplete, seen with Electron apps).
+/// The app the user is in: the window server's front process, the one they
+/// switched to. The topmost window can belong to another app (one that
+/// ordered a window front without activating, or one whose window the lane
+/// just moved), and taking that app for the user's skipped the synthetic
+/// focus its clicks need (#199). Asking Accessibility for the focused app
+/// instead fails whenever that app is slow to answer (kAXErrorCannotComplete,
+/// seen with Electron apps). The owner of the topmost window stands in when
+/// the private symbol is missing.
 pub(crate) fn frontmost_pid() -> Option<i32> {
-    server::windows(Which::OnScreen)
-        .first()
-        .map(|window| window.pid)
+    crate::private::front_pid().or_else(|| {
+        server::windows(Which::OnScreen)
+            .first()
+            .map(|window| window.pid)
+    })
 }
 
 fn describe(app: &NSRunningApplication) -> AppInfo {
