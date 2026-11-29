@@ -20,7 +20,7 @@ final class Canvas: NSView {
   override func mouseDown(with e: NSEvent) { clicks += 1; window?.makeFirstResponder(self); let p = convert(e.locationInWindow, from: nil); log("canvas click \(clicks) at \(Int(p.x)),\(Int(p.y)) count \(e.clickCount) t=\(uptime())") }
   override func mouseUp(with e: NSEvent) { log("canvas release t=\(uptime())") }
   override func mouseDragged(with e: NSEvent) { let p = convert(e.locationInWindow, from: nil); log("canvas drag \(Int(p.x)),\(Int(p.y)) t=\(uptime())") }
-  override func keyDown(with e: NSEvent) { log("canvas key down \(e.charactersIgnoringModifiers ?? "") t=\(uptime())") }
+  override func keyDown(with e: NSEvent) { log("canvas key down \(e.charactersIgnoringModifiers ?? "") stamp=\(String(format: "%.3f", e.timestamp * 1000)) t=\(uptime())") }
   override func keyUp(with e: NSEvent) { log("canvas key up \(e.charactersIgnoringModifiers ?? "") t=\(uptime())") }
   override func rightMouseDown(with e: NSEvent) { log("canvas right click") }
   override func scrollWheel(with e: NSEvent) { log("canvas scroll dy \(e.scrollingDeltaY)") }
