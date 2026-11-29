@@ -15,8 +15,27 @@ pub(crate) const MARKER: i64 = 0x4855_5348;
 /// `kCGEventSourceUserData`.
 const SOURCE_USER_DATA: u32 = 42;
 
+/// Marks an event Hush is about to post, and stamps it with the moment Hush posts it. Left unstamped,
+/// the window server stamps it when it gets to it, and it falls behind for
+/// about 50 ms twice every 5 s (macOS 27.2, two displays): a note of a
+/// timeline told the app it came that late, though Hush posted it on time.
+/// Apps that time input (music apps, games, a page's `event.timeStamp`) read
+/// this stamp. Called right before every post.
 pub(crate) fn mark(event: &CGEvent) {
     CGEvent::set_integer_value_field(Some(event), CGEventField(SOURCE_USER_DATA), MARKER);
+    CGEvent::set_timestamp(Some(event), uptime_nanos());
+}
+
+/// Nanoseconds since boot on the clock event timestamps use, the one
+/// `NSEvent.timestamp` reports in seconds.
+fn uptime_nanos() -> u64 {
+    let mut now = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: valid out-pointer; this clock always exists on macOS.
+    unsafe { libc::clock_gettime(libc::CLOCK_UPTIME_RAW, &raw mut now) };
+    now.tv_sec as u64 * 1_000_000_000 + now.tv_nsec as u64
 }
 
 /// Characters per key event. CGEventKeyboardSetUnicodeString takes up to
