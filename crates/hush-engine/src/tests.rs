@@ -2,6 +2,7 @@
 //! change when the engine acts on it, and which reports an event per change.
 
 use std::cell::RefCell;
+use std::time::Duration;
 use std::time::Instant;
 
 use hush_core::{
@@ -46,6 +47,9 @@ struct World {
     opens_on_cmd_n: bool,
     /// The second window is open; its Name field holds this text.
     second: Option<String>,
+    /// The document saves by itself (an autosave, another person's edit)
+    /// after this many event count checks, and reports an event.
+    saves_after_polls: u32,
     ops: Vec<String>,
     activity: Activity,
 }
@@ -232,7 +236,15 @@ impl Platform for Fake {
     }
 
     fn activity(&self, _app: &AppInfo) -> Activity {
-        self.world.borrow().activity
+        let mut world = self.world.borrow_mut();
+        if world.saves_after_polls > 0 {
+            world.saves_after_polls -= 1;
+            if world.saves_after_polls == 0 {
+                world.saved = true;
+                world.activity.events += 1;
+            }
+        }
+        world.activity
     }
 
     fn perform(&self, _app: &AppInfo, window: &WindowInfo, op: Op<'_, H>) -> Result<()> {
@@ -422,6 +434,38 @@ fn wait_for_text_returns_once_it_appears() {
         .act("Editor", None, &steps(&["wait text \"nope\" within 0.1s"]))
         .unwrap();
     assert!(timeout.contains("stopped at step 1"), "{timeout}");
+}
+
+#[test]
+fn wait_change_returns_with_what_changed_once_the_app_changes() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().saves_after_polls = 20;
+    let started = std::time::Instant::now();
+    let report = engine
+        .act("Editor", None, &steps(&["wait change within 10s"]))
+        .unwrap();
+    assert!(report.starts_with("# 1/1 steps"), "{report}");
+    assert!(report.contains("- b1 button \"Save\""), "{report}");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "it answered on the event, not the deadline"
+    );
+}
+
+#[test]
+fn wait_change_on_an_element_ignores_the_rest_of_the_window() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().saves_after_polls = 5;
+    let report = engine
+        .act("Editor", None, &steps(&["wait change t1 within 0.3s"]))
+        .unwrap();
+    assert!(report.contains("nothing changed in 0.3 s"), "{report}");
+    let missing = engine
+        .act("Editor", None, &steps(&["wait change field \"Nope\""]))
+        .unwrap();
+    assert!(missing.contains("can't change"), "{missing}");
 }
 
 #[test]

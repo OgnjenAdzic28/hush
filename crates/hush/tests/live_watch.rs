@@ -1,0 +1,63 @@
+//! `wait change` on a real app: one engine waits while another, as a second
+//! agent or the app's own work would, changes the fixture's window.
+//!
+//! cargo test -p hush --release --test live_watch -- --ignored --nocapture
+
+#![cfg(target_os = "macos")]
+
+use std::time::{Duration, Instant};
+
+use hush_engine::{Engine, ObserveOptions};
+use hush_macos::MacPlatform;
+
+mod common;
+
+use common::{front, launch, reference};
+
+#[test]
+#[ignore = "opens a fixture window behind the user's apps and acts on it; needs the owner's go-ahead"]
+fn wait_change_wakes_on_the_change_and_reports_it() {
+    let mut waiter = Engine::new(MacPlatform::new().expect("Accessibility permission"));
+    let user_app = front(&waiter);
+    let fixture = launch(true);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let outline = loop {
+        match waiter.observe("HushFixture", ObserveOptions::default()) {
+            Ok(outline) => break outline,
+            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => panic!("the fixture never showed up ({error})"),
+        }
+    };
+    let increment = format!("click {}", reference(&outline, "button \"Increment\""));
+    let clicker = std::thread::spawn(move || {
+        let mut other = Engine::new(MacPlatform::new().unwrap());
+        // Gives the waiter time to start waiting.
+        std::thread::sleep(Duration::from_millis(500));
+        let clicked = Instant::now();
+        let report = other.act("HushFixture", None, &[increment]).unwrap();
+        assert!(!report.contains("stopped"), "{report}");
+        clicked
+    });
+    let report = waiter
+        .act("HushFixture", None, &["wait change within 10s".into()])
+        .unwrap();
+    let woke = Instant::now();
+    let clicked = clicker.join().unwrap();
+    println!("{report}\n(woke {:?} after the click)", woke - clicked);
+    assert!(report.starts_with("# 1/1 steps"), "{report}");
+    assert!(report.contains("~ "), "it reports what changed: {report}");
+    assert!(
+        woke - clicked < Duration::from_secs(1),
+        "it wakes on the change, not the deadline"
+    );
+    assert_eq!(
+        front(&waiter),
+        user_app,
+        "the user's front app never changed"
+    );
+    let log = std::fs::read_to_string(&fixture.log).unwrap_or_default();
+    assert!(
+        !log.contains("ACTIVATED"),
+        "the fixture was activated:\n{log}"
+    );
+}
