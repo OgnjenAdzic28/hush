@@ -78,7 +78,7 @@ act TextEdit ["type t1 \" Done.\"", "key cmd+s"]
 Steps: `click REF|X,Y`, `double REF`, `right REF`, `set REF VALUE`, `type [REF] TEXT`,
 `key COMBO [xN]`, `menu A > B`, `pick REF OPTION`, `select REF`, `focus REF`,
 `scroll REF up|down|left|right [N]`, `show REF`, `drag REF|X,Y to REF|X,Y`,
-`wait gone REF | REF | text "T" | 500ms [within 10s]`, `lane`, `unlane`.
+`wait gone REF | REF | text "T" | change [REF] | 500ms [within 10s]`, `lane`, `unlane`.
 
 Any `REF` can also be the element as its outline line shows it: `click button "Save"`,
 `type field[2] "Ada"`. Hush finds it when the step runs, so an agent can act on a window it never

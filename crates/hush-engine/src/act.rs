@@ -420,6 +420,9 @@ impl<P: Platform> Engine<P> {
             *dirty = true;
             return Ok(());
         }
+        if let Condition::Changed(element) = until {
+            return self.wait_for_change(app, window, element.as_ref(), deadline, within, dirty);
+        }
         loop {
             if let Condition::Settled = until {
                 let pace = self.paces.entry(app.pid.unwrap_or(0)).or_default();
@@ -450,6 +453,57 @@ impl<P: Platform> Engine<P> {
                 && self.platform.activity(app).events == before.events
             {
                 thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+
+    /// Waits until the window, or the part of it under `element`, reads
+    /// differently from now. Between reads it sleeps until the app reports
+    /// an accessibility event, so a long wait on a quiet app costs nothing
+    /// but the event count checks.
+    fn wait_for_change(
+        &mut self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        element: Option<&Element>,
+        deadline: Instant,
+        within: Duration,
+        dirty: &mut bool,
+    ) -> Result<()> {
+        // What the agent would read: the whole outline, or the element's
+        // part of it (`None` once it's gone, which counts as a change).
+        let look = |mirror: &Mirror<P::Handle>| -> Option<String> {
+            let Some(element) = element else {
+                return Some(mirror.current.render());
+            };
+            let r = match element {
+                Element::Ref(r) => Some(*r),
+                Element::Find(locator) => locator.find(&mirror.current.lines).ok(),
+            }?;
+            mirror.current.subtree(r).map(|view| view.render())
+        };
+        self.refresh(app, window, dirty)?;
+        let start = look(self.mirror(app, window));
+        if element.is_some() && start.is_none() {
+            return Err(Error::NotFound(
+                "that element isn't in the window, so it can't change; wait for it instead".into(),
+            ));
+        }
+        loop {
+            let before = self.platform.activity(app);
+            while Instant::now() < deadline && self.platform.activity(app).events == before.events {
+                thread::sleep(Duration::from_millis(2));
+            }
+            self.refresh(app, window, dirty)?;
+            if look(self.mirror(app, window)) != start {
+                *dirty = true;
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(Error::Failed(format!(
+                    "nothing changed in {:.1} s",
+                    within.as_secs_f64()
+                )));
             }
         }
     }
@@ -597,7 +651,7 @@ fn met<H: Clone + Eq + std::hash::Hash>(until: &Condition, mirror: &Mirror<H>) -
             r.and_then(|r| mirror.current.lines.iter().find(|line| line.r == r))
                 .is_some_and(|line| line.shows_value(wanted))
         }
-        Condition::Settled | Condition::Elapsed(_) => true,
+        Condition::Settled | Condition::Elapsed(_) | Condition::Changed(_) => true,
     }
 }
 

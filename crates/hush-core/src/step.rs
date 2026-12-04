@@ -50,6 +50,9 @@ pub enum Condition {
     /// `= on`, `= 40`), is this.
     Value(Element, String),
     Elapsed(Duration),
+    /// Something in the window, or in this element, is different from when
+    /// the wait began: a new message, a finished build, a dialog.
+    Changed(Option<Element>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -118,7 +121,7 @@ pub const DEFAULT_WAIT: Duration = Duration::from_secs(5);
 /// Syntax help for tool descriptions. Kept short: it rides on every request.
 pub const SYNTAX: &str = "click REF|X,Y · double REF · right REF · set REF VALUE · type [REF] TEXT · \
 key COMBO [xN] · menu A > B · pick REF OPTION · select REF · focus REF · \
-scroll REF up|down|left|right [N] · show REF · drag REF|X,Y to REF|X,Y (to a ref: takes its place) · wait gone REF|REF|REF = V|text \"T\"|500ms [within 10s] · \
+scroll REF up|down|left|right [N] · show REF · drag REF|X,Y to REF|X,Y (to a ref: takes its place) · wait gone REF|REF|REF = V|text \"T\"|change [REF]|500ms [within 10s, up to 10m] · \
 lane (move the window off screen, where it still renders and takes clicks; in the user's app, opens your own window there) · unlane (put it back) · \
 REF can also be an outline line's head: button \"Save\", field[2]";
 
@@ -324,6 +327,8 @@ impl Step {
                     Condition::Text(text) => format!("text {}", quote(text)),
                     Condition::Value(e, value) => format!("{} = {}", element(e), quote(value)),
                     Condition::Elapsed(time) => format!("{}ms", time.as_millis()),
+                    Condition::Changed(None) => "change".to_owned(),
+                    Condition::Changed(Some(e)) => format!("change {}", element(e)),
                 };
                 if *within == DEFAULT_WAIT {
                     format!("wait {condition}")
@@ -511,6 +516,8 @@ fn wait(rest: &str) -> Result<Step, String> {
         "" | "idle" => Condition::Settled,
         "gone" => Condition::Gone(only_element(after)?),
         "text" => Condition::Text(text(after)),
+        "change" if after.is_empty() => Condition::Changed(None),
+        "change" => Condition::Changed(Some(only_element(after)?)),
         _ if let Some((element, value)) = element_is_value(condition) => {
             Condition::Value(element, value)
         }
@@ -519,7 +526,7 @@ fn wait(rest: &str) -> Result<Step, String> {
             _ => Condition::Exists(only_element(condition).map_err(|_| {
                 bare_role(word).unwrap_or_else(|| {
                     format!(
-                        "wait needs gone REF, REF, REF = VALUE, text \"T\" or a time, got '{condition}'"
+                        "wait needs gone REF, REF, REF = VALUE, text \"T\", change or a time, got '{condition}'"
                     )
                 })
             })?),
@@ -595,13 +602,15 @@ fn duration(text: &str) -> Result<Duration, String> {
         parse(ms).map(|v| v / 1000.0)
     } else if let Some(s) = text.strip_suffix('s') {
         parse(s)
+    } else if let Some(m) = text.strip_suffix('m') {
+        parse(m).map(|v| v * 60.0)
     } else {
         None
     };
     seconds
         .filter(|&s| s <= 600.0)
         .map(Duration::from_secs_f64)
-        .ok_or_else(|| format!("expected a time like 500ms or 2s, got '{text}'"))
+        .ok_or_else(|| format!("expected a time up to 10m like 500ms, 2s or 5m, got '{text}'"))
 }
 
 #[cfg(test)]
@@ -873,6 +882,8 @@ mod tests {
             r#"wait sheet "Saved""#,
             "wait 250ms",
             "wait idle",
+            "wait change within 300000ms",
+            "wait change t1",
             "lane",
             "unlane",
         ];
@@ -900,6 +911,14 @@ mod tests {
         assert!(Step::parse("menu").unwrap_err().contains("path"));
         assert!(Step::parse("key cmd+s twice").unwrap_err().contains("x3"));
         assert!(Step::parse("wait forever").is_err());
+        assert!(Step::parse("wait change within 11m").is_err());
+        assert_eq!(
+            Step::parse("wait change within 5m").unwrap(),
+            Step::Wait {
+                until: Condition::Changed(None),
+                within: Duration::from_secs(300),
+            }
+        );
         assert!(Step::parse("type").is_err());
     }
 }
