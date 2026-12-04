@@ -204,8 +204,13 @@ name tag. The cursor lives only in the video, and the pacing is real.
 ```sh
 hush record Notes
 hush act Notes 'click b2' 'type t1 "Groceries"'
-hush record Notes --stop --label Claude --out demo.mp4
+hush record Notes --stop --label Claude --out demo.mp4 --captions
 ```
+
+`--captions` (`captions: true` over MCP) puts each step along the bottom of the video as it runs,
+written the way a person reads it: `type field "Name" "Ada Lovelace"`, not `type t1 …`. Fast steps
+replace each other like a ticker. A failed test's movie (`hush test --record`) always has them, so
+it shows which step failed.
 
 ## Desktop tests
 

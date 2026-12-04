@@ -61,7 +61,11 @@ pub(crate) fn command<P: Platform>(
         "record" => {
             let app = flags.app()?;
             if flags.switch("--stop") {
-                engine.record_stop(flags.value("--label"), flags.value("--out"))
+                engine.record_stop(
+                    flags.value("--label"),
+                    flags.value("--out"),
+                    flags.switch("--captions"),
+                )
             } else {
                 engine.record_start(&app, flags.value("--window"))
             }

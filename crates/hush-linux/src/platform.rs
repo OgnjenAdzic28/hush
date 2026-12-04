@@ -305,10 +305,11 @@ impl Platform for LinuxPlatform {
         &self,
         id: u64,
         marks: &[hush_core::cursor::Mark],
+        captions: &[hush_core::caption::Caption],
         label: &str,
         out: &std::path::Path,
     ) -> Result<String> {
-        crate::record::stop(id, marks, label, out)
+        crate::record::stop(id, marks, captions, label, out)
     }
 
     fn launch(&self, app: &AppInfo) -> Result<()> {

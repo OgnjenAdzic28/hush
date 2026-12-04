@@ -55,11 +55,11 @@ pub(crate) fn color(label: &str) -> Tint {
     PALETTE[hash as usize % PALETTE.len()]
 }
 
-fn rgba(c: Tint, alpha: f32) -> Color {
+pub(crate) fn rgba(c: Tint, alpha: f32) -> Color {
     Color::from_rgba(c.0, c.1, c.2, alpha.clamp(0.0, 1.0)).unwrap_or(Color::BLACK)
 }
 
-fn paint(color: Color) -> Paint<'static> {
+pub(crate) fn paint(color: Color) -> Paint<'static> {
     let mut paint = Paint::default();
     paint.set_color(color);
     paint.anti_alias = true;
@@ -106,7 +106,7 @@ fn ripples(frame: &mut Pixmap, marks: &[Mark], t: Duration, tint: Tint, opacity:
 /// A closed outline through `corners`, each rounded by its radius (a
 /// quadratic curve through the corner, which at these sizes looks the same
 /// as the circular arc macOS draws).
-fn rounded(corners: &[(f32, f32, f32)]) -> Option<tiny_skia::Path> {
+pub(crate) fn rounded(corners: &[(f32, f32, f32)]) -> Option<tiny_skia::Path> {
     let n = corners.len();
     let toward = |from: (f32, f32, f32), to: (f32, f32, f32), by: f32| {
         let (dx, dy) = (to.0 - from.0, to.1 - from.1);
@@ -180,7 +180,7 @@ fn arrow(frame: &mut Pixmap, pose: Pose, tint: Tint, opacity: f32) {
 }
 
 /// The system's sans-serif font, if it has one (`fc-match` knows where).
-fn font() -> Option<&'static FontVec> {
+pub(crate) fn font() -> Option<&'static FontVec> {
     static FONT: OnceLock<Option<FontVec>> = OnceLock::new();
     FONT.get_or_init(|| {
         let found = std::process::Command::new("fc-match")
@@ -281,7 +281,7 @@ fn name_tag(frame: &mut Pixmap, pose: Pose, label: &str, tint: Tint, opacity: f3
 }
 
 /// Mixes white over one pixel of an opaque frame.
-fn blend_white(frame: &mut Pixmap, x: i64, y: i64, alpha: f32) {
+pub(crate) fn blend_white(frame: &mut Pixmap, x: i64, y: i64, alpha: f32) {
     let (w, h) = (i64::from(frame.width()), i64::from(frame.height()));
     if x < 0 || y < 0 || x >= w || y >= h || alpha <= 0.0 {
         return;

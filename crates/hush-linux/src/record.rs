@@ -18,13 +18,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use hush_core::caption::{self, Caption};
 use hush_core::cursor::{self, Mark};
 use hush_core::{Error, Result};
 use tiny_skia::{Color, Pixmap};
 use x11rb::protocol::xproto::Window;
 
-use crate::cursor_art;
 use crate::screen::{self, Screen};
+use crate::{caption_art, cursor_art};
 
 /// Frames a second. A grab of a 1080p window takes about 10 ms on Xvfb.
 const FPS: f64 = 30.0;
@@ -141,14 +142,20 @@ pub(crate) fn cancel(id: u64) {
 
 /// Stops the recording and writes the movie to `out`, with the cursor drawn
 /// from `marks` and labelled `label` (no label when empty).
-pub(crate) fn stop(id: u64, marks: &[Mark], label: &str, out: &Path) -> Result<String> {
+pub(crate) fn stop(
+    id: u64,
+    marks: &[Mark],
+    captions: &[Caption],
+    label: &str,
+    out: &Path,
+) -> Result<String> {
     let live = take(id).ok_or_else(|| Error::NotFound("no recording is running".into()))?;
     live.stop.store(true, Ordering::SeqCst);
     let shots = live
         .thread
         .join()
         .map_err(|_| failed("the recording thread panicked"))?;
-    let written = write_movie(&shots, marks, label, out);
+    let written = write_movie(&shots, (marks, captions), label, out);
     let _ = std::fs::remove_dir_all(&shots.dir);
     let seconds = shots.frames.last().map_or(0.0, |(t, _)| t.as_secs_f64());
     written.map(|(w, h)| {
@@ -184,7 +191,12 @@ fn canvas(path: &Path, width: usize, height: usize) -> Option<Pixmap> {
     Some(canvas)
 }
 
-fn write_movie(shots: &Shots, marks: &[Mark], label: &str, out: &Path) -> Result<(usize, usize)> {
+fn write_movie(
+    shots: &Shots,
+    (marks, captions): (&[Mark], &[Caption]),
+    label: &str,
+    out: &Path,
+) -> Result<(usize, usize)> {
     // H.264 wants even dimensions.
     let (width, height) = (shots.size.0 & !1, shots.size.1 & !1);
     let tint = cursor_art::color(label);
@@ -237,6 +249,9 @@ fn write_movie(shots: &Shots, marks: &[Mark], label: &str, out: &Path) -> Result
         }
         let Some((_, frame)) = &shown else { continue };
         let mut frame = frame.clone();
+        if let Some((text, opacity)) = caption::at(captions, t) {
+            caption_art::draw(&mut frame, text, opacity as f32);
+        }
         if let Some(pose) = cursor::pose(marks, t) {
             cursor_art::draw(&mut frame, pose, marks, t, label, tint);
         }

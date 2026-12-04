@@ -214,7 +214,8 @@ impl<P: Platform> Engine<P> {
         let picture = self.see(&at.app, at.window.as_deref(), None, 960).ok();
         let movie = match (movie, self.is_recording_any()) {
             (Some(path), true) => Some(
-                self.record_stop(Some(MOVIE_LABEL), Some(path))
+                // Captioned, so the movie shows which step failed.
+                self.record_stop(Some(MOVIE_LABEL), Some(path), true)
                     .unwrap_or_else(|error| format!("the movie couldn't be written: {error}")),
             ),
             _ => None,
