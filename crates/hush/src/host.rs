@@ -198,7 +198,7 @@ fn shell_engine<P: Shared>(host: &Host<P>, args: &[String]) -> SharedEngine<P> {
     let mut engines = host.shell.lock().unwrap_or_else(PoisonError::into_inner);
     Arc::clone(engines.entry(app).or_insert_with(|| {
         let mut engine = Engine::new(Arc::clone(&host.platform));
-        engine.share_windows(host.leases.holder("an agent using hush in a shell"));
+        engine.share_windows(Arc::clone(&host.shell_lease));
         Arc::new(Mutex::new(engine))
     }))
 }
