@@ -102,12 +102,13 @@ impl<P: Platform> Engine<P> {
                         stopped: None,
                     });
             }
-            // Another agent holds the window: a New Window (Document, Tab)
-            // command still goes through the app's menu bar, so this agent
-            // can get a window of its own, as the refusal tells it to.
+            // Another agent holds the window: New Window still goes through
+            // the app's menu bar, so this agent can get a window of its own,
+            // as the refusal tells it to. Only New Window: New Tab, Folder
+            // or Note would land in the held window.
             let opens = |step: &Step| {
                 matches!(step, Step::Menu { path }
-                    if path.last().is_some_and(|item| item.to_lowercase().starts_with("new")))
+                    if path.last().is_some_and(|item| item.trim_end_matches(['…', '.']).eq_ignore_ascii_case("new window")))
             };
             if parsed.iter().all(opens)
                 && let Err(held) = self
