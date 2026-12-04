@@ -57,6 +57,8 @@ pub struct Engine<P: Platform> {
     gate: Option<(bool, String)>,
     /// This session's claim on windows, when it shares a host with others.
     lease: Option<std::sync::Arc<Lease>>,
+    /// Windows the running batch claimed, freed to `HOLD` when it ends.
+    claimed: Vec<(u32, u64)>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -80,6 +82,7 @@ impl<P: Platform> Engine<P> {
             kept: HashMap::new(),
             gate: None,
             lease: None,
+            claimed: Vec::new(),
         }
     }
 
@@ -97,17 +100,20 @@ impl<P: Platform> Engine<P> {
     }
 
     /// Takes the window for this session before acting on it.
-    pub(crate) fn claim(&self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
-        match &self.lease {
-            Some(lease) => lease.claim(key(app, window), &app.name, std::time::Instant::now()),
-            None => Ok(()),
-        }
+    pub(crate) fn claim(&mut self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
+        let Some(lease) = &self.lease else {
+            return Ok(());
+        };
+        lease.claim(key(app, window), &app.name, std::time::Instant::now())?;
+        self.claimed.push(key(app, window));
+        Ok(())
     }
 
     /// The batch ended: the windows it held stay this session's for a while.
-    pub(crate) fn idle(&self) {
+    pub(crate) fn idle(&mut self) {
+        let claimed = std::mem::take(&mut self.claimed);
         if let Some(lease) = &self.lease {
-            lease.idle(std::time::Instant::now());
+            lease.idle(&claimed, std::time::Instant::now());
         }
     }
 

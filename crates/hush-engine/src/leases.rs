@@ -117,10 +117,14 @@ impl Lease {
             .map(|((_, window), _)| *window)
     }
 
-    /// The batch ended: this session's windows stay its own for `HOLD`.
-    pub(crate) fn idle(&self, now: Instant) {
-        for hold in self.leases.held().values_mut() {
-            if hold.by == self.id && hold.busy {
+    /// The batch on `windows` ended: they stay this session's for `HOLD`.
+    /// Only those: engines sharing this lease may still be running others.
+    pub(crate) fn idle(&self, windows: &[(u32, u64)], now: Instant) {
+        let mut held = self.leases.held();
+        for window in windows {
+            if let Some(hold) = held.get_mut(window)
+                && hold.by == self.id
+            {
                 hold.busy = false;
                 hold.last = now;
             }
@@ -151,7 +155,7 @@ mod tests {
             claude.claim(notes, "Notes", start + HOLD * 3).is_err(),
             "held while its batch runs, however long"
         );
-        codex.idle(start);
+        codex.idle(&[notes], start);
         let refused = claude
             .claim(notes, "Notes", start + Duration::from_secs(4))
             .unwrap_err()
@@ -162,7 +166,7 @@ mod tests {
         );
         claude.claim((42, 8), "Notes", start).unwrap();
         claude.claim(notes, "Notes", start + HOLD).unwrap();
-        claude.idle(start + HOLD);
+        claude.idle(&[notes, (42, 8)], start + HOLD);
         assert!(
             codex.claim(notes, "Notes", start + HOLD).is_err(),
             "now it's Claude's"
