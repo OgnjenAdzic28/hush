@@ -30,23 +30,10 @@ impl Journal {
         before: &[Line],
         after: &[Line],
     ) {
-        if self.steps >= MOST {
-            self.full = true;
+        if !self.room() {
             return;
         }
-        let here = (app.to_owned(), window.map(str::to_owned));
-        if self.at.as_ref().map(|(app, _)| app) != Some(&here.0) {
-            self.lines.push(format!("app {app}"));
-            if let Some(title) = window {
-                self.lines.push(format!("window {}", quoted(title)));
-            }
-        } else if self.at.as_ref() != Some(&here) {
-            self.lines.push(match window {
-                Some(title) => format!("window {}", quoted(title)),
-                None => "window".into(),
-            });
-        }
-        self.at = Some(here);
+        self.at(app, window);
         let mut unnamed: Vec<Ref> = Vec::new();
         let line = step.write(&mut |r| {
             Locator::of(before, r)
@@ -68,6 +55,44 @@ impl Journal {
         }
         self.lines.push(line);
         self.steps += 1;
+    }
+
+    /// Keeps a step as the agent wrote it, for one whose `{name}` held a
+    /// kept value and that names elements by locator: the line is already
+    /// in test file form, and saving the filled value would replay a stale
+    /// one and write it to disk.
+    pub(crate) fn note_line(&mut self, app: &str, window: Option<&str>, line: &str) {
+        if !self.room() {
+            return;
+        }
+        self.at(app, window);
+        self.lines.push(line.to_owned());
+        self.steps += 1;
+    }
+
+    fn room(&mut self) -> bool {
+        if self.steps >= MOST {
+            self.full = true;
+        }
+        !self.full
+    }
+
+    /// Writes the `app` and `window` lines when the step runs somewhere
+    /// else than the last one.
+    fn at(&mut self, app: &str, window: Option<&str>) {
+        let here = (app.to_owned(), window.map(str::to_owned));
+        if self.at.as_ref().map(|(app, _)| app) != Some(&here.0) {
+            self.lines.push(format!("app {app}"));
+            if let Some(title) = window {
+                self.lines.push(format!("window {}", quoted(title)));
+            }
+        } else if self.at.as_ref() != Some(&here) {
+            self.lines.push(match window {
+                Some(title) => format!("window {}", quoted(title)),
+                None => "window".into(),
+            });
+        }
+        self.at = Some(here);
     }
 
     /// The test file of everything kept since the last take, or `None`.
