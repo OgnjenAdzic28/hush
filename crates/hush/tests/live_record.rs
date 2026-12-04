@@ -40,15 +40,25 @@ fn a_captioned_recording_is_written() {
         format!("click {}", reference(&outline, "checkbox")),
     ];
     for step in &steps {
-        let report = engine.act("HushFixture", None, std::slice::from_ref(step)).unwrap();
+        let report = engine
+            .act("HushFixture", None, std::slice::from_ref(step))
+            .unwrap();
         assert!(!report.contains("stopped"), "{report}");
         // Spaces the steps out so each caption is on screen a while.
         std::thread::sleep(Duration::from_millis(700));
     }
-    let written = engine.record_stop(Some("Claude"), Some(&out), true).unwrap();
+    let written = engine
+        .record_stop(Some("Claude"), Some(&out), true)
+        .unwrap();
     println!("{written}");
     assert!(written.starts_with("wrote "), "{written}");
-    assert!(std::fs::metadata(&out).unwrap().len() > 10_000, "a real movie");
+    assert!(
+        std::fs::metadata(&out).unwrap().len() > 10_000,
+        "a real movie"
+    );
     let log = std::fs::read_to_string(&fixture.log).unwrap_or_default();
-    assert!(!log.contains("ACTIVATED"), "the fixture was activated:\n{log}");
+    assert!(
+        !log.contains("ACTIVATED"),
+        "the fixture was activated:\n{log}"
+    );
 }
