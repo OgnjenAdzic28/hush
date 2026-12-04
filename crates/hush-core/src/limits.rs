@@ -161,6 +161,11 @@ impl Limits {
         ))
     }
 
+    /// Whether the user wants to be asked before any press.
+    pub fn has_confirm(&self) -> bool {
+        !self.confirm.is_empty()
+    }
+
     /// The user's word that `label` (a button, menu item or option an
     /// agent is about to press in `app`) contains as a whole word or
     /// phrase, when they want to be asked first.
