@@ -34,7 +34,6 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 fn run() -> Result<(), String> {
-    use std::path::PathBuf;
     use std::sync::Arc;
 
     use hush_engine::Engine;
@@ -49,7 +48,9 @@ fn run() -> Result<(), String> {
             .cloned()
     };
     let runs: usize = value("--runs").and_then(|n| n.parse().ok()).unwrap_or(20);
-    let out = PathBuf::from(value("--out").unwrap_or_else(|| "hush-bench-results".into()));
+    // Absolute: the lab, started by LaunchServices, runs from `/`.
+    let out = std::path::absolute(value("--out").unwrap_or_else(|| "hush-bench-results".into()))
+        .map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
 
     // The lane display goes away with the `hush` binary's helper when the
