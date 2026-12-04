@@ -10,6 +10,7 @@
 //! goes with it.
 
 use std::io::{BufRead, BufReader, Read};
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -51,8 +52,12 @@ impl Drop for Helper {
 /// Starts the display process and returns it with the display's id, once
 /// the display is online and in place.
 pub(super) fn start(program: &PathBuf) -> Result<(Helper, u32)> {
+    // Its own process group, so a Ctrl-C or hangup meant for Hush doesn't
+    // end it before Hush has sent the lane's windows back; it exits when
+    // Hush closes its stdin, or when Hush dies and stdin closes with it.
     let mut child = Command::new(program)
         .arg("lane-display")
+        .process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

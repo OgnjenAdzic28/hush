@@ -325,7 +325,10 @@ pub(super) fn evict(windows: &[Element], bounds: Rect) -> Result<()> {
             let _ = set_position(window, onto(at, bounds, main));
         }
     }
-    if wait(LIMIT, || stuck.iter().all(|w| !inside(w, bounds))) {
+    let out = wait(LIMIT, || stuck.iter().all(|w| !inside(w, bounds)));
+    let left: Vec<u32> = stuck.iter().filter_map(|w| private::window_id(w)).collect();
+    close_if_empty(bounds, &left);
+    if out {
         Ok(())
     } else {
         Err(Error::Failed("the app kept its window in the lane".into()))
