@@ -136,10 +136,12 @@ impl<P: Platform> Engine<P> {
             let before = self.mirror(&app, &window).current.lines.clone();
             let ran = step.and_then(|step| {
                 // The check must see the window as the step will: read it
-                // again for a ref the last read didn't have, and for a click
-                // after earlier steps changed the window.
+                // again for a ref the last read didn't have, and before any
+                // click while the user has confirm words, since an app may
+                // change without reporting events.
                 let clicks = matches!(step, Step::Click { .. });
-                if (dirty && clicks) || needs_refresh(&step, self.mirror(&app, &window)) {
+                let fresh = clicks && (dirty || self.limits.has_confirm());
+                if fresh || needs_refresh(&step, self.mirror(&app, &window)) {
                     self.refresh(&app, &window, &mut dirty)?;
                 }
                 self.gate = Some((agreed[i], steps[i].clone()));
