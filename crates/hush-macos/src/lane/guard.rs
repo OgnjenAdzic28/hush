@@ -11,9 +11,12 @@
 //! monitor. This is the one place Hush moves the user's pointer, and only
 //! ever back onto their own screens. Hush's own clicks go to their app
 //! directly and never pass through the tap.
+//!
+//! The guard runs while the lane display exists and stops with it.
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::sync::mpsc;
 use std::thread;
 
 use hush_core::Rect;
@@ -25,28 +28,56 @@ use objc2_core_graphics::{
 
 use super::display;
 
-/// Starts guarding the lane display `id` on a thread of its own, for as long
-/// as the process.
-pub(super) fn start(id: u32) {
-    let spawned = thread::Builder::new()
+/// A running guard. Stopping it removes its event tap.
+pub(super) struct Guarding {
+    run_loop: CFRetained<CFRunLoop>,
+}
+
+// SAFETY: `CFRunLoopStop` may be called from any thread; nothing else is
+// done with the run loop here.
+unsafe impl Send for Guarding {}
+
+impl Guarding {
+    pub(super) fn stop(self) {
+        self.run_loop.stop();
+    }
+}
+
+/// Starts guarding the lane display `id` on a thread of its own, until
+/// `Guarding::stop`. `None` when the tap couldn't be made: the lane still
+/// works then, the pointer can just reach it.
+pub(super) fn start(id: u32) -> Option<Guarding> {
+    let (sender, receiver) = mpsc::channel();
+    thread::Builder::new()
         .name("hush-lane-guard".into())
         .spawn(move || {
-            let Some(tap) = tap(id) else { return };
-            let Some(source) = CFMachPort::new_run_loop_source(None, Some(&tap), 0) else {
+            let Some((tap, guard)) = tap(id) else {
+                let _ = sender.send(None);
                 return;
             };
-            let Some(run_loop) = CFRunLoop::current() else {
+            let run_loop =
+                CFMachPort::new_run_loop_source(None, Some(&tap), 0).zip(CFRunLoop::current());
+            let Some((source, run_loop)) = run_loop else {
+                tap.invalidate();
+                let _ = sender.send(None);
                 return;
             };
             // SAFETY: the common modes constant is always set.
             run_loop.add_source(Some(&source), unsafe { kCFRunLoopCommonModes });
+            let _ = sender.send(Some(Guarding {
+                run_loop: run_loop.clone(),
+            }));
             CFRunLoop::run();
-        });
-    // Without the guard the lane still works; the pointer can just reach it.
-    let _ = spawned;
+            tap.invalidate();
+            // SAFETY: the tap is invalidated, so its callback, the only
+            // other user of `guard`, can't run again.
+            drop(unsafe { Box::from_raw(guard) });
+        })
+        .ok()?;
+    receiver.recv().ok().flatten()
 }
 
-fn tap(id: u32) -> Option<CFRetained<CFMachPort>> {
+fn tap(id: u32) -> Option<(CFRetained<CFMachPort>, *mut Guard)> {
     let mask = [
         CGEventType::MouseMoved,
         CGEventType::LeftMouseDragged,
@@ -55,10 +86,10 @@ fn tap(id: u32) -> Option<CFRetained<CFMachPort>> {
     ]
     .iter()
     .fold(0u64, |mask, kind| mask | 1 << kind.0);
-    // The tap lives as long as the process, and so does what it points to.
+    // Freed once the tap is invalidated (see `start`).
     let guard = Box::into_raw(Box::new(Guard { id, tap: None }));
     // SAFETY: a valid callback, and `guard` outlives the tap.
-    let tap = unsafe {
+    let made = unsafe {
         CGEvent::tap_create(
             CGEventTapLocation::SessionEventTap,
             CGEventTapPlacement::HeadInsertEventTap,
@@ -68,10 +99,15 @@ fn tap(id: u32) -> Option<CFRetained<CFMachPort>> {
             Some(callback),
             guard.cast(),
         )
-    }?;
+    };
+    let Some(tap) = made else {
+        // SAFETY: no tap was made, so nothing else holds `guard`.
+        drop(unsafe { Box::from_raw(guard) });
+        return None;
+    };
     // SAFETY: `guard` is live and only this thread's run loop touches it.
     unsafe { (*guard).tap = Some(tap.clone()) };
-    Some(tap)
+    Some((tap, guard))
 }
 
 struct Guard {

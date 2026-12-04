@@ -5,6 +5,10 @@ use hush_core::{Error, Platform, ScriptLanguage};
 
 #[cfg(target_os = "macos")]
 pub(crate) fn platform() -> Result<hush_macos::MacPlatform, String> {
+    // This binary also serves the lane display (`hush lane-display`).
+    if let Ok(program) = std::env::current_exe() {
+        hush_macos::use_lane_program(program);
+    }
     hush_macos::MacPlatform::new().map_err(|e| e.to_string())
 }
 

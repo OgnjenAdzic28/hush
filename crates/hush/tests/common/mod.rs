@@ -35,6 +35,8 @@ pub fn launch_as_user() -> Fixture {
 }
 
 fn start(visible: bool, as_user: bool) -> Fixture {
+    // As the `hush` binary does, so an empty lane's display is removed.
+    hush_macos::use_lane_program(env!("CARGO_BIN_EXE_hush").into());
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
     let source =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bench/fixture/HushFixture.swift");
