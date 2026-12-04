@@ -113,6 +113,12 @@ pub enum Step {
     Lane,
     /// Put the window back where it was before `Lane`.
     Unlane,
+    /// Remember the element's value (its name when it has none) as `name`,
+    /// for later steps in any app of the session to use as `{name}`.
+    Keep {
+        name: String,
+        r: Ref,
+    },
 }
 
 /// The longest a `wait` may run unless it says otherwise.
@@ -122,6 +128,7 @@ pub const DEFAULT_WAIT: Duration = Duration::from_secs(5);
 pub const SYNTAX: &str = "click REF|X,Y · double REF · right REF · set REF VALUE · type [REF] TEXT · \
 key COMBO [xN] · menu A > B · pick REF OPTION · select REF · focus REF · \
 scroll REF up|down|left|right [N] · show REF · drag REF|X,Y to REF|X,Y (to a ref: takes its place) · wait gone REF|REF|REF = V|text \"T\"|change [REF]|500ms [within 10s, up to 10m] · \
+keep NAME REF (then {NAME} in any later step, any app: the value never passes through you) · \
 lane (move the window off screen, where it still renders and takes clicks; in the user's app, opens your own window there) · unlane (put it back) · \
 REF can also be an outline line's head: button \"Save\", field[2]";
 
@@ -222,6 +229,18 @@ impl Step {
             },
             "scroll" => parser.scroll(rest)?,
             "wait" => wait(rest)?,
+            "keep" => {
+                let (name, after) = split_word(rest);
+                if !is_name(name) {
+                    return Err(format!(
+                        "keep needs a name of letters, digits and _ before the element, got '{name}'"
+                    ));
+                }
+                Step::Keep {
+                    name: name.to_owned(),
+                    r: parser.only_element(after)?,
+                }
+            }
             "lane" if rest.is_empty() => Step::Lane,
             "unlane" if rest.is_empty() => Step::Unlane,
             "" => return Err("empty step".into()),
@@ -338,8 +357,44 @@ impl Step {
             }
             Step::Lane => "lane".into(),
             Step::Unlane => "unlane".into(),
+            Step::Keep { name: kept, r } => format!("keep {kept} {}", name(*r)),
         }
     }
+}
+
+/// A name `keep` stores a value under: a letter, then letters, digits or _.
+fn is_name(word: &str) -> bool {
+    let mut chars = word.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Puts each kept value in for its `{name}`. Braces around anything else,
+/// or around a name nothing was kept as, stay as they are.
+pub fn fill(step: &str, kept: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(step.len());
+    let mut rest = step;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        match after
+            .find('}')
+            .map(|close| (&after[..close], close))
+            .filter(|(name, _)| is_name(name))
+            .and_then(|(name, close)| Some((kept(name)?, close)))
+        {
+            Some((value, close)) => {
+                out.push_str(&value);
+                rest = &after[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `text` in double quotes, with the escapes `text()` undoes.
@@ -623,6 +678,20 @@ mod tests {
     }
 
     #[test]
+    fn fill_puts_kept_values_in_and_leaves_other_braces() {
+        let kept = |name: &str| (name == "total").then(|| "42.50".to_owned());
+        assert_eq!(
+            fill("type t1 \"Total: {total}\"", &kept),
+            "type t1 \"Total: 42.50\""
+        );
+        assert_eq!(
+            fill("type \"{other} {} { total }\"", &kept),
+            "type \"{other} {} { total }\""
+        );
+        assert_eq!(fill("type \"{{total}}\"", &kept), "type \"{42.50}\"");
+    }
+
+    #[test]
     fn lane_and_unlane_target_the_selected_window() {
         assert_eq!(Step::parse("lane").unwrap(), Step::Lane);
         assert_eq!(Step::parse("unlane").unwrap(), Step::Unlane);
@@ -884,6 +953,7 @@ mod tests {
             "wait idle",
             "wait change within 300000ms",
             "wait change t1",
+            "keep total t1",
             "lane",
             "unlane",
         ];
@@ -911,6 +981,15 @@ mod tests {
         assert!(Step::parse("menu").unwrap_err().contains("path"));
         assert!(Step::parse("key cmd+s twice").unwrap_err().contains("x3"));
         assert!(Step::parse("wait forever").is_err());
+        assert_eq!(
+            Step::parse("keep total t3").unwrap(),
+            Step::Keep {
+                name: "total".into(),
+                r: r("t3"),
+            }
+        );
+        assert!(Step::parse("keep 1x t3").is_err());
+        assert!(Step::parse("keep total").is_err());
         assert!(Step::parse("wait change within 11m").is_err());
         assert_eq!(
             Step::parse("wait change within 5m").unwrap(),

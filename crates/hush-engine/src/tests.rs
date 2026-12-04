@@ -490,6 +490,40 @@ fn wait_change_on_an_element_ignores_the_rest_of_the_window() {
 }
 
 #[test]
+fn a_kept_value_goes_into_later_steps_without_being_echoed() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().name = "Invoice 2026-118".into();
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act("Editor", None, &steps(&["keep invoice t1"]))
+        .unwrap();
+    assert!(report.contains("# kept invoice (16 chars)"), "{report}");
+    assert!(
+        !report.contains("2026-118"),
+        "the value isn't echoed: {report}"
+    );
+    // A later call, as another app's act would be, uses it.
+    let report = engine
+        .act("Editor", None, &steps(&["type t1 \"Re: {invoice} {x}\""]))
+        .unwrap();
+    assert!(!report.contains("stopped"), "{report}");
+    assert_eq!(
+        engine.platform().ops().last().unwrap(),
+        "Type { text: \"Re: Invoice 2026-118 {x}\", into: Some(Name) }"
+    );
+    engine.forget();
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine
+        .act("Editor", None, &steps(&["type t1 \"{invoice}\""]))
+        .unwrap();
+    assert_eq!(
+        engine.platform().ops().last().unwrap(),
+        "Type { text: \"{invoice}\", into: Some(Name) }",
+        "a new session keeps nothing"
+    );
+}
+
+#[test]
 fn looking_at_one_part_does_not_hide_changes_elsewhere() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();
