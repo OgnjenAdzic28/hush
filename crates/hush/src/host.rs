@@ -21,7 +21,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use hush_core::Platform;
-use hush_engine::{Engine, Leases};
+use hush_engine::{Engine, Lease, Leases};
 use serde_json::{Value, json};
 
 use crate::{cli, daemon, limits};
@@ -50,6 +50,9 @@ struct Host<P: Platform> {
     outdated: AtomicBool,
     /// Which session is acting on which window.
     leases: Arc<Leases>,
+    /// Shell commands and the tests they run are one agent's, as far as
+    /// holding windows goes.
+    shell_lease: Arc<Lease>,
 }
 
 /// Serves connections until idle. Doesn't return while serving: the main
@@ -67,6 +70,7 @@ pub(crate) fn serve<P: Shared>(platform: P) -> Result<(), String> {
         }
     };
     let platform = Arc::new(platform);
+    let leases = Arc::new(Leases::default());
     let host = Arc::new(Host {
         shell: Mutex::default(),
         platform,
@@ -75,7 +79,8 @@ pub(crate) fn serve<P: Shared>(platform: P) -> Result<(), String> {
         open: AtomicUsize::new(0),
         last: Mutex::new(Instant::now()),
         outdated: AtomicBool::new(false),
-        leases: Arc::default(),
+        shell_lease: leases.holder("an agent using hush in a shell"),
+        leases,
     });
     watch_idle(Arc::clone(&host));
     let accepting = thread::Builder::new()
@@ -167,7 +172,7 @@ fn handle<P: Shared>(host: &Host<P>, stream: UnixStream) {
     let engine = match args.first().map(String::as_str) {
         Some("test") => {
             let mut engine = Engine::new(Arc::clone(&host.platform));
-            engine.share_windows(host.leases.holder("a hush test"));
+            engine.share_windows(Arc::clone(&host.shell_lease));
             Arc::new(Mutex::new(engine))
         }
         _ => shell_engine(host, &args),

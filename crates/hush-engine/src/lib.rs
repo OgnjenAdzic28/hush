@@ -56,7 +56,7 @@ pub struct Engine<P: Platform> {
     /// a `confirm` check that can only happen inside it (`pick`).
     gate: Option<(bool, String)>,
     /// This session's claim on windows, when it shares a host with others.
-    lease: Option<Lease>,
+    lease: Option<std::sync::Arc<Lease>>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -84,14 +84,14 @@ impl<P: Platform> Engine<P> {
     }
 
     /// Acts only on windows no other session of the host is acting on.
-    pub fn share_windows(&mut self, lease: Lease) {
+    pub fn share_windows(&mut self, lease: std::sync::Arc<Lease>) {
         self.lease = Some(lease);
     }
 
     /// The agent's name, as other sessions see it when this one holds a
     /// window (an MCP client's name).
     pub fn name_agent(&mut self, name: &str) {
-        if let Some(lease) = &mut self.lease {
+        if let Some(lease) = &self.lease {
             lease.rename(name);
         }
     }
@@ -101,6 +101,13 @@ impl<P: Platform> Engine<P> {
         match &self.lease {
             Some(lease) => lease.claim(key(app, window), &app.name, std::time::Instant::now()),
             None => Ok(()),
+        }
+    }
+
+    /// The batch ended: the windows it held stay this session's for a while.
+    pub(crate) fn idle(&self) {
+        if let Some(lease) = &self.lease {
+            lease.idle(std::time::Instant::now());
         }
     }
 

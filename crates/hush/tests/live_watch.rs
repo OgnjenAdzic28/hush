@@ -81,7 +81,7 @@ fn a_second_agent_is_told_the_window_is_taken() {
     };
     let increment = format!("click {}", reference(&outline, "button \"Increment\""));
     let report = first
-        .act("HushFixture", None, &[increment.clone()])
+        .act("HushFixture", None, std::slice::from_ref(&increment))
         .unwrap();
     assert!(!report.contains("stopped"), "{report}");
     // Reading stays open; acting is refused while Codex holds the window.
@@ -89,7 +89,7 @@ fn a_second_agent_is_told_the_window_is_taken() {
         .observe("HushFixture", ObserveOptions::default())
         .unwrap();
     let refused = second
-        .act("HushFixture", None, &[increment.clone()])
+        .act("HushFixture", None, std::slice::from_ref(&increment))
         .unwrap_err()
         .to_string();
     println!("{refused}");

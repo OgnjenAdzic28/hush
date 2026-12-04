@@ -50,6 +50,13 @@ impl<P: Platform> Engine<P> {
         window: Option<&str>,
         steps: &[String],
     ) -> Result<Batch> {
+        // Windows claimed while it runs are held until it ends, then a while.
+        let batch = self.run_batch(app, window, steps);
+        self.idle();
+        batch
+    }
+
+    fn run_batch(&mut self, app: &str, window: Option<&str>, steps: &[String]) -> Result<Batch> {
         // A `confirm` mark says the user agreed to this step; the rest of
         // the batch sees the step without it.
         let (texts, agreed): (Vec<String>, Vec<bool>) = steps
@@ -262,8 +269,6 @@ impl<P: Platform> Engine<P> {
                 });
             }
         };
-        // The hold counts from the end of the batch, so a long wait keeps it.
-        let _ = self.claim(&app, &window);
         let mirror = self.mirrors.get_mut(&key).expect("mirror created above");
         mirror.update(snapshot, &self.options);
         let diff = Diff::between(&mirror.seen, &mirror.current);

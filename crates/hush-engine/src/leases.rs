@@ -2,8 +2,8 @@
 //!
 //! Two agents acting on the same window undo each other: one types into a
 //! field the other just cleared, one's diff reports the other's clicks. So a
-//! window belongs to the session that last acted on it until that session
-//! has gone `HOLD` without a step there, or ends. Another session's act is
+//! window belongs to the session acting on it, while a batch runs there and
+//! until `HOLD` after it ends, or until the session ends. Another session's act is
 //! refused with who has it and how to go on. Reading (observe, see) stays
 //! open to everyone.
 
@@ -32,16 +32,18 @@ struct Hold {
     by: u64,
     name: String,
     last: Instant,
+    /// A batch is running on it: held whatever `last` says.
+    busy: bool,
 }
 
 impl Leases {
     /// A holder for one session. Its windows free up when it's dropped.
-    pub fn holder(self: &Arc<Self>, name: &str) -> Lease {
-        Lease {
+    pub fn holder(self: &Arc<Self>, name: &str) -> Arc<Lease> {
+        Arc::new(Lease {
             leases: Arc::clone(self),
             id: self.next.fetch_add(1, Ordering::Relaxed),
-            name: name.to_owned(),
-        }
+            name: Mutex::new(name.to_owned()),
+        })
     }
 
     fn held(&self) -> std::sync::MutexGuard<'_, HashMap<(u32, u64), Hold>> {
@@ -49,26 +51,28 @@ impl Leases {
     }
 }
 
-/// One session's claim on the windows it acts on.
+/// One session's claim on the windows it acts on. Engines that are one
+/// agent (every shell command and test from the shell) share one.
 #[derive(Debug)]
 pub struct Lease {
     leases: Arc<Leases>,
     id: u64,
-    name: String,
+    name: Mutex<String>,
 }
 
 impl Lease {
     /// What other sessions are told holds the window: the agent's name.
-    pub fn rename(&mut self, name: &str) {
-        self.name = name.to_owned();
+    pub fn rename(&self, name: &str) {
+        *self.name.lock().unwrap_or_else(PoisonError::into_inner) = name.to_owned();
     }
 
-    /// Takes the window for this session, or says who has it.
+    /// Takes the window for this session while a batch runs on it, or says
+    /// who has it.
     pub(crate) fn claim(&self, window: (u32, u64), app: &str, now: Instant) -> Result<()> {
         let mut held = self.leases.held();
         if let Some(hold) = held.get(&window)
             && hold.by != self.id
-            && now.saturating_duration_since(hold.last) < HOLD
+            && (hold.busy || now.saturating_duration_since(hold.last) < HOLD)
         {
             let ago = now.saturating_duration_since(hold.last).as_secs();
             return Err(Error::Unsupported(format!(
@@ -79,15 +83,31 @@ impl Lease {
                 HOLD.as_secs()
             )));
         }
+        let name = self
+            .name
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         held.insert(
             window,
             Hold {
                 by: self.id,
-                name: self.name.clone(),
+                name,
                 last: now,
+                busy: true,
             },
         );
         Ok(())
+    }
+
+    /// The batch ended: this session's windows stay its own for `HOLD`.
+    pub(crate) fn idle(&self, now: Instant) {
+        for hold in self.leases.held().values_mut() {
+            if hold.by == self.id && hold.busy {
+                hold.busy = false;
+                hold.last = now;
+            }
+        }
     }
 }
 
@@ -110,6 +130,11 @@ mod tests {
         let notes = (42, 7);
         codex.claim(notes, "Notes", start).unwrap();
         codex.claim(notes, "Notes", start).unwrap();
+        assert!(
+            claude.claim(notes, "Notes", start + HOLD * 3).is_err(),
+            "held while its batch runs, however long"
+        );
+        codex.idle(start);
         let refused = claude
             .claim(notes, "Notes", start + Duration::from_secs(4))
             .unwrap_err()
@@ -120,6 +145,7 @@ mod tests {
         );
         claude.claim((42, 8), "Notes", start).unwrap();
         claude.claim(notes, "Notes", start + HOLD).unwrap();
+        claude.idle(start + HOLD);
         assert!(
             codex.claim(notes, "Notes", start + HOLD).is_err(),
             "now it's Claude's"
