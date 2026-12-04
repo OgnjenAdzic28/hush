@@ -231,6 +231,17 @@ a picture in `hush-results/`, and with `--record` a movie of the run. Hush waits
 settle instead of sleeping, so a test is as fast as the app and doesn't flake on timing. On Linux,
 tests run on Hush's hidden display, which works on a CI runner with no screen.
 
+For CI, `--report` also writes `junit.xml`, which GitHub Actions, CircleCI and GitLab show as test
+results, and `report.html`, one page with each failure's line, reason, picture, movie and outline.
+`--repeat 5` runs every test five times; one that passes only some of those runs is reported as
+flaky and fails the command, so a timing problem shows up before it bites:
+
+```sh
+hush test tests/desktop --repeat 5 --report --record
+# ok    open.hush · 5/5 runs · 2.71 s
+# FLAKY sync.hush:7 `expect text "Synced"` · 6.02 s · passed 4/5 runs
+```
+
 An agent can write the test by doing the task once. Every step a session runs is kept with its
 refs turned into what the outline showed, so `hush save` turns the run into a test that replays
 with no model and no tokens:
