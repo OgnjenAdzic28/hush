@@ -70,6 +70,18 @@ fn main() -> ExitCode {
             }
         };
     }
+    // Not in the usage: Hush starts it to hold the lane display (see
+    // `hush-macos/src/lane/helper.rs`).
+    #[cfg(target_os = "macos")]
+    if args[0] == "lane-display" {
+        return match hush_macos::serve_lane_display() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if matches!(args[0].as_str(), "mcp" | "daemon") {
         // Before any thread starts, so every thread inherits the mask.
         signals::clean_up_on_exit(args[0] == "daemon");

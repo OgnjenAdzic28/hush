@@ -80,12 +80,16 @@ fn lane_moves_only_its_window_and_gives_it_back() {
         .unwrap();
     assert!(!report.contains("stopped"), "{report}");
     assert_same_frames(&engine.platform().windows(&app).unwrap(), &before);
+    // An empty lane leaves no display behind: one breaks Hot Corners (#206).
+    assert!(lane_gone(), "the empty lane's display is gone");
     engine
         .act("HushFixture", Some(&target.title), &["lane".into()])
         .unwrap();
+    assert!(lane_display(), "lane makes the display again");
     drop(engine);
     let platform = MacPlatform::new().unwrap();
     assert_same_frames(&platform.windows(&app).unwrap(), &before);
+    assert!(lane_gone(), "ending the session removes the display");
     assert!(
         !hidden("HushFixture"),
         "going back doesn't hide a shown app"
@@ -220,6 +224,38 @@ fn off_main(frame: Rect) -> bool {
     // SAFETY: reading the main display's bounds has no preconditions.
     let CGRect([x, y, w, h]) = unsafe { CGDisplayBounds(CGMainDisplayID()) };
     frame.x >= x + w && frame.y >= y + h
+}
+
+/// Whether the lane display goes away within the time macOS takes to
+/// detach one (measured: under a second).
+fn lane_gone() -> bool {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while lane_display() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+/// Whether Hush's lane display is attached (its vendor and product ids are
+/// in `hush-macos/src/lane/display.rs`).
+fn lane_display() -> bool {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGGetActiveDisplayList(max: u32, displays: *mut u32, count: *mut u32) -> i32;
+        fn CGDisplayVendorNumber(display: u32) -> u32;
+        fn CGDisplayModelNumber(display: u32) -> u32;
+    }
+    let mut ids = [0u32; 16];
+    let mut count = 0u32;
+    // SAFETY: the buffer holds 16 ids and `count` is a valid out-pointer.
+    unsafe { CGGetActiveDisplayList(16, ids.as_mut_ptr(), &mut count) };
+    ids[..count as usize].iter().any(|&id| {
+        // SAFETY: reading a display's identity has no preconditions.
+        unsafe { CGDisplayVendorNumber(id) == 0x4855 && CGDisplayModelNumber(id) == 0x5348 }
+    })
 }
 
 fn hidden(name: &str) -> bool {

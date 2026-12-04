@@ -15,10 +15,14 @@
 //! screen, and showing it in the lane shows every one of them, so they all
 //! move, and the app is hidden again once they are back.
 //!
-//! The display lives as long as the process that made it (see `display`).
+//! The display exists only while windows are in it. Once the last one goes
+//! back, the process that made it removes it: macOS stops answering Hot
+//! Corners on the user's screens while a virtual display is attached
+//! (#206), so an idle Hush must leave no display behind.
 
 mod display;
 mod guard;
+mod helper;
 mod own;
 mod place;
 
@@ -32,7 +36,9 @@ use objc2::runtime::AnyObject;
 use objc2_core_foundation::CGPoint;
 
 use crate::ax::Element;
+use crate::server::{self, Which};
 use crate::{act, apps, private};
+pub(crate) use helper::{serve as serve_display, use_program};
 pub(crate) use own::{check_keyboard, give_own, holds};
 use place::{inside, onto, position, set_position, within};
 
@@ -55,12 +61,23 @@ pub(super) struct Parked {
 pub(super) struct Lane {
     /// Holding it keeps the display alive; `None` when another Hush process
     /// (the daemon, an MCP server) owns the lane this one reuses.
-    _display: Option<Retained<AnyObject>>,
+    _display: Option<Owned>,
+    /// Keeps the user's pointer off the display this process made.
+    guard: Option<guard::Guarding>,
     bounds: Rect,
     /// Windows this process moved here, until they go back.
     parked: Vec<Parked>,
     /// Apps that were hidden when their windows came here.
     hidden: Vec<i32>,
+}
+
+/// The lane display this process is responsible for.
+enum Owned {
+    /// In the display process (see `helper`), removed when it ends.
+    Helper { _process: helper::Helper },
+    /// In this process, which has no `hush` binary to start (a test
+    /// binary). It stays until this process exits.
+    Here { _display: Retained<AnyObject> },
 }
 
 // SAFETY: the display object is only retained and released, never messaged
@@ -281,10 +298,15 @@ pub(super) fn send_back(pick: impl Fn(&Parked) -> bool) -> Result<()> {
         lane.hidden = waiting;
         done
     };
+    let left: Vec<u32> = out
+        .iter()
+        .filter_map(|p| private::window_id(&p.window))
+        .collect();
     for pid in rehide {
         // Hiding never activates anything.
         let _ = act::set_bool(&Element::application(pid), "AXHidden", true);
     }
+    close_if_empty(bounds, &left);
     if all_out {
         Ok(())
     } else {
@@ -317,24 +339,82 @@ pub(super) fn bounds() -> Result<Rect> {
     if let Some(lane) = lane.as_ref() {
         return Ok(lane.bounds);
     }
-    let (display, bounds) = match display::existing() {
-        Some(id) => (None, display::frame(id)),
+    let (display, guard, bounds) = match display::existing() {
+        Some(id) => (None, None, display::frame(id)),
         None => {
-            let (display, id) = display::create()?;
-            let bounds = display::place(id)?;
+            let (display, id) = match helper::program() {
+                Some(program) => {
+                    let (helper, id) = helper::start(&program)?;
+                    (Owned::Helper { _process: helper }, id)
+                }
+                None => {
+                    let (display, id) = display::create()?;
+                    display::place(id)?;
+                    (Owned::Here { _display: display }, id)
+                }
+            };
             // The process that made the display guards it, for as long as
             // the display lives.
-            guard::start(id);
-            (Some(display), bounds)
+            (Some(display), guard::start(id), display::frame(id))
         }
     };
     *lane = Some(Lane {
         _display: display,
+        guard,
         bounds,
         parked: Vec::new(),
         hidden: Vec::new(),
     });
     Ok(bounds)
+}
+
+/// Removes the lane when nothing is parked and no window of any app is in
+/// it: one another Hush process parked, or one an app put back where it
+/// last was. A display that another process made is only forgotten here;
+/// that process removes it.
+///
+/// `left` are windows that just went back. The window server reports a
+/// window's new place a moment after Accessibility does, and macOS moves
+/// whatever it still thinks is on a display that goes away, so the lane
+/// waits until the server has them elsewhere too.
+fn close_if_empty(bounds: Rect, left: &[u32]) {
+    let empty = |lane: &Option<Lane>| {
+        lane.as_ref()
+            .is_some_and(|lane| lane.parked.is_empty() && lane.hidden.is_empty())
+    };
+    if !state().is_ok_and(|lane| empty(&lane)) {
+        return;
+    }
+    wait(LIMIT, || {
+        !occupants(bounds).iter().any(|id| left.contains(id))
+    });
+    let Ok(mut lane) = state() else { return };
+    if !empty(&lane) || !occupants(bounds).is_empty() {
+        return;
+    }
+    if let Some(mut closing) = lane.take()
+        && let Some(guard) = closing.guard.take()
+    {
+        guard.stop();
+    }
+}
+
+/// The windows of any app that the window server has on the lane display.
+fn occupants(bounds: Rect) -> Vec<u32> {
+    server::windows(Which::OnScreen)
+        .into_iter()
+        .filter(|w| {
+            w.is_document_sized()
+                && within(
+                    CGPoint {
+                        x: w.x + 1.0,
+                        y: w.y + 1.0,
+                    },
+                    bounds,
+                )
+        })
+        .map(|w| w.id)
+        .collect()
 }
 
 /// The lane's frame when this or another Hush process made it, without

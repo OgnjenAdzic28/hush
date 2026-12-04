@@ -66,6 +66,20 @@ pub fn release_lane() {
     lane::release();
 }
 
+/// Makes the lane display in a child process run from `program` (the
+/// `hush` binary, with the `lane-display` command), so it can be removed
+/// when the lane empties; see `lane/helper.rs`.
+#[cfg(target_os = "macos")]
+pub fn use_lane_program(program: std::path::PathBuf) {
+    lane::use_program(program);
+}
+
+/// The `lane-display` command: holds the lane display until stdin closes.
+#[cfg(target_os = "macos")]
+pub fn serve_lane_display() -> hush_core::Result<()> {
+    lane::serve_display()
+}
+
 /// Gives the calling (main) thread to its run loop for good. A process
 /// serving sessions on other threads calls this, so work that must happen on
 /// the main thread (AppleScript) runs there, and NSWorkspace, which posts on

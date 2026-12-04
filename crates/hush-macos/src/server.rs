@@ -13,6 +13,9 @@ use crate::cf;
 pub(crate) struct ServerWindow {
     pub(crate) id: u32,
     pub(crate) pid: i32,
+    /// Top-left corner, in global screen points.
+    pub(crate) x: f64,
+    pub(crate) y: f64,
     pub(crate) width: f64,
     pub(crate) height: f64,
     /// Has a title. Untitled ones are mostly an app's helper surfaces.
@@ -77,6 +80,8 @@ pub(crate) fn windows(which: Which) -> Vec<ServerWindow> {
             Some(ServerWindow {
                 id: number(number_key)? as u32,
                 pid: number(pid_key)? as i32,
+                x: side("X"),
+                y: side("Y"),
                 width: side("Width"),
                 height: side("Height"),
                 titled: window
