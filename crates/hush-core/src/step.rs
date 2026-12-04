@@ -370,7 +370,8 @@ fn is_name(word: &str) -> bool {
 }
 
 /// Puts each kept value in for its `{name}`, written so the step reads it
-/// back exactly: escaped inside quoted text, quoted outside it. Braces
+/// back exactly: escaped inside quoted text, as it is outside (bare text is
+/// taken literally). Braces
 /// around anything else, or around a name nothing was kept as, stay as
 /// they are.
 pub fn fill(step: &str, kept: &dyn Fn(&str) -> Option<String>) -> String {
@@ -397,13 +398,16 @@ pub fn fill(step: &str, kept: &dyn Fn(&str) -> Option<String>) -> String {
                     .filter(|name| is_name(name))
                     .and_then(|name| Some((name.len(), kept(name)?)));
                 match found {
-                    Some((len, value)) => {
+                    Some((len, value)) if quoted => {
                         let written = quote(&value);
-                        out.push_str(if quoted {
-                            &written[1..written.len() - 1]
-                        } else {
-                            &written
-                        });
+                        out.push_str(&written[1..written.len() - 1]);
+                        // Past the name and its closing brace.
+                        for _ in 0..=len {
+                            chars.next();
+                        }
+                    }
+                    Some((len, value)) => {
+                        out.push_str(&value);
                         // Past the name and its closing brace.
                         for _ in 0..=len {
                             chars.next();
@@ -710,14 +714,17 @@ mod tests {
             "type \"{other} {} { total }\""
         );
         assert_eq!(fill("type \"{{total}}\"", &kept), "type \"{42.50}\"");
-        assert_eq!(fill("set t1 {total}", &kept), "set t1 \"42.50\"");
+        assert_eq!(
+            fill("type t1 Total: {total} USD", &kept),
+            "type t1 Total: 42.50 USD"
+        );
     }
 
     #[test]
     fn a_filled_value_reads_back_exactly() {
         let value = "C:\\Users\\new \"quoted\"\tand a\nline";
         let kept = |name: &str| (name == "v").then(|| value.to_owned());
-        for written in ["type t1 \"{v}\"", "type t1 {v}", "type \"a \\\" {v}\""] {
+        for written in ["type t1 \"{v}\"", "type t1 x {v}", "type \"a \\\" {v}\""] {
             let Step::Type { text, .. } = Step::parse(&fill(written, &kept)).unwrap() else {
                 panic!("{written} is a type step");
             };

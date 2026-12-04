@@ -134,21 +134,16 @@ impl<P: Platform> Engine<P> {
                         .expect("act creates the mirror first")
                         .current
                         .lines;
-                    // A step that used a kept value is saved with its
-                    // `{name}`, so a replay uses the value it keeps then.
-                    match (filled[i], Step::parse(&steps[i])) {
-                        (false, _) => {
-                            self.journal
-                                .note(&app.name, window_title, &step, &before, after);
-                        }
-                        (true, Ok(written)) => {
-                            self.journal
-                                .note(&app.name, window_title, &written, &before, after);
-                        }
-                        (true, Err(_)) => {
-                            self.journal.note_line(&app.name, window_title, &steps[i]);
-                        }
-                    }
+                    // A step that used a kept value is saved as written,
+                    // with its `{name}`, so a replay uses the value it keeps
+                    // then; its locators stay locators.
+                    let written = filled[i].then(|| as_written(&steps[i])).flatten();
+                    let (step, named) = match &written {
+                        Some((written, named)) => (written, named.as_slice()),
+                        None => (&step, &[][..]),
+                    };
+                    self.journal
+                        .note(&app.name, window_title, step, (&before, after), named);
                     let opened = match (&mut known, &step) {
                         (Some(known), step) if !matches!(step, Step::Wait { .. }) => {
                             self.opened(&app, known).filter(|_| follows(step))
@@ -652,6 +647,21 @@ impl<P: Platform> Engine<P> {
 pub(crate) struct Batch {
     pub(crate) report: String,
     pub(crate) stopped: Option<(usize, Error)>,
+}
+
+/// The step as the agent wrote it, before kept values went in: each
+/// locator gets a stand-in ref, returned with the locator it stands for.
+fn as_written(text: &str) -> Option<(Step, Vec<(Ref, String)>)> {
+    let mut named = Vec::new();
+    let step = Step::parse_with(text, &mut |locator| {
+        // Past any ref a window hands out.
+        let stand_in =
+            Ref::parse(&format!("z{}", 900_000 + named.len())).expect("a well-formed ref");
+        named.push((stand_in, locator.to_string()));
+        Ok(stand_in)
+    })
+    .ok()?;
+    Some((step, named))
 }
 
 /// A step names a ref the mirror doesn't know (it appeared after the last

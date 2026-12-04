@@ -21,21 +21,26 @@ pub(crate) struct Journal {
 impl Journal {
     /// Keeps a step that ran on `app`'s `window` (`None`: its main window).
     /// `before` is the window's outline just before the step; `after`, the
-    /// latest read, names elements the step itself brought in.
+    /// latest read, names elements the step itself brought in. `named` are
+    /// refs that stand for locators the agent wrote, written back as those.
     pub(crate) fn note(
         &mut self,
         app: &str,
         window: Option<&str>,
         step: &Step,
-        before: &[Line],
-        after: &[Line],
+        lines: (&[Line], &[Line]),
+        named: &[(Ref, String)],
     ) {
+        let (before, after) = lines;
         if !self.room() {
             return;
         }
         self.at(app, window);
         let mut unnamed: Vec<Ref> = Vec::new();
         let line = step.write(&mut |r| {
+            if let Some((_, locator)) = named.iter().find(|(stand_in, _)| *stand_in == r) {
+                return locator.clone();
+            }
             Locator::of(before, r)
                 .or_else(|| Locator::of(after, r))
                 .map_or_else(
@@ -54,19 +59,6 @@ impl Journal {
             ));
         }
         self.lines.push(line);
-        self.steps += 1;
-    }
-
-    /// Keeps a step as the agent wrote it, for one whose `{name}` held a
-    /// kept value and that names elements by locator: the line is already
-    /// in test file form, and saving the filled value would replay a stale
-    /// one and write it to disk.
-    pub(crate) fn note_line(&mut self, app: &str, window: Option<&str>, line: &str) {
-        if !self.room() {
-            return;
-        }
-        self.at(app, window);
-        self.lines.push(line.to_owned());
         self.steps += 1;
     }
 

@@ -40,8 +40,9 @@ fn a_kept_value_crosses_apps_without_the_clipboard() {
         .unwrap();
     assert!(report.contains("# kept digit (1 chars)"), "{report}");
 
-    // Started in the background by observe, as an agent would.
-    let calculator_ran = running("Calculator");
+    // Started in the background by observe, as an agent would, and quit
+    // again even when an assert fails, unless the user had it open.
+    let _calculator = (!running("Calculator")).then_some(Quit("Calculator"));
     let first = engine
         .observe("Calculator", ObserveOptions::default())
         .unwrap();
@@ -74,12 +75,18 @@ fn a_kept_value_crosses_apps_without_the_clipboard() {
         "the user's front app never changed"
     );
     assert_eq!(pasteboard(), clipboard, "the clipboard was never touched");
-    if !calculator_ran {
+    drop(fixture);
+}
+
+/// Quits the app when dropped.
+struct Quit(&'static str);
+
+impl Drop for Quit {
+    fn drop(&mut self) {
         let _ = std::process::Command::new("/usr/bin/osascript")
-            .args(["-e", "tell application \"Calculator\" to quit"])
+            .args(["-e", &format!("tell application \"{}\" to quit", self.0)])
             .status();
     }
-    drop(fixture);
 }
 
 fn running(name: &str) -> bool {
