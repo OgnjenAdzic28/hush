@@ -3,6 +3,7 @@
 //! reads is produced here.
 
 mod act;
+mod confirm;
 mod journal;
 mod mirror;
 mod record;
@@ -49,6 +50,9 @@ pub struct Engine<P: Platform> {
     limits: Limits,
     /// Values `keep` stored, by name, for `{name}` in later steps.
     kept: HashMap<String, String>,
+    /// Whether the user agreed to the step running now, with its text, for
+    /// a `confirm` check that can only happen inside it (`pick`).
+    gate: Option<(bool, String)>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -70,6 +74,7 @@ impl<P: Platform> Engine<P> {
             journal: journal::Journal::default(),
             limits: Limits::default(),
             kept: HashMap::new(),
+            gate: None,
         }
     }
 

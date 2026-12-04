@@ -50,6 +50,16 @@ impl<P: Platform> Engine<P> {
         window: Option<&str>,
         steps: &[String],
     ) -> Result<Batch> {
+        // A `confirm` mark says the user agreed to this step; the rest of
+        // the batch sees the step without it.
+        let (texts, agreed): (Vec<String>, Vec<bool>) = steps
+            .iter()
+            .map(|text| {
+                let (text, agreed) = crate::confirm::strip(text);
+                (text.to_owned(), agreed)
+            })
+            .unzip();
+        let steps = texts.as_slice();
         // Every step's syntax is checked before any runs. A step that names
         // elements by locator is parsed again just before it runs, against
         // the window as the earlier steps left it.
@@ -69,6 +79,14 @@ impl<P: Platform> Engine<P> {
         if window.is_none() && parsed.iter().all(|s| matches!(s, Step::Menu { .. })) {
             let found = self.find_app(app)?;
             self.limits.check(&found, Access::Act)?;
+            for ((step, agreed), text) in parsed.iter().zip(&agreed).zip(steps) {
+                if let (Step::Menu { path }, false) = (step, agreed)
+                    && let Some(item) = path.last()
+                    && let Some(word) = self.limits.confirm_word(&found, item)
+                {
+                    return Err(crate::confirm::refusal(&found, item, word, text));
+                }
+            }
             if self.platform.windows(&found)?.is_empty() {
                 return self
                     .menus_without_window(&found, &parsed, steps)
@@ -117,8 +135,25 @@ impl<P: Platform> Engine<P> {
             };
             let before = self.mirror(&app, &window).current.lines.clone();
             let ran = step.and_then(|step| {
-                let settled = self.run(&app, &window, &step, &mut dirty)?;
-                Ok((step, settled))
+                // The check must see the window as the step will: read it
+                // again for a ref the last read didn't have, and for a click
+                // after earlier steps changed the window.
+                let clicks = matches!(step, Step::Click { .. });
+                if (dirty && clicks) || needs_refresh(&step, self.mirror(&app, &window)) {
+                    self.refresh(&app, &window, &mut dirty)?;
+                }
+                self.gate = Some((agreed[i], steps[i].clone()));
+                crate::confirm::check(
+                    &self.limits,
+                    &app,
+                    &step,
+                    self.mirror(&app, &window),
+                    agreed[i],
+                    &steps[i],
+                )?;
+                let settled = self.run(&app, &window, &step, &mut dirty);
+                self.gate = None;
+                Ok((step, settled?))
             });
             match ran {
                 Ok((step, settled)) => {
@@ -340,6 +375,25 @@ impl<P: Platform> Engine<P> {
                     exclude.clear();
                 }
                 let item = self.find_option(app, window, option, &exclude);
+                // The check runs on the option the menu really has, which
+                // may be longer than what the agent typed (`Del`, "Delete").
+                let refused = item.and_then(|item| {
+                    let (agreed, text) = self.gate.as_ref()?;
+                    let name = self.mirror(app, window).node(item)?.name.clone();
+                    let word = self.limits.confirm_word(app, &name)?;
+                    (!agreed).then(|| crate::confirm::refusal(app, &name, word, text))
+                });
+                if let Some(refusal) = refused {
+                    let _ = self.platform.perform(
+                        app,
+                        window,
+                        Op::Key {
+                            combo: escape(),
+                            repeat: 1,
+                        },
+                    );
+                    return Err(refusal);
+                }
                 match item {
                     Some(item) => {
                         let chosen = Step::Click {

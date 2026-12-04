@@ -7,6 +7,9 @@
 //! read Terminal, Mail
 //! # With an only line, every app it doesn't name is off limits.
 //! only Notes, TextEdit, Calculator, Terminal, Mail
+//! # Agents ask the user before pressing these, in any app or in one.
+//! confirm Delete, Buy, Pay
+//! confirm Mail: Send
 //! ```
 //!
 //! Names match an app's name ignoring case, or its bundle id. `never` wins
@@ -32,6 +35,9 @@ pub struct Limits {
     only: Option<Vec<String>>,
     /// Why every app is refused: the user's file couldn't be used.
     broken: Option<String>,
+    /// Words that make a press need the user's go-ahead, each for one app
+    /// (`Some`) or every app.
+    confirm: Vec<(Option<String>, String)>,
 }
 
 impl Limits {
@@ -45,6 +51,27 @@ impl Limits {
                 continue;
             }
             let (word, names) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+            if word == "confirm" {
+                let (app, words) = match names.split_once(':') {
+                    Some((app, words)) => (Some(app.trim().to_lowercase()), words),
+                    None => (None, names),
+                };
+                let words: Vec<String> = words
+                    .split(',')
+                    .map(|word| word.trim().to_lowercase())
+                    .filter(|word| !word.is_empty())
+                    .collect();
+                if words.is_empty() || app.as_deref() == Some("") {
+                    return Err(format!(
+                        "line {}: confirm needs words like `confirm Delete, Buy` or `confirm Mail: Send`",
+                        index + 1
+                    ));
+                }
+                limits
+                    .confirm
+                    .extend(words.into_iter().map(|word| (app.clone(), word)));
+                continue;
+            }
             let names: Vec<String> = names
                 .split(',')
                 .map(|name| name.trim().to_lowercase())
@@ -59,7 +86,7 @@ impl Limits {
                 "only" => limits.only.get_or_insert_with(Vec::new).extend(names),
                 other => {
                     return Err(format!(
-                        "line {}: `{other}` should be never, read or only",
+                        "line {}: `{other}` should be never, read, only or confirm",
                         index + 1
                     ));
                 }
@@ -134,6 +161,23 @@ impl Limits {
         ))
     }
 
+    /// The user's word that `label` (a button, menu item or option an
+    /// agent is about to press in `app`) contains as a whole word or
+    /// phrase, when they want to be asked first.
+    pub fn confirm_word(&self, app: &AppInfo, label: &str) -> Option<&str> {
+        let label = label.to_lowercase();
+        let name = app.name.to_lowercase();
+        let id = app.id.as_deref().map(str::to_lowercase);
+        self.confirm
+            .iter()
+            .filter(|(only, _)| {
+                only.as_ref()
+                    .is_none_or(|only| *only == name || Some(only) == id.as_ref())
+            })
+            .map(|(_, word)| word.as_str())
+            .find(|word| has_phrase(&label, word))
+    }
+
     /// A word for the app's line in `apps`, when it is limited.
     pub fn mark(&self, app: &AppInfo) -> Option<&'static str> {
         match self.allowed(app) {
@@ -142,6 +186,15 @@ impl Limits {
             Some(Access::Act) => None,
         }
     }
+}
+
+/// Whether `phrase` is in `text` with no letter or digit right before or
+/// after it: "Delete" is in "Delete All" but not in "Undelete".
+fn has_phrase(text: &str, phrase: &str) -> bool {
+    let alnum = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    text.match_indices(phrase).any(|(at, _)| {
+        !alnum(text[..at].chars().next_back()) && !alnum(text[at + phrase.len()..].chars().next())
+    })
 }
 
 #[cfg(test)]
@@ -185,6 +238,24 @@ mod tests {
     }
 
     #[test]
+    fn confirm_words_match_whole_words_in_their_app() {
+        let limits = Limits::parse("confirm Delete, place order\nconfirm Mail: Send").unwrap();
+        let mail = app("Mail", "com.apple.mail");
+        let notes = app("Notes", "com.apple.Notes");
+        assert_eq!(limits.confirm_word(&mail, "Send"), Some("send"));
+        assert_eq!(limits.confirm_word(&notes, "Send"), None, "only in Mail");
+        assert_eq!(limits.confirm_word(&notes, "Delete All…"), Some("delete"));
+        assert_eq!(limits.confirm_word(&notes, "Undelete"), None);
+        assert_eq!(
+            limits.confirm_word(&notes, "Place Order"),
+            Some("place order")
+        );
+        assert!(Limits::parse("confirm Mail:").is_err());
+        assert!(Limits::parse("confirm : Send").is_err());
+        assert!(!limits.is_empty());
+    }
+
+    #[test]
     fn bundle_ids_match_and_no_file_limits_nothing() {
         let limits = Limits::parse("read com.apple.mail").unwrap();
         assert_eq!(
@@ -214,7 +285,7 @@ mod tests {
         assert_eq!(limits.mark(&app("Messages", "x")), Some("off limits"));
         assert_eq!(
             Limits::parse("\nallow Notes").unwrap_err(),
-            "line 2: `allow` should be never, read or only"
+            "line 2: `allow` should be never, read, only or confirm"
         );
         assert!(
             Limits::parse("never")
