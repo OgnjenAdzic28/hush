@@ -582,6 +582,23 @@ fn a_confirm_word_stops_the_press_until_the_step_is_marked_agreed() {
 }
 
 #[test]
+fn a_confirm_word_is_checked_on_the_option_pick_really_chooses() {
+    let mut engine = Engine::new(Fake::new());
+    engine.set_limits(hush_core::Limits::parse("confirm Helvetica").unwrap());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act("Editor", None, &steps(&["pick p1 helv"]))
+        .unwrap();
+    assert!(report.contains("presses \"Helvetica\""), "{report}");
+    let ops = engine.platform().ops();
+    assert!(!ops.iter().any(|op| op.contains("Helvetica")), "{ops:?}");
+    assert!(
+        ops.last().unwrap().contains("Escape"),
+        "the menu is closed: {ops:?}"
+    );
+}
+
+#[test]
 fn looking_at_one_part_does_not_hide_changes_elsewhere() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();

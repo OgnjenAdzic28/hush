@@ -135,11 +135,14 @@ impl<P: Platform> Engine<P> {
             };
             let before = self.mirror(&app, &window).current.lines.clone();
             let ran = step.and_then(|step| {
-                // A ref the last read didn't have is read first, so the
-                // check knows what the step presses.
-                if needs_refresh(&step, self.mirror(&app, &window)) {
+                // The check must see the window as the step will: read it
+                // again for a ref the last read didn't have, and for a click
+                // after earlier steps changed the window.
+                let clicks = matches!(step, Step::Click { .. });
+                if (dirty && clicks) || needs_refresh(&step, self.mirror(&app, &window)) {
                     self.refresh(&app, &window, &mut dirty)?;
                 }
+                self.gate = Some((agreed[i], steps[i].clone()));
                 crate::confirm::check(
                     &self.limits,
                     &app,
@@ -148,8 +151,9 @@ impl<P: Platform> Engine<P> {
                     agreed[i],
                     &steps[i],
                 )?;
-                let settled = self.run(&app, &window, &step, &mut dirty)?;
-                Ok((step, settled))
+                let settled = self.run(&app, &window, &step, &mut dirty);
+                self.gate = None;
+                Ok((step, settled?))
             });
             match ran {
                 Ok((step, settled)) => {
@@ -371,6 +375,25 @@ impl<P: Platform> Engine<P> {
                     exclude.clear();
                 }
                 let item = self.find_option(app, window, option, &exclude);
+                // The check runs on the option the menu really has, which
+                // may be longer than what the agent typed (`Del`, "Delete").
+                let refused = item.and_then(|item| {
+                    let (agreed, text) = self.gate.as_ref()?;
+                    let name = self.mirror(app, window).node(item)?.name.clone();
+                    let word = self.limits.confirm_word(app, &name)?;
+                    (!agreed).then(|| crate::confirm::refusal(app, &name, word, text))
+                });
+                if let Some(refusal) = refused {
+                    let _ = self.platform.perform(
+                        app,
+                        window,
+                        Op::Key {
+                            combo: escape(),
+                            repeat: 1,
+                        },
+                    );
+                    return Err(refusal);
+                }
                 match item {
                     Some(item) => {
                         let chosen = Step::Click {
