@@ -100,6 +100,23 @@ impl Lease {
         Ok(())
     }
 
+    /// Whether another session holds the window now.
+    pub(crate) fn taken(&self, window: (u32, u64), now: Instant) -> bool {
+        self.leases.held().get(&window).is_some_and(|hold| {
+            hold.by != self.id && (hold.busy || now.saturating_duration_since(hold.last) < HOLD)
+        })
+    }
+
+    /// The window of app `pid` this session acted on last, if it holds one.
+    pub(crate) fn latest(&self, pid: u32) -> Option<u64> {
+        self.leases
+            .held()
+            .iter()
+            .filter(|((owner, _), hold)| *owner == pid && hold.by == self.id)
+            .max_by_key(|(_, hold)| hold.last)
+            .map(|((_, window), _)| *window)
+    }
+
     /// The batch ended: this session's windows stay its own for `HOLD`.
     pub(crate) fn idle(&self, now: Instant) {
         for hold in self.leases.held().values_mut() {

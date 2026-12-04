@@ -118,6 +118,14 @@ fn a_second_agent_is_told_the_window_is_taken() {
         )
         .unwrap();
     println!("{own}");
+    // Its new window is now the app's main one; Codex keeps to its own.
+    let report = first
+        .act("HushFixture", None, std::slice::from_ref(&increment))
+        .unwrap();
+    assert!(
+        !report.contains("stopped"),
+        "Codex still acts on its window: {report}"
+    );
     drop(first);
     let report = second.act("HushFixture", None, &[increment]).unwrap();
     assert!(
