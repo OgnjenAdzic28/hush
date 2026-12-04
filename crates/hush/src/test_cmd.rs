@@ -63,7 +63,7 @@ pub(crate) fn run<P: Platform>(engine: &mut Engine<P>, flags: &Flags) -> Result<
                 flags.switch("--record"),
             ));
         }
-        out.push_str(&line(&case));
+        out.push_str(&line(&case, results));
         cases.push(case);
     }
     let seconds = started.elapsed().as_secs_f64();
@@ -163,15 +163,23 @@ fn run_once<P: Platform>(
     if let Some(picture) = &failure.picture {
         keep(format!("{stem}.jpg"), &picture.jpeg);
     }
-    if failure.movie.is_some() {
-        files.push(format!("{stem}.mp4"));
+    // Listed only when it was written; otherwise the reason goes with the
+    // failure, so the report doesn't link a movie that isn't there.
+    let mut reason = failure.reason;
+    if let Some(movie) = &failure.movie {
+        let file = format!("{stem}.mp4");
+        if results.join(&file).exists() {
+            files.push(file);
+        } else {
+            reason = format!("{reason} ({movie})");
+        }
     }
     Run {
         seconds,
         failure: Some(Fail {
             line: failure.line,
             text: failure.text,
-            reason: failure.reason,
+            reason,
             outline: failure.outline,
             files,
         }),
@@ -179,7 +187,7 @@ fn run_once<P: Platform>(
 }
 
 /// The lines `hush test` prints for one test file.
-fn line(case: &Case) -> String {
+fn line(case: &Case, results: &Path) -> String {
     let seconds: f64 = case.runs.iter().map(|run| run.seconds).sum();
     let runs = case.runs.len();
     let first = case.runs.iter().find_map(|run| run.failure.as_ref());
@@ -207,7 +215,12 @@ fn line(case: &Case) -> String {
                 case.name, fail.reason
             );
             if !fail.files.is_empty() {
-                out.push_str(&format!("     {}\n", fail.files.join(" · ")));
+                let paths: Vec<String> = fail
+                    .files
+                    .iter()
+                    .map(|file| results.join(file).display().to_string())
+                    .collect();
+                out.push_str(&format!("     {}\n", paths.join(" · ")));
             }
             out
         }
