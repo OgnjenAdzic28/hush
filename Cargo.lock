@@ -421,6 +421,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hush-bench"
+version = "0.4.0"
+dependencies = [
+ "hush-core",
+ "hush-engine",
+ "hush-macos",
+ "serde_json",
+]
+
+[[package]]
 name = "hush-core"
 version = "0.4.0"
 

@@ -32,6 +32,19 @@ Claude Sonnet 5.5 and with Claude Haiku 5.5, the user never disturbed once. Sonn
 
 [^tools]: All seven tools, measured at 0.3.0. The other tool lists were measured on 15 Nov 2026.
 
+## Hush Bench
+
+[Hush Bench](docs/hush-bench.md) measures the tool layer against an app that logs the truth:
+whether an answer already shows the result and how long after the app finished it came, refs
+that survive a list changing, typing that arrives exactly (emoji, right-to-left, combining marks),
+what a big window costs, how on time scheduled keys land, and whether the user was disturbed.
+Latest run: 0 disturbances, 8/8 typing samples exact, every ref kept, and with `wait` every slow
+reaction caught 23 to 46 ms after the app finished.
+
+```sh
+cargo build --release -p hush -p hush-bench && target/release/hush-bench
+```
+
 ## What an agent sees
 
 An agent reads a window as a short outline, sends a batch of steps, and gets back only what changed:

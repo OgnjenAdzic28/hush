@@ -1,0 +1,23 @@
+[package]
+name = "hush-bench"
+description = "Hush Bench: measures background computer use against an app that knows the truth."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "hush-bench"
+path = "src/main.rs"
+
+# The bench runs on macOS for now; elsewhere it's a stub that says so.
+[target.'cfg(target_os = "macos")'.dependencies]
+hush-core = { path = "../hush-core" }
+hush-engine = { path = "../hush-engine" }
+hush-macos = { path = "../hush-macos" }
+serde_json = "1"
+
+[lints]
+workspace = true
