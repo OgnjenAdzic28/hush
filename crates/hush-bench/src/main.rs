@@ -13,7 +13,7 @@ mod lab;
 mod report;
 #[cfg(target_os = "macos")]
 mod settle;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 mod stats;
 #[cfg(target_os = "macos")]
 mod suites;
