@@ -12,8 +12,10 @@ mod daemon;
 mod host;
 mod limits;
 mod platform;
+mod report;
 mod setup;
 mod signals;
+mod test_cmd;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -35,7 +37,9 @@ usage:
   hush see APP [--window W] [--ref REF] [--width N] [--out FILE]
   hush record APP [--window W]              start recording the window (acts leave a cursor)
   hush record APP --stop [--label L] [--out FILE.mp4]
-  hush test FILE|FOLDER... [--record] [--out DIR]  run .hush test files, each in a fresh session
+  hush test FILE|FOLDER... [--record] [--repeat N] [--report] [--out DIR]
+                                            run .hush test files, each in a fresh session;
+                                            --report writes junit.xml and report.html to DIR
   hush save APP FILE                        write what was done in APP as a test file
 
 steps: ";

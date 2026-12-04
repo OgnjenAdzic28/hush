@@ -90,7 +90,7 @@ pub(crate) fn command<P: Platform>(
                 image.jpeg.len() / 1024
             ))
         }
-        "test" => run_tests(engine, &flags),
+        "test" => crate::test_cmd::run(engine, &flags),
         "save" => {
             flags.app()?;
             let path = flags
@@ -117,120 +117,6 @@ pub(crate) fn command<P: Platform>(
 
 const DEFAULT_OUT: &str = "hush-see.jpg";
 
-/// Where `hush test` keeps what a failed test leaves behind.
-const DEFAULT_RESULTS: &str = "hush-results";
-
-/// The file ending of a test file, for running every test in a folder.
-const TEST_ENDING: &str = "hush";
-
-/// Runs test files (or every `.hush` file in a folder), each in a fresh
-/// session. A failed test leaves the window's outline, a picture and, with
-/// `--record`, a movie in the results folder. Any failure fails the command.
-fn run_tests<P: Platform>(engine: &mut Engine<P>, flags: &Flags) -> Result<String, String> {
-    let files = test_files(&flags.positional)?;
-    let results = Path::new(flags.value("--out").unwrap_or(DEFAULT_RESULTS));
-    let started = std::time::Instant::now();
-    let mut out = String::new();
-    let mut failed = 0;
-    for file in &files {
-        let name = file
-            .file_stem()
-            .map_or_else(|| "test".into(), |stem| stem.to_string_lossy().into_owned());
-        let shown = file
-            .file_name()
-            .map_or_else(|| name.clone(), |n| n.to_string_lossy().into_owned());
-        let source = std::fs::read_to_string(file)
-            .map_err(|e| format!("couldn't read {}: {e}", file.display()))?;
-        let movie = flags.switch("--record").then(|| {
-            results
-                .join(format!("{name}.mp4"))
-                .to_string_lossy()
-                .into_owned()
-        });
-        let run = match engine.test(&source, movie.as_deref()) {
-            Ok(run) => run,
-            Err(error) => {
-                failed += 1;
-                out.push_str(&format!("FAIL {shown} · {error}\n"));
-                continue;
-            }
-        };
-        let Some(failure) = run.failure else {
-            out.push_str(&format!(
-                "ok   {shown} · {} lines · {:.2} s\n",
-                run.of,
-                run.elapsed.as_secs_f64()
-            ));
-            continue;
-        };
-        failed += 1;
-        out.push_str(&format!(
-            "FAIL {shown}:{} `{}` · {:.2} s\n     {}\n",
-            failure.line,
-            failure.text,
-            run.elapsed.as_secs_f64(),
-            failure.reason
-        ));
-        let _ = std::fs::create_dir_all(results);
-        let mut left = Vec::new();
-        if let Some(outline) = &failure.outline {
-            let path = results.join(format!("{name}.txt"));
-            if std::fs::write(&path, outline).is_ok() {
-                left.push(path.display().to_string());
-            }
-        }
-        if let Some(picture) = &failure.picture {
-            let path = results.join(format!("{name}.jpg"));
-            if std::fs::write(&path, &picture.jpeg).is_ok() {
-                left.push(path.display().to_string());
-            }
-        }
-        if let Some(movie) = &failure.movie {
-            left.push(movie.clone());
-        }
-        if !left.is_empty() {
-            out.push_str(&format!("     {}\n", left.join(" · ")));
-        }
-    }
-    out.push_str(&format!(
-        "# {} test{} · {} · {:.2} s\n",
-        files.len(),
-        if files.len() == 1 { "" } else { "s" },
-        match failed {
-            0 => "all passed".to_owned(),
-            n => format!("{n} failed"),
-        },
-        started.elapsed().as_secs_f64()
-    ));
-    if failed == 0 { Ok(out) } else { Err(out) }
-}
-
-/// The test files named, with folders replaced by the `.hush` files in
-/// them, in name order.
-fn test_files(named: &[String]) -> Result<Vec<std::path::PathBuf>, String> {
-    if named.is_empty() {
-        return Err("test needs FILE or FOLDER; run hush --help".into());
-    }
-    let mut files = Vec::new();
-    for path in named.iter().map(Path::new) {
-        if !path.is_dir() {
-            files.push(path.to_path_buf());
-            continue;
-        }
-        let mut found: Vec<_> = std::fs::read_dir(path)
-            .map_err(|e| format!("couldn't read {}: {e}", path.display()))?
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|file| file.extension().is_some_and(|ending| ending == TEST_ENDING))
-            .collect();
-        if found.is_empty() {
-            return Err(format!("{} has no .{TEST_ENDING} files", path.display()));
-        }
-        found.sort();
-        files.extend(found);
-    }
-    Ok(files)
-}
-
 /// The arguments with an output path made absolute against `cwd`, for a
 /// daemon whose working directory is not the caller's: `see`'s (with a
 /// default), and `record --stop`'s when given.
@@ -243,17 +129,26 @@ pub(crate) fn with_absolute_out(args: &[String], cwd: &Path) -> Vec<String> {
         return args;
     }
     if args.first().map(String::as_str) == Some("test") {
-        // Every path: the test files and folders, and the results folder.
-        let mut after_out = false;
+        // Every path: the test files and folders, and the results folder;
+        // not the count after --repeat.
+        let mut after = "";
         for arg in args.iter_mut().skip(1) {
-            if after_out || !arg.starts_with("--") {
+            if after == "--out" || (after != "--repeat" && !arg.starts_with("--")) {
                 *arg = cwd.join(&*arg).to_string_lossy().into_owned();
             }
-            after_out = arg == "--out";
+            after = match arg.as_str() {
+                "--out" => "--out",
+                "--repeat" => "--repeat",
+                _ => "",
+            };
         }
         if !args.iter().any(|a| a == "--out") {
             args.push("--out".into());
-            args.push(cwd.join(DEFAULT_RESULTS).to_string_lossy().into_owned());
+            args.push(
+                cwd.join(crate::test_cmd::DEFAULT_RESULTS)
+                    .to_string_lossy()
+                    .into_owned(),
+            );
         }
         return args;
     }
@@ -300,14 +195,14 @@ pub(crate) fn with_stdin_events(
 }
 
 /// `--name value` options, `--name` switches, and the rest in order.
-struct Flags {
-    positional: Vec<String>,
+pub(crate) struct Flags {
+    pub(crate) positional: Vec<String>,
     named: Vec<(String, Option<String>)>,
 }
 
 impl Flags {
-    const VALUED: [&'static str; 6] = [
-        "--window", "--focus", "--ref", "--width", "--out", "--label",
+    const VALUED: [&'static str; 7] = [
+        "--window", "--focus", "--ref", "--width", "--out", "--label", "--repeat",
     ];
 
     fn parse(args: &[String]) -> Flags {
@@ -335,14 +230,14 @@ impl Flags {
             .ok_or_else(|| "missing APP; run hush --help".into())
     }
 
-    fn value(&self, name: &str) -> Option<&str> {
+    pub(crate) fn value(&self, name: &str) -> Option<&str> {
         self.named
             .iter()
             .find(|(n, _)| n == name)
             .and_then(|(_, v)| v.as_deref())
     }
 
-    fn switch(&self, name: &str) -> bool {
+    pub(crate) fn switch(&self, name: &str) -> bool {
         self.named.iter().any(|(n, _)| n == name)
     }
 
@@ -396,6 +291,15 @@ mod tests {
         assert_eq!(
             with_absolute_out(&strings(&["test", "tests", "--out", "out"]), cwd),
             strings(&["test", "/work/tests", "--out", "/work/out"])
+        );
+        assert_eq!(
+            with_absolute_out(
+                &strings(&["test", "t", "--repeat", "3", "--report", "--out", "o"]),
+                cwd
+            ),
+            strings(&[
+                "test", "/work/t", "--repeat", "3", "--report", "--out", "/work/o"
+            ])
         );
     }
 
