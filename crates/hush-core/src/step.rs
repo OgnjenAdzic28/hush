@@ -369,31 +369,56 @@ fn is_name(word: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Puts each kept value in for its `{name}`. Braces around anything else,
-/// or around a name nothing was kept as, stay as they are.
+/// Puts each kept value in for its `{name}`, written so the step reads it
+/// back exactly: escaped inside quoted text, as it is outside (bare text is
+/// taken literally). Braces
+/// around anything else, or around a name nothing was kept as, stay as
+/// they are.
 pub fn fill(step: &str, kept: &dyn Fn(&str) -> Option<String>) -> String {
     let mut out = String::with_capacity(step.len());
-    let mut rest = step;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
-        match after
-            .find('}')
-            .map(|close| (&after[..close], close))
-            .filter(|(name, _)| is_name(name))
-            .and_then(|(name, close)| Some((kept(name)?, close)))
-        {
-            Some((value, close)) => {
-                out.push_str(&value);
-                rest = &after[close + 1..];
+    let mut quoted = false;
+    let mut chars = step.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '\\' if quoted => {
+                out.push(c);
+                if let Some((_, next)) = chars.next() {
+                    out.push(next);
+                }
             }
-            None => {
-                out.push('{');
-                rest = after;
+            '"' => {
+                quoted = !quoted;
+                out.push(c);
             }
+            '{' => {
+                let after = &step[at + 1..];
+                let found = after
+                    .find('}')
+                    .map(|close| &after[..close])
+                    .filter(|name| is_name(name))
+                    .and_then(|name| Some((name.len(), kept(name)?)));
+                match found {
+                    Some((len, value)) if quoted => {
+                        let written = quote(&value);
+                        out.push_str(&written[1..written.len() - 1]);
+                        // Past the name and its closing brace.
+                        for _ in 0..=len {
+                            chars.next();
+                        }
+                    }
+                    Some((len, value)) => {
+                        out.push_str(&value);
+                        // Past the name and its closing brace.
+                        for _ in 0..=len {
+                            chars.next();
+                        }
+                    }
+                    None => out.push(c),
+                }
+            }
+            c => out.push(c),
         }
     }
-    out.push_str(rest);
     out
 }
 
@@ -689,6 +714,22 @@ mod tests {
             "type \"{other} {} { total }\""
         );
         assert_eq!(fill("type \"{{total}}\"", &kept), "type \"{42.50}\"");
+        assert_eq!(
+            fill("type t1 Total: {total} USD", &kept),
+            "type t1 Total: 42.50 USD"
+        );
+    }
+
+    #[test]
+    fn a_filled_value_reads_back_exactly() {
+        let value = "C:\\Users\\new \"quoted\"\tand a\nline";
+        let kept = |name: &str| (name == "v").then(|| value.to_owned());
+        for written in ["type t1 \"{v}\"", "type t1 x {v}", "type \"a \\\" {v}\""] {
+            let Step::Type { text, .. } = Step::parse(&fill(written, &kept)).unwrap() else {
+                panic!("{written} is a type step");
+            };
+            assert!(text.ends_with(value), "{written} read back as {text:?}");
+        }
     }
 
     #[test]

@@ -105,12 +105,14 @@ impl<P: Platform> Engine<P> {
         let mut dirty = false;
         let mut last_settle = None;
         let mut kept = Vec::new();
+        let mut filled = vec![false; steps.len()];
         for (i, (step, located)) in checked.iter().enumerate() {
             // Values kept so far, this batch's included, go in for their
             // `{name}`; a step that has one is parsed again with it.
-            let filled = hush_core::step::fill(&steps[i], &|name| self.kept.get(name).cloned());
-            let step = match (located, filled != steps[i]) {
-                (true, _) | (_, true) => self.locate(&app, &window, &filled, &mut dirty),
+            let text = hush_core::step::fill(&steps[i], &|name| self.kept.get(name).cloned());
+            filled[i] = text != steps[i];
+            let step = match (located, filled[i]) {
+                (true, _) | (_, true) => self.locate(&app, &window, &text, &mut dirty),
                 (false, false) => Ok(step.clone()),
             };
             let before = self.mirror(&app, &window).current.lines.clone();
@@ -132,8 +134,16 @@ impl<P: Platform> Engine<P> {
                         .expect("act creates the mirror first")
                         .current
                         .lines;
+                    // A step that used a kept value is saved as written,
+                    // with its `{name}`, so a replay uses the value it keeps
+                    // then; its locators stay locators.
+                    let written = filled[i].then(|| as_written(&steps[i])).flatten();
+                    let (step, named) = match &written {
+                        Some((written, named)) => (written, named.as_slice()),
+                        None => (&step, &[][..]),
+                    };
                     self.journal
-                        .note(&app.name, window_title, &step, &before, after);
+                        .note(&app.name, window_title, step, (&before, after), named);
                     let opened = match (&mut known, &step) {
                         (Some(known), step) if !matches!(step, Step::Wait { .. }) => {
                             self.opened(&app, known).filter(|_| follows(step))
@@ -637,6 +647,21 @@ impl<P: Platform> Engine<P> {
 pub(crate) struct Batch {
     pub(crate) report: String,
     pub(crate) stopped: Option<(usize, Error)>,
+}
+
+/// The step as the agent wrote it, before kept values went in: each
+/// locator gets a stand-in ref, returned with the locator it stands for.
+fn as_written(text: &str) -> Option<(Step, Vec<(Ref, String)>)> {
+    let mut named = Vec::new();
+    let step = Step::parse_with(text, &mut |locator| {
+        // Past any ref a window hands out.
+        let stand_in =
+            Ref::parse(&format!("z{}", 900_000 + named.len())).expect("a well-formed ref");
+        named.push((stand_in, locator.to_string()));
+        Ok(stand_in)
+    })
+    .ok()?;
+    Some((step, named))
 }
 
 /// A step names a ref the mirror doesn't know (it appeared after the last

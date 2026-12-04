@@ -21,34 +21,26 @@ pub(crate) struct Journal {
 impl Journal {
     /// Keeps a step that ran on `app`'s `window` (`None`: its main window).
     /// `before` is the window's outline just before the step; `after`, the
-    /// latest read, names elements the step itself brought in.
+    /// latest read, names elements the step itself brought in. `named` are
+    /// refs that stand for locators the agent wrote, written back as those.
     pub(crate) fn note(
         &mut self,
         app: &str,
         window: Option<&str>,
         step: &Step,
-        before: &[Line],
-        after: &[Line],
+        lines: (&[Line], &[Line]),
+        named: &[(Ref, String)],
     ) {
-        if self.steps >= MOST {
-            self.full = true;
+        let (before, after) = lines;
+        if !self.room() {
             return;
         }
-        let here = (app.to_owned(), window.map(str::to_owned));
-        if self.at.as_ref().map(|(app, _)| app) != Some(&here.0) {
-            self.lines.push(format!("app {app}"));
-            if let Some(title) = window {
-                self.lines.push(format!("window {}", quoted(title)));
-            }
-        } else if self.at.as_ref() != Some(&here) {
-            self.lines.push(match window {
-                Some(title) => format!("window {}", quoted(title)),
-                None => "window".into(),
-            });
-        }
-        self.at = Some(here);
+        self.at(app, window);
         let mut unnamed: Vec<Ref> = Vec::new();
         let line = step.write(&mut |r| {
+            if let Some((_, locator)) = named.iter().find(|(stand_in, _)| *stand_in == r) {
+                return locator.clone();
+            }
             Locator::of(before, r)
                 .or_else(|| Locator::of(after, r))
                 .map_or_else(
@@ -68,6 +60,31 @@ impl Journal {
         }
         self.lines.push(line);
         self.steps += 1;
+    }
+
+    fn room(&mut self) -> bool {
+        if self.steps >= MOST {
+            self.full = true;
+        }
+        !self.full
+    }
+
+    /// Writes the `app` and `window` lines when the step runs somewhere
+    /// else than the last one.
+    fn at(&mut self, app: &str, window: Option<&str>) {
+        let here = (app.to_owned(), window.map(str::to_owned));
+        if self.at.as_ref().map(|(app, _)| app) != Some(&here.0) {
+            self.lines.push(format!("app {app}"));
+            if let Some(title) = window {
+                self.lines.push(format!("window {}", quoted(title)));
+            }
+        } else if self.at.as_ref() != Some(&here) {
+            self.lines.push(match window {
+                Some(title) => format!("window {}", quoted(title)),
+                None => "window".into(),
+            });
+        }
+        self.at = Some(here);
     }
 
     /// The test file of everything kept since the last take, or `None`.

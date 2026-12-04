@@ -524,6 +524,43 @@ fn a_kept_value_goes_into_later_steps_without_being_echoed() {
 }
 
 #[test]
+fn save_writes_a_kept_value_as_its_name() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().name = "secret-118".into();
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine
+        .act(
+            "Editor",
+            None,
+            &steps(&[
+                "keep code t1",
+                "type t1 \"{code}\"",
+                "click button \"{code}\"",
+            ]),
+        )
+        .unwrap();
+    let saved = engine.save().unwrap();
+    assert!(!saved.contains("secret-118"), "{saved}");
+    assert!(saved.contains("keep code field \"Name\""), "{saved}");
+    assert!(saved.contains("type field \"Name\" \"{code}\""), "{saved}");
+
+    // A locator that names its element by a kept value stays a locator.
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().name = "Save".into();
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act(
+            "Editor",
+            None,
+            &steps(&["keep label t1", "click button \"{label}\""]),
+        )
+        .unwrap();
+    assert!(!report.contains("stopped"), "{report}");
+    let saved = engine.save().unwrap();
+    assert!(saved.contains("click button \"{label}\""), "{saved}");
+}
+
+#[test]
 fn looking_at_one_part_does_not_hide_changes_elsewhere() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();
