@@ -180,7 +180,14 @@ Decide what agents may touch, app by app, in `~/.config/hush/limits`:
 never 1Password, Keychain Access, Messages   # agents can't see these
 read Terminal, Mail                          # agents can read these, not act on them
 only Notes, TextEdit, Terminal, Mail         # with an only line, every other app is off limits
+confirm Delete, Buy, Pay                     # agents ask you before pressing these, in any app
+confirm Mail: Send                           # or in one app
 ```
+
+A `confirm` word stops any click, menu item or option whose label holds it as a whole word
+("Delete All" yes, "Undelete" no). The agent is told to ask you, and runs the step again marked
+`confirm click b3` once you say yes. It keeps an agent from sending or deleting on its own; it
+isn't a sandbox against an agent that ignores you.
 
 Names are app names or bundle ids. While any limits are set, `script` is off, since a script can
 reach any app. `hush apps` marks limited apps, and a refused call tells the

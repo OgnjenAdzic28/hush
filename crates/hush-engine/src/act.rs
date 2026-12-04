@@ -50,6 +50,16 @@ impl<P: Platform> Engine<P> {
         window: Option<&str>,
         steps: &[String],
     ) -> Result<Batch> {
+        // A `confirm` mark says the user agreed to this step; the rest of
+        // the batch sees the step without it.
+        let (texts, agreed): (Vec<String>, Vec<bool>) = steps
+            .iter()
+            .map(|text| {
+                let (text, agreed) = crate::confirm::strip(text);
+                (text.to_owned(), agreed)
+            })
+            .unzip();
+        let steps = texts.as_slice();
         // Every step's syntax is checked before any runs. A step that names
         // elements by locator is parsed again just before it runs, against
         // the window as the earlier steps left it.
@@ -69,6 +79,14 @@ impl<P: Platform> Engine<P> {
         if window.is_none() && parsed.iter().all(|s| matches!(s, Step::Menu { .. })) {
             let found = self.find_app(app)?;
             self.limits.check(&found, Access::Act)?;
+            for ((step, agreed), text) in parsed.iter().zip(&agreed).zip(steps) {
+                if let (Step::Menu { path }, false) = (step, agreed)
+                    && let Some(item) = path.last()
+                    && let Some(word) = self.limits.confirm_word(&found, item)
+                {
+                    return Err(crate::confirm::refusal(&found, item, word, text));
+                }
+            }
             if self.platform.windows(&found)?.is_empty() {
                 return self
                     .menus_without_window(&found, &parsed, steps)
@@ -117,6 +135,19 @@ impl<P: Platform> Engine<P> {
             };
             let before = self.mirror(&app, &window).current.lines.clone();
             let ran = step.and_then(|step| {
+                // A ref the last read didn't have is read first, so the
+                // check knows what the step presses.
+                if needs_refresh(&step, self.mirror(&app, &window)) {
+                    self.refresh(&app, &window, &mut dirty)?;
+                }
+                crate::confirm::check(
+                    &self.limits,
+                    &app,
+                    &step,
+                    self.mirror(&app, &window),
+                    agreed[i],
+                    &steps[i],
+                )?;
                 let settled = self.run(&app, &window, &step, &mut dirty)?;
                 Ok((step, settled))
             });

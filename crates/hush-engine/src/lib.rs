@@ -3,6 +3,7 @@
 //! reads is produced here.
 
 mod act;
+mod confirm;
 mod journal;
 mod mirror;
 mod record;

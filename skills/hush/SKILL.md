@@ -151,6 +151,9 @@ for what should be true, and run it.
 - If Hush says an app is off limits or read-only, the user set that in Hush's limits. Tell them
   what you needed; don't reach the app another way (`osascript`, `open`, keystrokes). While the
   user has limits, `script` is off; use `observe` and `act`.
+- If Hush says the user wants to be asked before a press (Send, Delete, Buy), ask them in the chat
+  and wait for a yes. Only then send the same step with `confirm ` in front (`confirm click b3`).
+  Never add `confirm` on your own.
 - If an app "isn't responding", it is stuck, not slow: tell the user rather than retrying in a
   loop.
 

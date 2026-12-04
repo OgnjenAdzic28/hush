@@ -561,6 +561,27 @@ fn save_writes_a_kept_value_as_its_name() {
 }
 
 #[test]
+fn a_confirm_word_stops_the_press_until_the_step_is_marked_agreed() {
+    let mut engine = Engine::new(Fake::new());
+    engine.set_limits(hush_core::Limits::parse("confirm Editor: save").unwrap());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    for step in ["click b1", "click button \"Save\""] {
+        let report = engine.act("Editor", None, &steps(&[step])).unwrap();
+        assert!(
+            report.contains("asked before an agent presses \"Save\""),
+            "{report}"
+        );
+        assert!(report.contains(&format!("`confirm {step}`")), "{report}");
+    }
+    assert!(engine.platform().ops().is_empty(), "nothing was pressed");
+    let report = engine
+        .act("Editor", None, &steps(&["confirm click b1"]))
+        .unwrap();
+    assert!(!report.contains("stopped"), "{report}");
+    assert_eq!(engine.platform().ops(), ["Press(Save)"]);
+}
+
+#[test]
 fn looking_at_one_part_does_not_hide_changes_elsewhere() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();
