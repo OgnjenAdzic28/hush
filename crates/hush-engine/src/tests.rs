@@ -50,6 +50,8 @@ struct World {
     /// The document saves by itself (an autosave, another person's edit)
     /// after this many event count checks, and reports an event.
     saves_after_polls: u32,
+    /// That save reports no event, as some apps' changes don't.
+    saves_silently: bool,
     ops: Vec<String>,
     activity: Activity,
 }
@@ -241,7 +243,9 @@ impl Platform for Fake {
             world.saves_after_polls -= 1;
             if world.saves_after_polls == 0 {
                 world.saved = true;
-                world.activity.events += 1;
+                if !world.saves_silently {
+                    world.activity.events += 1;
+                }
             }
         }
         world.activity
@@ -451,6 +455,23 @@ fn wait_change_returns_with_what_changed_once_the_app_changes() {
         started.elapsed() < Duration::from_secs(2),
         "it answered on the event, not the deadline"
     );
+}
+
+#[test]
+fn wait_change_still_sees_a_change_that_reports_no_event() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    {
+        let mut world = engine.platform().world.borrow_mut();
+        world.saves_after_polls = 20;
+        world.saves_silently = true;
+    }
+    let started = std::time::Instant::now();
+    let report = engine
+        .act("Editor", None, &steps(&["wait change within 10s"]))
+        .unwrap();
+    assert!(report.contains("- b1 button \"Save\""), "{report}");
+    assert!(started.elapsed() < Duration::from_secs(2), "{report}");
 }
 
 #[test]

@@ -31,6 +31,11 @@ fn escape() -> KeyCombo {
 /// How often a `wait` condition is checked when the app sends no events.
 const CONDITION_POLL: Duration = Duration::from_millis(50);
 
+/// How often `wait change` reads a window whose app reports no events.
+/// Slower than `CONDITION_POLL`: these waits run for minutes, and each read
+/// walks the whole window (14 to 84 ms measured).
+const CHANGE_POLL: Duration = Duration::from_millis(500);
+
 impl<P: Platform> Engine<P> {
     /// Runs `steps` (one command each, see `hush_core::step::SYNTAX`) on the
     /// window and returns a report: steps done, time, and the change.
@@ -482,6 +487,7 @@ impl<P: Platform> Engine<P> {
             }?;
             mirror.current.subtree(r).map(|view| view.render())
         };
+        let mut before = self.platform.activity(app);
         self.refresh(app, window, dirty)?;
         let start = look(self.mirror(app, window));
         if element.is_some() && start.is_none() {
@@ -490,10 +496,15 @@ impl<P: Platform> Engine<P> {
             ));
         }
         loop {
-            let before = self.platform.activity(app);
-            while Instant::now() < deadline && self.platform.activity(app).events == before.events {
+            // Wake on the next event, or after CHANGE_POLL for an app that
+            // changes without saying so.
+            let next = (Instant::now() + CHANGE_POLL).min(deadline);
+            while Instant::now() < next && self.platform.activity(app).events == before.events {
                 thread::sleep(Duration::from_millis(2));
             }
+            // Counted before the read, so an event during it wakes the next
+            // round instead of being missed.
+            before = self.platform.activity(app);
             self.refresh(app, window, dirty)?;
             if look(self.mirror(app, window)) != start {
                 *dirty = true;
