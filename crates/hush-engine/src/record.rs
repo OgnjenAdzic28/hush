@@ -1,10 +1,12 @@
 //! Recording a window while this session acts on it: the platform captures
 //! the frames, the engine notes where each action happened (see
-//! `hush_core::cursor`), and on stop the movie gets an agent cursor.
+//! `hush_core::cursor`) and which step ran when (`hush_core::caption`), and
+//! on stop the movie gets an agent cursor and, if asked, captions.
 
 use std::path::PathBuf;
 use std::time::Instant;
 
+use hush_core::caption::Caption;
 use hush_core::cursor::{Gesture, Mark};
 use hush_core::{AppInfo, Error, Platform, Result, WindowInfo};
 
@@ -16,6 +18,7 @@ pub(crate) struct Recording {
     id: u64,
     started: Instant,
     marks: Vec<Mark>,
+    captions: Vec<Caption>,
     /// A test's recording, which moves when the test's steps move to a
     /// window they opened (see `follow`).
     follows: bool,
@@ -51,6 +54,7 @@ impl<P: Platform> Engine<P> {
             id,
             started: Instant::now(),
             marks: Vec::new(),
+            captions: Vec::new(),
             follows,
         });
         Ok(format!(
@@ -60,8 +64,14 @@ impl<P: Platform> Engine<P> {
     }
 
     /// Stops the recording and writes the movie to `out` (default: a new
-    /// file in ~/Movies), with an agent cursor labelled `label`.
-    pub fn record_stop(&mut self, label: Option<&str>, out: Option<&str>) -> Result<String> {
+    /// file in ~/Movies), with an agent cursor labelled `label`, and with
+    /// each step as a caption when `captions` is set.
+    pub fn record_stop(
+        &mut self,
+        label: Option<&str>,
+        out: Option<&str>,
+        captions: bool,
+    ) -> Result<String> {
         let recording = self
             .recording
             .take()
@@ -73,9 +83,11 @@ impl<P: Platform> Engine<P> {
         if let Some(folder) = out.parent() {
             let _ = std::fs::create_dir_all(folder);
         }
+        let shown: &[Caption] = if captions { &recording.captions } else { &[] };
         self.platform.record_stop(
             recording.id,
             &recording.marks,
+            shown,
             label.unwrap_or("Hush"),
             &out,
         )
@@ -101,6 +113,7 @@ impl<P: Platform> Engine<P> {
                 id,
                 started: Instant::now(),
                 marks: Vec::new(),
+                captions: Vec::new(),
                 follows: true,
             });
         }
@@ -160,6 +173,23 @@ pub(crate) fn mark(
             x,
             y,
             gesture,
+        });
+    }
+}
+
+/// Notes that a step ran at `at`, when `window` is the one recording.
+pub(crate) fn caption(
+    recording: &mut Option<Recording>,
+    window: (u32, u64),
+    at: Instant,
+    text: String,
+) {
+    if let Some(recording) = recording
+        && recording.window == window
+    {
+        recording.captions.push(Caption {
+            at: at.saturating_duration_since(recording.started),
+            text,
         });
     }
 }

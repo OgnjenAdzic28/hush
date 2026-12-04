@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use hush_core::caption::{self, Caption};
 use hush_core::cursor::{self, Mark};
 use hush_core::{Error, Rect, Result};
 use objc2::AnyThread;
@@ -36,7 +37,7 @@ use objc2_core_video::{
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
 
-use crate::{capture, cursor_art};
+use crate::{caption_art, capture, cursor_art};
 
 /// Frames a second. One capture takes 15 to 33 ms, so 30 leaves room.
 const FPS: f64 = 30.0;
@@ -139,7 +140,13 @@ pub(crate) fn cancel(id: u64) {
 
 /// Stops the recording and writes the movie to `out`, with the cursor drawn
 /// from `marks` and labelled `label` (no label when empty).
-pub(crate) fn stop(id: u64, marks: &[Mark], label: &str, out: &Path) -> Result<String> {
+pub(crate) fn stop(
+    id: u64,
+    marks: &[Mark],
+    captions: &[Caption],
+    label: &str,
+    out: &Path,
+) -> Result<String> {
     let live = LIVE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -151,7 +158,7 @@ pub(crate) fn stop(id: u64, marks: &[Mark], label: &str, out: &Path) -> Result<S
         .thread
         .join()
         .map_err(|_| Error::Failed("the recording thread panicked".into()))?;
-    let written = write_movie(&shots, live.points, marks, label, out);
+    let written = write_movie(&shots, live.points, (marks, captions), label, out);
     let _ = std::fs::remove_dir_all(&shots.dir);
     let seconds = shots.frames.last().map_or(0.0, |(t, _)| t.as_secs_f64());
     written.map(|(w, h)| {
@@ -166,7 +173,7 @@ pub(crate) fn stop(id: u64, marks: &[Mark], label: &str, out: &Path) -> Result<S
 fn write_movie(
     shots: &Shots,
     points: (f64, f64),
-    marks: &[Mark],
+    (marks, captions): (&[Mark], &[Caption]),
     label: &str,
     out: &Path,
 ) -> Result<(usize, usize)> {
@@ -295,10 +302,17 @@ fn write_movie(
                     },
                     image,
                 );
-                if let Some(pose) = cursor::pose(marks, t) {
+                let pose = cursor::pose(marks, t);
+                let shown = caption::at(captions, t);
+                if pose.is_some() || shown.is_some() {
                     // Window points with y down, as marks are.
                     CGContextTranslateCTM(context, 0.0, height as f64);
                     CGContextScaleCTM(context, scale, -scale);
+                }
+                if let Some((text, opacity)) = shown {
+                    caption_art::draw(context, text, opacity, points.0, points.1);
+                }
+                if let Some(pose) = pose {
                     cursor_art::draw(context, pose, marks, t, label, tint, points.0);
                 }
                 CGContextRelease(context);

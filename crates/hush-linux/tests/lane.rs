@@ -203,7 +203,7 @@ fn records_an_app_on_hushs_display_with_the_agent_cursor() {
     }
     let out = std::env::temp_dir().join("hush-linux-recording.mp4");
     let wrote = engine
-        .record_stop(Some("Claude"), Some(&out.to_string_lossy()))
+        .record_stop(Some("Claude"), Some(&out.to_string_lossy()), true)
         .unwrap();
     println!("{wrote}");
     let probe = std::process::Command::new("ffprobe")

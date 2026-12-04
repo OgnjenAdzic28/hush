@@ -313,6 +313,7 @@ impl Platform for Fake {
         &self,
         id: u64,
         _marks: &[hush_core::cursor::Mark],
+        _captions: &[hush_core::caption::Caption],
         _label: &str,
         _out: &std::path::Path,
     ) -> Result<String> {
@@ -1012,7 +1013,7 @@ fn a_recording_the_agent_started_stays_on_its_window() {
         )
         .unwrap();
     engine
-        .record_stop(None, Some("/tmp/never-written.mp4"))
+        .record_stop(None, Some("/tmp/never-written.mp4"), false)
         .unwrap();
     let records: Vec<String> = engine
         .platform()

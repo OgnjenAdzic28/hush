@@ -390,10 +390,11 @@ impl Platform for MacPlatform {
         &self,
         id: u64,
         marks: &[hush_core::cursor::Mark],
+        captions: &[hush_core::caption::Caption],
         label: &str,
         out: &std::path::Path,
     ) -> Result<String> {
-        crate::record::stop(id, marks, label, out)
+        crate::record::stop(id, marks, captions, label, out)
     }
 
     fn script(&self, _app: &AppInfo, source: &str, language: ScriptLanguage) -> Result<String> {

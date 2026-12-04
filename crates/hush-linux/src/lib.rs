@@ -9,6 +9,8 @@ mod apps;
 #[cfg(target_os = "linux")]
 mod bus;
 #[cfg(target_os = "linux")]
+mod caption_art;
+#[cfg(target_os = "linux")]
 mod cursor_art;
 #[cfg(target_os = "linux")]
 mod input;
