@@ -5,6 +5,7 @@
 mod act;
 mod confirm;
 mod journal;
+mod leases;
 mod mirror;
 mod record;
 mod route;
@@ -22,6 +23,7 @@ use hush_core::{
     ScriptLanguage, WindowInfo,
 };
 
+pub use leases::{HOLD, Lease, Leases};
 use mirror::Mirror;
 pub use testing::{Failure, TestRun};
 
@@ -53,6 +55,8 @@ pub struct Engine<P: Platform> {
     /// Whether the user agreed to the step running now, with its text, for
     /// a `confirm` check that can only happen inside it (`pick`).
     gate: Option<(bool, String)>,
+    /// This session's claim on windows, when it shares a host with others.
+    lease: Option<Lease>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -75,6 +79,28 @@ impl<P: Platform> Engine<P> {
             limits: Limits::default(),
             kept: HashMap::new(),
             gate: None,
+            lease: None,
+        }
+    }
+
+    /// Acts only on windows no other session of the host is acting on.
+    pub fn share_windows(&mut self, lease: Lease) {
+        self.lease = Some(lease);
+    }
+
+    /// The agent's name, as other sessions see it when this one holds a
+    /// window (an MCP client's name).
+    pub fn name_agent(&mut self, name: &str) {
+        if let Some(lease) = &mut self.lease {
+            lease.rename(name);
+        }
+    }
+
+    /// Takes the window for this session before acting on it.
+    pub(crate) fn claim(&self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
+        match &self.lease {
+            Some(lease) => lease.claim(key(app, window), &app.name, std::time::Instant::now()),
+            None => Ok(()),
         }
     }
 

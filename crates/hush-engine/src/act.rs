@@ -99,6 +99,7 @@ impl<P: Platform> Engine<P> {
         let window_title = window;
         let (app, mut window) = self.target(app, window)?;
         self.limits.check(&app, Access::Act)?;
+        self.claim(&app, &window)?;
         let mut key = key(&app, &window);
         if let Entry::Vacant(entry) = self.mirrors.entry(key) {
             let snapshot = self.platform.read(&app, &window)?;
@@ -201,6 +202,8 @@ impl<P: Platform> Engine<P> {
                                 }
                             }
                         }
+                        // A window a step opened is this session's too.
+                        let _ = self.claim(&app, &opened);
                         self.follow(&app, &window, &opened);
                         moved = Some((i, opened.title.clone()));
                         window = opened;
@@ -259,6 +262,8 @@ impl<P: Platform> Engine<P> {
                 });
             }
         };
+        // The hold counts from the end of the batch, so a long wait keeps it.
+        let _ = self.claim(&app, &window);
         let mirror = self.mirrors.get_mut(&key).expect("mirror created above");
         mirror.update(snapshot, &self.options);
         let diff = Diff::between(&mirror.seen, &mirror.current);

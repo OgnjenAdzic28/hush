@@ -150,6 +150,10 @@ ten idle minutes. Each agent gets its own session with its own refs and diffs. A
 apps run in parallel; two agents on the same app take turns, so their clicks and keys never
 interleave.
 
+A window belongs to the agent acting on it. Another agent can still read it, but its `act` is
+refused with who holds the window, until 20 seconds after their last step or until their session
+ends. That way one agent never types into a field the other just cleared.
+
 Ten sessions hammering one host: 500 calls in 2.2 s, zero errors, observe in 48 ms and `see` in
 28 ms at the median, on one core and 101 MB.
 

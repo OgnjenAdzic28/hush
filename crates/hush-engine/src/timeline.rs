@@ -17,6 +17,7 @@ impl<P: Platform> Engine<P> {
         let events = timeline::parse(lines).map_err(hush_core::Error::Failed)?;
         let (app, window) = self.target(app, window)?;
         self.limits.check(&app, hush_core::Access::Act)?;
+        self.claim(&app, &window)?;
         let length = events.last().map(|e| e.at).unwrap_or_default();
         let played = self.platform.play(&app, &window, &events)?;
         Ok(format!("# {}\n", played.summary(length)))
