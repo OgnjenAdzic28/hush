@@ -102,6 +102,52 @@ impl<P: Platform> Engine<P> {
                         stopped: None,
                     });
             }
+            // Another agent holds the window: a New Window (Document, Tab)
+            // command still goes through the app's menu bar, so this agent
+            // can get a window of its own, as the refusal tells it to.
+            let opens = |step: &Step| {
+                matches!(step, Step::Menu { path }
+                    if path.last().is_some_and(|item| item.to_lowercase().starts_with("new")))
+            };
+            if parsed.iter().all(opens)
+                && let Err(held) = self
+                    .target(app, None)
+                    .and_then(|(app, window)| self.claim(&app, &window))
+            {
+                let before = self.window_ids(&found);
+                for step in &parsed {
+                    let Step::Menu { path } = step else { continue };
+                    self.platform.press_menu(&found, path)?;
+                }
+                let mut known = before;
+                let deadline = Instant::now() + Duration::from_secs(3);
+                let opened = loop {
+                    if let Some(opened) = self.opened(&found, &mut known) {
+                        break Some(opened);
+                    }
+                    if Instant::now() >= deadline {
+                        break None;
+                    }
+                    // Waits for the app to put its new window up.
+                    thread::sleep(Duration::from_millis(20));
+                };
+                let report = match opened {
+                    Some(window) => {
+                        self.claim(&found, &window)?;
+                        format!(
+                            "# {} steps · opened window \"{}\"; act on it with window \"{}\"\n",
+                            parsed.len(),
+                            window.title,
+                            window.title
+                        )
+                    }
+                    None => return Err(held),
+                };
+                return Ok(Batch {
+                    report,
+                    stopped: None,
+                });
+            }
         }
         let window_title = window;
         let (app, mut window) = self.target(app, window)?;
@@ -209,8 +255,12 @@ impl<P: Platform> Engine<P> {
                                 }
                             }
                         }
-                        // A window a step opened is this session's too.
-                        let _ = self.claim(&app, &opened);
+                        // A window a step opened is this session's too; one
+                        // another session opened meanwhile isn't followed.
+                        if let Err(error) = self.claim(&app, &opened) {
+                            stopped = Some((i, error));
+                            break;
+                        }
                         self.follow(&app, &window, &opened);
                         moved = Some((i, opened.title.clone()));
                         window = opened;

@@ -97,6 +97,27 @@ fn a_second_agent_is_told_the_window_is_taken() {
         refused.contains("Codex is acting on this HushFixture window"),
         "{refused}"
     );
+    // As the refusal says: a window of its own, through the menu bar.
+    let opened = second
+        .act("HushFixture", None, &["menu Test > New Window".into()])
+        .unwrap();
+    println!("{opened}");
+    let title = opened
+        .split("act on it with window \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_else(|| panic!("it opened a window: {opened}"))
+        .to_owned();
+    let own = second
+        .observe(
+            "HushFixture",
+            ObserveOptions {
+                window: Some(&title),
+                ..ObserveOptions::default()
+            },
+        )
+        .unwrap();
+    println!("{own}");
     drop(first);
     let report = second.act("HushFixture", None, &[increment]).unwrap();
     assert!(
