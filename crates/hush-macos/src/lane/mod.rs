@@ -115,7 +115,7 @@ pub(crate) fn park(
         .collect::<Result<Vec<_>>>()?;
     {
         let mut lane = state()?;
-        let lane = lane.as_mut().expect("bounds() made the lane");
+        let lane = made(&mut lane, bounds)?;
         for (window, from) in moving.iter().zip(from) {
             // Parked twice, a window keeps the place it had the first time.
             if !lane.parked.iter().any(|p| &p.window == window) {
@@ -415,6 +415,17 @@ fn occupants(bounds: Rect) -> Vec<u32> {
         })
         .map(|w| w.id)
         .collect()
+}
+
+/// The lane `bounds()` returned, unless it was removed since (an empty lane
+/// closes when another thread sends its last window back).
+pub(super) fn made(lane: &mut Option<Lane>, bounds: Rect) -> Result<&mut Lane> {
+    match lane {
+        Some(lane) if lane.bounds == bounds => Ok(lane),
+        _ => Err(Error::Failed(
+            "the lane closed while the window was on its way; run lane again".into(),
+        )),
+    }
 }
 
 /// The lane's frame when this or another Hush process made it, without

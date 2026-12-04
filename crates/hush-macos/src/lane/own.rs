@@ -17,7 +17,9 @@
 use hush_core::{AppInfo, Error, Rect, Result};
 use objc2_core_foundation::CGPoint;
 
-use super::{LIMIT, Parked, bounds, display, evict, inside, send_back, set_position, state, wait};
+use super::{
+    LIMIT, Parked, bounds, display, evict, inside, made, send_back, set_position, state, wait,
+};
 use crate::ax::Element;
 use crate::{act, menu, private};
 
@@ -88,7 +90,7 @@ pub(crate) fn check_keyboard(app: &AppInfo, window: &Element) -> Result<()> {
 fn park(pid: i32, window: &Element) -> Result<()> {
     let bounds = bounds()?;
     let mut guard = state()?;
-    let lane = guard.as_mut().expect("bounds() made the lane");
+    let lane = made(&mut guard, bounds)?;
     // Each lane window starts a step down and right of the last.
     let step = 30.0 * (lane.parked.len() % 10) as f64;
     let at = CGPoint {
