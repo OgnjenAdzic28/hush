@@ -104,10 +104,14 @@ impl<P: Platform> Engine<P> {
         let mut stopped = None;
         let mut dirty = false;
         let mut last_settle = None;
+        let mut kept = Vec::new();
         for (i, (step, located)) in checked.iter().enumerate() {
-            let step = match located {
-                true => self.locate(&app, &window, &steps[i], &mut dirty),
-                false => Ok(step.clone()),
+            // Values kept so far, this batch's included, go in for their
+            // `{name}`; a step that has one is parsed again with it.
+            let filled = hush_core::step::fill(&steps[i], &|name| self.kept.get(name).cloned());
+            let step = match (located, filled != steps[i]) {
+                (true, _) | (_, true) => self.locate(&app, &window, &filled, &mut dirty),
+                (false, false) => Ok(step.clone()),
             };
             let before = self.mirror(&app, &window).current.lines.clone();
             let ran = step.and_then(|step| {
@@ -117,6 +121,10 @@ impl<P: Platform> Engine<P> {
             match ran {
                 Ok((step, settled)) => {
                     done += 1;
+                    if let Step::Keep { name, .. } = &step {
+                        let chars = self.kept.get(name).map_or(0, |v| v.chars().count());
+                        kept.push(format!("{name} ({chars} chars)"));
+                    }
                     last_settle = settled.or(last_settle);
                     let after = &self
                         .mirrors
@@ -169,6 +177,9 @@ impl<P: Platform> Engine<P> {
             let _ = write!(out, " · {settle}");
         }
         out.push('\n');
+        if !kept.is_empty() {
+            let _ = writeln!(out, "# kept {}", kept.join(", "));
+        }
         if let Some((i, title)) = &moved {
             let _ = writeln!(
                 out,
@@ -229,6 +240,17 @@ impl<P: Platform> Engine<P> {
         match step {
             Step::Wait { until, within } => {
                 self.wait_for(app, window, until, *within, dirty)?;
+                Ok(None)
+            }
+            Step::Keep { name, r } => {
+                if *dirty || self.mirror(app, window).node(*r).is_none() {
+                    self.refresh(app, window, dirty)?;
+                }
+                let node = self.mirror(app, window).node(*r).ok_or_else(|| {
+                    Error::Stale(format!("{r} isn't in the window any more; observe again"))
+                })?;
+                let value = node.value.clone().unwrap_or_else(|| node.name.clone());
+                self.kept.insert(name.clone(), value);
                 Ok(None)
             }
             Step::Drag { from, to } => {
@@ -633,6 +655,7 @@ fn needs_refresh<H: Clone + Eq + std::hash::Hash>(step: &Step, mirror: &Mirror<H
         | Step::Select { r }
         | Step::Focus { r }
         | Step::Show { r }
+        | Step::Keep { r, .. }
         | Step::Pick { r, .. } => *r,
         Step::Type { into: Some(r), .. } => *r,
         _ => return false,

@@ -47,6 +47,8 @@ pub struct Engine<P: Platform> {
     journal: journal::Journal,
     /// What the user allows agents to do, app by app.
     limits: Limits,
+    /// Values `keep` stored, by name, for `{name}` in later steps.
+    kept: HashMap<String, String>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -67,6 +69,7 @@ impl<P: Platform> Engine<P> {
             recording: None,
             journal: journal::Journal::default(),
             limits: Limits::default(),
+            kept: HashMap::new(),
         }
     }
 
@@ -207,6 +210,7 @@ impl<P: Platform> Engine<P> {
     /// as if the session were new.
     pub fn forget(&mut self) {
         self.mirrors.clear();
+        self.kept.clear();
         self.journal = journal::Journal::default();
         if let Some(recording) = self.recording.take() {
             self.platform.record_cancel(recording.id());

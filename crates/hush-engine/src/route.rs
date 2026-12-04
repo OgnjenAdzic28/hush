@@ -64,9 +64,9 @@ pub(crate) fn route<'a, H: 'a>(
             };
             Route::only(Op::Scroll { x, y, dx, dy })
         }
-        Step::Pick { .. } | Step::Wait { .. } | Step::Drag { .. } => {
+        Step::Pick { .. } | Step::Wait { .. } | Step::Drag { .. } | Step::Keep { .. } => {
             return Err(Error::Failed(
-                "pick, wait and drag are run by the batch, not routed".into(),
+                "pick, wait, drag and keep are run by the batch, not routed".into(),
             ));
         }
     })
