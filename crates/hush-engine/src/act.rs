@@ -70,11 +70,28 @@ impl<P: Platform> Engine<P> {
         // Every step's syntax is checked before any runs. A step that names
         // elements by locator is parsed again just before it runs, against
         // the window as the earlier steps left it.
+        // A `{name}` is checked with its value: one kept before, or for a
+        // name a `keep` in this batch sets, a stand-in that parses where a
+        // number, key or text goes. Such a step is parsed again when it runs.
+        let keeping: Vec<&str> = steps
+            .iter()
+            .filter_map(|text| {
+                let rest = text.trim_start().strip_prefix("keep ")?;
+                rest.split_whitespace().next()
+            })
+            .collect();
         let checked = steps
             .iter()
             .enumerate()
             .map(|(i, text)| {
-                Step::check(text)
+                let probe = hush_core::step::fill(text, &|name| {
+                    self.kept
+                        .get(name)
+                        .cloned()
+                        .or_else(|| keeping.contains(&name).then(|| "1".to_owned()))
+                });
+                Step::check(&probe)
+                    .map(|(step, located)| (step, located || probe != *text))
                     .map_err(|e| Error::Failed(format!("step {} (`{text}`): {e}", i + 1)))
             })
             .collect::<Result<Vec<(Step, bool)>>>()?;
@@ -246,12 +263,35 @@ impl<P: Platform> Engine<P> {
                     // with its `{name}`, so a replay uses the value it keeps
                     // then; its locators stay locators.
                     let written = filled[i].then(|| as_written(&steps[i])).flatten();
-                    let (step, named) = match &written {
-                        Some((written, named)) => (written, named.as_slice()),
-                        None => (&step, &[][..]),
-                    };
-                    self.journal
-                        .note(&app.name, window_title, step, (&before, after), named);
+                    match (&written, filled[i]) {
+                        (Some((written, named)), _) => {
+                            self.journal.note(
+                                &app.name,
+                                window_title,
+                                written,
+                                (&before, after),
+                                named,
+                            );
+                        }
+                        // Only parses filled: kept as written, never the value.
+                        (None, true) => {
+                            self.journal.note_text(
+                                &app.name,
+                                window_title,
+                                &steps[i],
+                                (&before, after),
+                            );
+                        }
+                        (None, false) => {
+                            self.journal.note(
+                                &app.name,
+                                window_title,
+                                &step,
+                                (&before, after),
+                                &[],
+                            );
+                        }
+                    }
                     let opened = match (&mut known, &step) {
                         (Some(known), step)
                             if !matches!(step, Step::Wait { .. } | Step::Ask { .. }) =>

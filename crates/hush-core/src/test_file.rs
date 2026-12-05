@@ -76,8 +76,11 @@ pub fn parse(source: &str) -> Result<Vec<TestLine>, String> {
                 Kind::Step(step)
             }
             _ => {
-                Step::check(text).map_err(at)?;
-                refuse_refs(text).map_err(at)?;
+                // A `{name}` holds a value kept while the test runs; a
+                // stand-in checks it wherever a number, key or text goes.
+                let probe = crate::step::fill(text, &|_| Some("1".to_owned()));
+                Step::check(&probe).map_err(at)?;
+                refuse_refs(&probe).map_err(at)?;
                 Kind::Step(text.to_owned())
             }
         };
@@ -147,6 +150,12 @@ fn unquote(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_kept_name_may_stand_where_a_number_goes() {
+        let lines = parse("app Notes\nkeep n field \"Count\"\nkey tab x{n}\n").unwrap();
+        assert_eq!(lines.len(), 3);
+    }
 
     #[test]
     fn reads_apps_windows_steps_and_checks() {
