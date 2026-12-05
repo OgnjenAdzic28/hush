@@ -43,6 +43,12 @@ impl Lab {
         if !built.success() {
             return Err("the lab didn't build".into());
         }
+        // A lab an interrupted run left behind would answer to the same
+        // name and windows; only this run's may be measured.
+        let _ = Command::new("/usr/bin/pkill")
+            .arg("-x")
+            .arg("HushLab")
+            .status();
         let log = dir.join("lab.log");
         let _ = std::fs::remove_file(&log);
         let opened = Command::new("/usr/bin/open")
