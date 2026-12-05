@@ -209,6 +209,11 @@ impl<P: Platform> Engine<P> {
                     agreed[i],
                     &steps[i],
                 )?;
+                // Captioned as it starts, so a step that fails is in the movie.
+                if self.recording.is_some() {
+                    let text = caption(&steps[i], filled[i], &step, self.mirror(&app, &window));
+                    crate::record::caption(&mut self.recording, key, step_started, text);
+                }
                 let settled = self.run(&app, &window, &step, &mut dirty);
                 self.gate = None;
                 Ok((step, settled?))
@@ -216,15 +221,6 @@ impl<P: Platform> Engine<P> {
             match ran {
                 Ok((step, settled)) => {
                     done += 1;
-                    if self.recording.is_some() {
-                        // As a person reads it: elements by what the outline
-                        // showed, not by ref.
-                        let text = step.write(&mut |r| {
-                            hush_core::Locator::of(&before, r)
-                                .map_or_else(|| r.to_string(), |locator| locator.to_string())
-                        });
-                        crate::record::caption(&mut self.recording, key, step_started, text);
-                    }
                     if let Step::Keep { name, .. } = &step {
                         let chars = self.kept.get(name).map_or(0, |v| v.chars().count());
                         kept.push(format!("{name} ({chars} chars)"));
@@ -774,6 +770,35 @@ impl<P: Platform> Engine<P> {
 pub(crate) struct Batch {
     pub(crate) report: String,
     pub(crate) stopped: Option<(usize, Error)>,
+}
+
+/// A recording's caption for a step, as a person reads it: elements by what
+/// the outline shows, a kept value as its `{name}` (as the agent wrote it),
+/// and text typed into a password field as dots.
+fn caption<H: Clone + Eq + std::hash::Hash>(
+    written: &str,
+    filled: bool,
+    step: &Step,
+    mirror: &Mirror<H>,
+) -> String {
+    let (mut shown, named) = match filled.then(|| as_written(written)).flatten() {
+        Some(found) => found,
+        None => (step.clone(), Vec::new()),
+    };
+    if let (Step::Type { into: Some(r), .. }, Step::Type { text, .. }) = (step, &mut shown)
+        && mirror
+            .node(*r)
+            .is_some_and(|node| node.role == hush_core::Role::SecureField)
+    {
+        *text = "••••".into();
+    }
+    shown.write(&mut |r| {
+        if let Some((_, locator)) = named.iter().find(|(stand_in, _)| *stand_in == r) {
+            return locator.clone();
+        }
+        hush_core::Locator::of(&mirror.current.lines, r)
+            .map_or_else(|| r.to_string(), |locator| locator.to_string())
+    })
 }
 
 /// The step as the agent wrote it, before kept values went in: each
