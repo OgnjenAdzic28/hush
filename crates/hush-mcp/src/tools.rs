@@ -100,7 +100,8 @@ pub(crate) fn list() -> Value {
                     "app": {"type": "string"},
                     "window": {"type": "string"},
                     "ref": {"type": "string"},
-                    "width": {"type": "integer", "description": "Maximum width in pixels (default 960)"}
+                    "width": {"type": "integer", "description": "Maximum width in pixels (default 960)"},
+                    "view": {"type": "boolean", "description": "Instead: write an HTML page for the user showing what you see, each element boxed with its ref"}
                 },
                 "required": ["app"]
             }
@@ -188,6 +189,25 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                     .script(app()?, source, language)
                     .map_err(|e| e.to_string())?,
             )
+        }
+        "see" if args.get("view").and_then(Value::as_bool) == Some(true) => {
+            let app = app()?;
+            let xray = engine
+                .xray(app, string("window"), 1600)
+                .map_err(|e| e.to_string())?;
+            let name: String = app
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                .collect();
+            let path = std::env::temp_dir().join(format!("hush-view-{name}.html"));
+            std::fs::write(&path, xray.html())
+                .map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
+            text(format!(
+                "{} · {} elements · open it (or show it to the user) to see what you see in \"{}\"",
+                path.display(),
+                xray.marks.len(),
+                xray.title
+            ))
         }
         "see" => {
             let width = args

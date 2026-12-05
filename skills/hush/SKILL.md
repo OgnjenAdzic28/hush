@@ -143,6 +143,8 @@ for what should be true, and run it.
 - Batch. Five steps in one `act` is one round trip; five calls is five.
 - Prefer `set` over `type` for fields, `menu` over hunting for buttons, `script` for apps that
   have a dictionary.
+- When the user asks to see what you see in an app, call `see` with `view: true` (or
+  `hush view APP`) and give them the page it writes.
 - Use `wait` for slow things (a sheet, a download, a page load) instead of sleeping.
 - Some commands only work on the app in front, so in the background they say "disabled right now"
   (TextEdit's Format > Bold, say). Use the app's AppleScript for those when it has one:
