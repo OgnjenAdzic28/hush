@@ -1028,6 +1028,7 @@ fn captions_show_the_failing_step_and_never_a_secret() {
         )
         .unwrap();
     engine.platform().world.borrow_mut().secret_name = true;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
     engine
         .act("Editor", None, &steps(&["type t1 \"hunter2\""]))
         .unwrap();
