@@ -119,15 +119,25 @@ pub enum Step {
         name: String,
         r: Ref,
     },
+    /// Hand the window to the user and wait until they're done: until they
+    /// have switched to the app and away again, or until `until` holds.
+    Ask {
+        until: Option<Condition>,
+        within: Duration,
+    },
 }
 
 /// The longest a `wait` may run unless it says otherwise.
 pub const DEFAULT_WAIT: Duration = Duration::from_secs(5);
 
+/// The longest an `ask` waits for the user unless it says otherwise.
+pub const DEFAULT_ASK: Duration = Duration::from_secs(300);
+
 /// Syntax help for tool descriptions. Kept short: it rides on every request.
 pub const SYNTAX: &str = "click REF|X,Y · double REF · right REF · set REF VALUE · type [REF] TEXT · \
 key COMBO [xN] · menu A > B · pick REF OPTION · select REF · focus REF · \
 scroll REF up|down|left|right [N] · show REF · drag REF|X,Y to REF|X,Y (to a ref: takes its place) · wait gone REF|REF|REF = V|text \"T\"|change [REF]|500ms [within 10s, up to 10m] · \
+ask [until COND] [within 5m] (hand the window to the user and wait till they switch to the app and back; tell them in chat what you need) · \
 keep NAME REF (then {NAME} in any later step, any app: the value never passes through you) · \
 lane (move the window off screen, where it still renders and takes clicks; in the user's app, opens your own window there) · unlane (put it back) · \
 REF can also be an outline line's head: button \"Save\", field[2]";
@@ -241,6 +251,7 @@ impl Step {
                     r: parser.only_element(after)?,
                 }
             }
+            "ask" => ask(rest)?,
             "lane" if rest.is_empty() => Step::Lane,
             "unlane" if rest.is_empty() => Step::Unlane,
             "" => return Err("empty step".into()),
@@ -358,6 +369,22 @@ impl Step {
             Step::Lane => "lane".into(),
             Step::Unlane => "unlane".into(),
             Step::Keep { name: kept, r } => format!("keep {kept} {}", name(*r)),
+            Step::Ask { until, within } => {
+                let mut out = "ask".to_owned();
+                if let Some(until) = until {
+                    let condition = Step::Wait {
+                        until: until.clone(),
+                        within: DEFAULT_WAIT,
+                    }
+                    .write(name);
+                    out.push_str(" until ");
+                    out.push_str(condition.trim_start_matches("wait "));
+                }
+                if *within != DEFAULT_ASK {
+                    out.push_str(&format!(" within {}ms", within.as_millis()));
+                }
+                out
+            }
         }
     }
 }
@@ -584,6 +611,42 @@ fn expect_end(rest: &str) -> Result<(), String> {
         "" => Ok(()),
         extra => Err(format!("unexpected '{extra}' at the end")),
     }
+}
+
+/// `ask [until CONDITION] [within T]`, the condition as `wait` takes it.
+fn ask(rest: &str) -> Result<Step, String> {
+    let (condition, within) = match rest.rsplit_once("within ") {
+        Some((before, limit)) if before.is_empty() || before.ends_with(' ') => {
+            (before.trim(), duration(limit.trim())?)
+        }
+        _ => (rest.trim(), DEFAULT_ASK),
+    };
+    let until = match condition.strip_prefix("until ") {
+        Some(condition) => match wait(condition)? {
+            // What the user's part leaves behind; a change, a pause or a
+            // time would end the wait before they started.
+            Step::Wait {
+                until:
+                    until @ (Condition::Exists(_)
+                    | Condition::Gone(_)
+                    | Condition::Text(_)
+                    | Condition::Value(..)),
+                ..
+            } => Some(until),
+            _ => {
+                return Err(format!(
+                    "ask until takes what the user's part leaves: REF, gone REF, REF = V or text \"T\", got '{condition}'"
+                ));
+            }
+        },
+        None if condition.is_empty() => None,
+        None => {
+            return Err(format!(
+                "ask takes `until CONDITION` and `within T`, got '{condition}'"
+            ));
+        }
+    };
+    Ok(Step::Ask { until, within })
 }
 
 fn wait(rest: &str) -> Result<Step, String> {
@@ -995,6 +1058,9 @@ mod tests {
             "wait change within 300000ms",
             "wait change t1",
             "keep total t1",
+            "ask",
+            "ask until gone sheet \"Sign In\"",
+            "ask within 60000ms",
             "lane",
             "unlane",
         ];
@@ -1030,6 +1096,17 @@ mod tests {
             }
         );
         assert!(Step::parse("keep 1x t3").is_err());
+        assert!(Step::parse("ask the user").is_err());
+        for early in ["ask until change", "ask until idle", "ask until 500ms"] {
+            assert!(Step::parse(early).is_err(), "{early}");
+        }
+        assert_eq!(
+            Step::parse("ask until text \"Welcome\" within 2m").unwrap(),
+            Step::Ask {
+                until: Some(Condition::Text("Welcome".into())),
+                within: Duration::from_secs(120),
+            }
+        );
         assert!(Step::parse("keep total").is_err());
         assert!(Step::parse("wait change within 11m").is_err());
         assert_eq!(

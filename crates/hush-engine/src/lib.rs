@@ -4,6 +4,7 @@
 
 mod act;
 mod confirm;
+mod handoff;
 mod journal;
 mod leases;
 mod mirror;
@@ -59,6 +60,8 @@ pub struct Engine<P: Platform> {
     lease: Option<std::sync::Arc<Lease>>,
     /// Windows the running batch claimed, freed to `HOLD` when it ends.
     claimed: Vec<(u32, u64)>,
+    /// Windows this session moved to the lane, which `ask` gives back.
+    laned: std::collections::HashSet<(u32, u64)>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -83,6 +86,7 @@ impl<P: Platform> Engine<P> {
             gate: None,
             lease: None,
             claimed: Vec::new(),
+            laned: std::collections::HashSet::new(),
         }
     }
 

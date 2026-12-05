@@ -91,7 +91,13 @@ act TextEdit ["type t1 \" Done.\"", "key cmd+s"]
 Steps: `click REF|X,Y`, `double REF`, `right REF`, `set REF VALUE`, `type [REF] TEXT`,
 `key COMBO [xN]`, `menu A > B`, `pick REF OPTION`, `select REF`, `focus REF`,
 `scroll REF up|down|left|right [N]`, `show REF`, `drag REF|X,Y to REF|X,Y`,
-`wait gone REF | REF | text "T" | change [REF] | 500ms [within 10s]`, `keep NAME REF`, `lane`, `unlane`.
+`wait gone REF | REF | text "T" | change [REF] | 500ms [within 10s]`, `keep NAME REF`, `ask [until COND]`, `lane`, `unlane`.
+
+`ask` hands the window to the user for the part only they can do (a sign-in, a captcha, a
+payment) and waits until they're done: until they've switched to the app and away again, or until
+its condition holds (`ask until gone sheet "Sign In" within 5m`). A window the agent moved to the
+lane comes back where it was. Hush brings nothing forward; the agent tells the user in its chat
+what it needs.
 
 `keep total t3` remembers an element's value for the session. Any later step, in any app, can use it
 as `{total}`: `type t1 "{total}"`, `click button "{total}"`. The value goes from one app to the
