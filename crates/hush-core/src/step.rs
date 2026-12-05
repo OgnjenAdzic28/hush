@@ -623,8 +623,21 @@ fn ask(rest: &str) -> Result<Step, String> {
     };
     let until = match condition.strip_prefix("until ") {
         Some(condition) => match wait(condition)? {
-            Step::Wait { until, .. } => Some(until),
-            _ => unreachable!("wait parses to a wait"),
+            // What the user's part leaves behind; a change, a pause or a
+            // time would end the wait before they started.
+            Step::Wait {
+                until:
+                    until @ (Condition::Exists(_)
+                    | Condition::Gone(_)
+                    | Condition::Text(_)
+                    | Condition::Value(..)),
+                ..
+            } => Some(until),
+            _ => {
+                return Err(format!(
+                    "ask until takes what the user's part leaves: REF, gone REF, REF = V or text \"T\", got '{condition}'"
+                ));
+            }
         },
         None if condition.is_empty() => None,
         None => {
@@ -1084,6 +1097,9 @@ mod tests {
         );
         assert!(Step::parse("keep 1x t3").is_err());
         assert!(Step::parse("ask the user").is_err());
+        for early in ["ask until change", "ask until idle", "ask until 500ms"] {
+            assert!(Step::parse(early).is_err(), "{early}");
+        }
         assert_eq!(
             Step::parse("ask until text \"Welcome\" within 2m").unwrap(),
             Step::Ask {
