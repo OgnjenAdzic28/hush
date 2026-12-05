@@ -32,6 +32,19 @@ Claude Sonnet 5.5 and with Claude Haiku 5.5, the user never disturbed once. Sonn
 
 [^tools]: All seven tools, measured at 0.3.0. The other tool lists were measured on 15 Nov 2026.
 
+## Hush Bench
+
+[Hush Bench](docs/hush-bench.md) measures the tool layer against an app that logs the truth:
+whether an answer already shows the result and how long after the app finished it came, refs
+that survive a list changing, typing that arrives exactly (emoji, right-to-left, combining marks),
+what a big window costs, how on time scheduled keys land, and whether the user was disturbed.
+Latest run: 0 disturbances, 8/8 typing samples exact, every ref kept, and with `wait` every slow
+reaction caught 23 to 46 ms after the app finished.
+
+```sh
+cargo build --release -p hush -p hush-bench && target/release/hush-bench
+```
+
 ## What an agent sees
 
 An agent reads a window as a short outline, sends a batch of steps, and gets back only what changed:
@@ -208,8 +221,13 @@ name tag. The cursor lives only in the video, and the pacing is real.
 ```sh
 hush record Notes
 hush act Notes 'click b2' 'type t1 "Groceries"'
-hush record Notes --stop --label Claude --out demo.mp4
+hush record Notes --stop --label Claude --out demo.mp4 --captions
 ```
+
+`--captions` (`captions: true` over MCP) puts each step along the bottom of the video as it runs,
+written the way a person reads it: `type field "Name" "Ada Lovelace"`, not `type t1 …`. Fast steps
+replace each other like a ticker. A failed test's movie (`hush test --record`) always has them, so
+it shows which step failed.
 
 ## Desktop tests
 
@@ -234,6 +252,17 @@ instead (`expected = "Milk", but t2 field "Title" = "Mlk"`). A failed test leave
 a picture in `hush-results/`, and with `--record` a movie of the run. Hush waits for each step to
 settle instead of sleeping, so a test is as fast as the app and doesn't flake on timing. On Linux,
 tests run on Hush's hidden display, which works on a CI runner with no screen.
+
+For CI, `--report` also writes `junit.xml`, which GitHub Actions, CircleCI and GitLab show as test
+results, and `report.html`, one page with each failure's line, reason, picture, movie and outline.
+`--repeat 5` runs every test five times; one that passes only some of those runs is reported as
+flaky and fails the command, so a timing problem shows up before it bites:
+
+```sh
+hush test tests/desktop --repeat 5 --report --record
+# ok    open.hush · 5/5 runs · 2.71 s
+# FLAKY sync.hush:7 `expect text "Synced"` · 6.02 s · passed 4/5 runs
+```
 
 An agent can write the test by doing the task once. Every step a session runs is kept with its
 refs turned into what the outline showed, so `hush save` turns the run into a test that replays

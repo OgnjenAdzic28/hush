@@ -113,12 +113,13 @@ pub trait Platform {
     }
 
     /// Stops recording `id` and writes the movie to `out`, with an agent
-    /// cursor drawn from `marks` and labelled `label` (none when empty).
-    /// Returns a line saying what was written.
+    /// cursor drawn from `marks` and labelled `label` (none when empty), and
+    /// `captions` along the bottom. Returns a line saying what was written.
     fn record_stop(
         &self,
         _id: u64,
         _marks: &[crate::cursor::Mark],
+        _captions: &[crate::caption::Caption],
         _label: &str,
         _out: &std::path::Path,
     ) -> Result<String> {
@@ -184,10 +185,11 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
         &self,
         id: u64,
         marks: &[crate::cursor::Mark],
+        captions: &[crate::caption::Caption],
         label: &str,
         out: &std::path::Path,
     ) -> Result<String> {
-        (**self).record_stop(id, marks, label, out)
+        (**self).record_stop(id, marks, captions, label, out)
     }
 }
 

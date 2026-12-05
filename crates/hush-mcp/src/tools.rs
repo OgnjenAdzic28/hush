@@ -116,6 +116,7 @@ pub(crate) fn list() -> Value {
                     "window": {"type": "string"},
                     "stop": {"type": "boolean"},
                     "label": {"type": "string", "description": "Cursor name"},
+                    "captions": {"type": "boolean", "description": "On stop: show each step as a caption"},
                     "out": {"type": "string", "description": "MP4 path"}
                 },
                 "required": ["app"]
@@ -204,7 +205,11 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
         }
         "record" if args.get("stop").and_then(Value::as_bool) == Some(true) => text(
             engine
-                .record_stop(string("label"), string("out"))
+                .record_stop(
+                    string("label"),
+                    string("out"),
+                    args.get("captions").and_then(Value::as_bool) == Some(true),
+                )
                 .map_err(|e| e.to_string())?,
         ),
         "record" => text(

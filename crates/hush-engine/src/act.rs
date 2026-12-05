@@ -189,6 +189,7 @@ impl<P: Platform> Engine<P> {
                 (false, false) => Ok(step.clone()),
             };
             let before = self.mirror(&app, &window).current.lines.clone();
+            let step_started = Instant::now();
             let ran = step.and_then(|step| {
                 // The check must see the window as the step will: read it
                 // again for a ref the last read didn't have, and before any
@@ -215,6 +216,15 @@ impl<P: Platform> Engine<P> {
             match ran {
                 Ok((step, settled)) => {
                     done += 1;
+                    if self.recording.is_some() {
+                        // As a person reads it: elements by what the outline
+                        // showed, not by ref.
+                        let text = step.write(&mut |r| {
+                            hush_core::Locator::of(&before, r)
+                                .map_or_else(|| r.to_string(), |locator| locator.to_string())
+                        });
+                        crate::record::caption(&mut self.recording, key, step_started, text);
+                    }
                     if let Step::Keep { name, .. } = &step {
                         let chars = self.kept.get(name).map_or(0, |v| v.chars().count());
                         kept.push(format!("{name} ({chars} chars)"));
