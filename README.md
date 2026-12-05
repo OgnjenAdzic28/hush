@@ -218,6 +218,18 @@ agent the user chose it, so it reports back instead of trying something else. Ev
 new MCP session reads the file, so an edit applies at once. A file with a mistake stops Hush until
 it's fixed, so nothing runs without the limits by accident.
 
+## Hush X-ray
+
+`hush view APP` writes one HTML page showing what an agent sees in a window: the screenshot with
+every element boxed and labeled with its ref, colored by kind (things to press, fields, choices,
+text), and the outline beside it. Hover a box and its line lights up, and the other way round; type
+to find an element. Over MCP, `see` with `view: true` writes the same page, so you can ask your
+agent to show you what it's looking at.
+
+```sh
+hush view Notes --out notes.html
+```
+
 ## Recording demos
 
 `record` films a window while Hush works in it, lane included, and draws an agent cursor into the

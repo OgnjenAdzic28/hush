@@ -71,6 +71,23 @@ pub(crate) fn command<P: Platform>(
             }
             .map_err(|e| e.to_string())
         }
+        "view" => {
+            let app = flags.app()?;
+            let width = flags
+                .value("--width")
+                .and_then(|w| w.parse().ok())
+                .unwrap_or(1600);
+            let xray = engine
+                .xray(&app, flags.value("--window"), width)
+                .map_err(|e| e.to_string())?;
+            let path = flags.value("--out").unwrap_or(DEFAULT_VIEW);
+            std::fs::write(path, xray.html()).map_err(|e| format!("couldn't write {path}: {e}"))?;
+            Ok(format!(
+                "{path} · {} elements · open it to see what an agent sees in \"{}\"\n",
+                xray.marks.len(),
+                xray.title
+            ))
+        }
         "see" => {
             let app = flags.app()?;
             let width = flags
@@ -120,6 +137,7 @@ pub(crate) fn command<P: Platform>(
 }
 
 const DEFAULT_OUT: &str = "hush-see.jpg";
+const DEFAULT_VIEW: &str = "hush-view.html";
 
 /// The arguments with an output path made absolute against `cwd`, for a
 /// daemon whose working directory is not the caller's: `see`'s (with a
@@ -164,9 +182,11 @@ pub(crate) fn with_absolute_out(args: &[String], cwd: &Path) -> Vec<String> {
         }
         return args;
     }
-    if args.first().map(String::as_str) != Some("see") {
-        return args;
-    }
+    let default = match args.first().map(String::as_str) {
+        Some("see") => DEFAULT_OUT,
+        Some("view") => DEFAULT_VIEW,
+        _ => return args,
+    };
     match args.iter().position(|a| a == "--out") {
         Some(at) if at + 1 < args.len() => {
             args[at + 1] = cwd.join(&args[at + 1]).to_string_lossy().into_owned();
@@ -174,7 +194,7 @@ pub(crate) fn with_absolute_out(args: &[String], cwd: &Path) -> Vec<String> {
         Some(_) => {}
         None => {
             args.push("--out".into());
-            args.push(cwd.join(DEFAULT_OUT).to_string_lossy().into_owned());
+            args.push(cwd.join(default).to_string_lossy().into_owned());
         }
     }
     args
@@ -321,6 +341,10 @@ mod tests {
         assert_eq!(
             with_absolute_out(&strings(&["see", "Notes"]), cwd),
             strings(&["see", "Notes", "--out", "/work/hush-see.jpg"])
+        );
+        assert_eq!(
+            with_absolute_out(&strings(&["view", "Notes"]), cwd),
+            strings(&["view", "Notes", "--out", "/work/hush-view.html"])
         );
         assert_eq!(
             with_absolute_out(&strings(&["act", "Notes", "--out"]), cwd),

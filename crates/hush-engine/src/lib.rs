@@ -13,6 +13,7 @@ mod route;
 mod target;
 mod testing;
 mod timeline;
+mod view;
 mod wait;
 mod windowless;
 
@@ -27,6 +28,7 @@ use hush_core::{
 pub use leases::{HOLD, Lease, Leases};
 use mirror::Mirror;
 pub use testing::{Failure, TestRun};
+pub use view::{Mark, XRay};
 
 /// Token budget for a full outline before its largest parts are folded
 /// (about one screenshot's worth). Folded parts can be opened with `focus`.
