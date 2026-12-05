@@ -138,3 +138,56 @@ fn a_second_agent_is_told_the_window_is_taken() {
         "the fixture was activated:\n{log}"
     );
 }
+
+#[test]
+#[ignore = "moves a fixture window to the lane and back, and acts on it; needs the owner's go-ahead"]
+fn ask_gives_the_window_back_and_waits_until_the_user_is_done() {
+    let mut agent = Engine::new(MacPlatform::new().expect("Accessibility permission"));
+    let user_app = front(&agent);
+    let fixture = launch(true);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let outline = loop {
+        match agent.observe("HushFixture", ObserveOptions::default()) {
+            Ok(outline) => break outline,
+            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => panic!("the fixture never showed up ({error})"),
+        }
+    };
+    let report = agent
+        .act("HushFixture", Some("Hush Fixture"), &["lane".into()])
+        .unwrap();
+    assert!(!report.contains("stopped"), "{report}");
+    let increment = format!("click {}", reference(&outline, "button \"Increment\""));
+    // Stands in for the user finishing their part.
+    let user = std::thread::spawn(move || {
+        let mut other = Engine::new(MacPlatform::new().unwrap());
+        std::thread::sleep(Duration::from_millis(800));
+        other
+            .act("HushFixture", Some("Hush Fixture"), &[increment])
+            .unwrap()
+    });
+    let report = agent
+        .act(
+            "HushFixture",
+            Some("Hush Fixture"),
+            &["ask until text \"Count 1\" within 10s".into()],
+        )
+        .unwrap();
+    let _ = user.join();
+    println!("{report}");
+    assert!(report.contains("the user was done after"), "{report}");
+    assert!(
+        report.contains("Count 1"),
+        "it reports what they did: {report}"
+    );
+    assert_eq!(
+        front(&agent),
+        user_app,
+        "Hush never brought the app forward"
+    );
+    let log = std::fs::read_to_string(&fixture.log).unwrap_or_default();
+    assert!(
+        !log.contains("ACTIVATED"),
+        "the fixture was activated:\n{log}"
+    );
+}

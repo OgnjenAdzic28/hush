@@ -284,6 +284,17 @@ impl<P: Platform> Engine<P> {
                         key = opened_key;
                         dirty = false;
                     }
+                    // Which windows this session put in the lane, for `ask`;
+                    // after following, so an agent's own window counts.
+                    match &step {
+                        Step::Lane => {
+                            self.laned.insert(key);
+                        }
+                        Step::Unlane => {
+                            self.laned.remove(&key);
+                        }
+                        _ => {}
+                    }
                 }
                 Err(error) => {
                     stopped = Some((i, error));
@@ -366,6 +377,9 @@ impl<P: Platform> Engine<P> {
                 self.wait_for(app, window, until, *within, dirty)?;
                 Ok(None)
             }
+            Step::Ask { until, within } => self
+                .hand_over(app, window, until.as_ref(), *within, dirty)
+                .map(Some),
             Step::Keep { name, r } => {
                 if *dirty || self.mirror(app, window).node(*r).is_none() {
                     self.refresh(app, window, dirty)?;
@@ -713,7 +727,12 @@ impl<P: Platform> Engine<P> {
         }
     }
 
-    fn refresh(&mut self, app: &AppInfo, window: &WindowInfo, dirty: &mut bool) -> Result<()> {
+    pub(crate) fn refresh(
+        &mut self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        dirty: &mut bool,
+    ) -> Result<()> {
         let snapshot = self.platform.read(app, window)?;
         let options = self.options.clone();
         if let Some(mirror) = self.mirrors.get_mut(&key(app, window)) {
@@ -723,7 +742,7 @@ impl<P: Platform> Engine<P> {
         Ok(())
     }
 
-    fn mirror(&self, app: &AppInfo, window: &WindowInfo) -> &Mirror<P::Handle> {
+    pub(crate) fn mirror(&self, app: &AppInfo, window: &WindowInfo) -> &Mirror<P::Handle> {
         self.mirrors
             .get(&key(app, window))
             .expect("act creates the mirror first")
@@ -859,7 +878,7 @@ fn needs_refresh<H: Clone + Eq + std::hash::Hash>(step: &Step, mirror: &Mirror<H
     mirror.node(r).is_none()
 }
 
-fn met<H: Clone + Eq + std::hash::Hash>(until: &Condition, mirror: &Mirror<H>) -> bool {
+pub(crate) fn met<H: Clone + Eq + std::hash::Hash>(until: &Condition, mirror: &Mirror<H>) -> bool {
     match until {
         Condition::Exists(element) => found(element, mirror),
         Condition::Gone(element) => !found(element, mirror),

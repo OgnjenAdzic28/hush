@@ -56,6 +56,9 @@ struct World {
     secret_name: bool,
     /// The captions the last recording stopped with.
     captions: Vec<String>,
+    /// The user is in the app from this `apps` call to that one.
+    visit: Option<(u32, u32)>,
+    apps_calls: u32,
     ops: Vec<String>,
     activity: Activity,
 }
@@ -138,9 +141,14 @@ impl Platform for Fake {
 
     fn apps(&self, _query: Option<&str>) -> Result<Vec<AppInfo>> {
         let mut app = app();
-        if self.world.borrow().stopped {
+        let mut world = self.world.borrow_mut();
+        if world.stopped {
             app.pid = None;
         }
+        world.apps_calls += 1;
+        app.frontmost = world
+            .visit
+            .is_some_and(|(from, to)| (from..to).contains(&world.apps_calls));
         Ok(vec![app])
     }
 
@@ -606,6 +614,48 @@ fn a_confirm_word_is_checked_on_the_option_pick_really_chooses() {
     assert!(
         ops.last().unwrap().contains("Escape"),
         "the menu is closed: {ops:?}"
+    );
+}
+
+#[test]
+fn ask_gives_a_laned_window_back_and_waits_for_the_user_to_come_and_go() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.act("Editor", None, &steps(&["lane"])).unwrap();
+    let calls = engine.platform().world.borrow().apps_calls;
+    engine.platform().world.borrow_mut().visit = Some((calls + 3, calls + 6));
+    let report = engine.act("Editor", None, &steps(&["ask"])).unwrap();
+    assert!(report.contains("the user was done after"), "{report}");
+    assert!(
+        engine.platform().ops().contains(&"Unlane".to_owned()),
+        "given back"
+    );
+}
+
+#[test]
+fn ask_until_a_condition_and_tells_when_the_user_never_came() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    // The user already finished (the sheet says so) by the first look.
+    engine.platform().world.borrow_mut().saved = true;
+    let report = engine
+        .act(
+            "Editor",
+            None,
+            &steps(&["ask until text \"saved\" within 5s"]),
+        )
+        .unwrap();
+    assert!(report.contains("the user was done"), "{report}");
+    assert!(
+        !engine.platform().ops().contains(&"Unlane".to_owned()),
+        "never laned"
+    );
+    let report = engine
+        .act("Editor", None, &steps(&["ask within 0.3s"]))
+        .unwrap();
+    assert!(
+        report.contains("they never switched to the app"),
+        "{report}"
     );
 }
 
