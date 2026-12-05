@@ -61,3 +61,80 @@ fn wait_change_wakes_on_the_change_and_reports_it() {
         "the fixture was activated:\n{log}"
     );
 }
+
+#[test]
+#[ignore = "opens a fixture window behind the user's apps and acts on it; needs the owner's go-ahead"]
+fn a_second_agent_is_told_the_window_is_taken() {
+    let leases = std::sync::Arc::new(hush_engine::Leases::default());
+    let mut first = Engine::new(MacPlatform::new().expect("Accessibility permission"));
+    first.share_windows(leases.holder("Codex"));
+    let mut second = Engine::new(MacPlatform::new().unwrap());
+    second.share_windows(leases.holder("Claude Code"));
+    let fixture = launch(true);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let outline = loop {
+        match first.observe("HushFixture", ObserveOptions::default()) {
+            Ok(outline) => break outline,
+            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => panic!("the fixture never showed up ({error})"),
+        }
+    };
+    let increment = format!("click {}", reference(&outline, "button \"Increment\""));
+    let report = first
+        .act("HushFixture", None, std::slice::from_ref(&increment))
+        .unwrap();
+    assert!(!report.contains("stopped"), "{report}");
+    // Reading stays open; acting is refused while Codex holds the window.
+    second
+        .observe("HushFixture", ObserveOptions::default())
+        .unwrap();
+    let refused = second
+        .act("HushFixture", None, std::slice::from_ref(&increment))
+        .unwrap_err()
+        .to_string();
+    println!("{refused}");
+    assert!(
+        refused.contains("Codex is acting on this HushFixture window"),
+        "{refused}"
+    );
+    // As the refusal says: a window of its own, through the menu bar.
+    let opened = second
+        .act("HushFixture", None, &["menu Test > New Window".into()])
+        .unwrap();
+    println!("{opened}");
+    let title = opened
+        .split("act on it with window \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_else(|| panic!("it opened a window: {opened}"))
+        .to_owned();
+    let own = second
+        .observe(
+            "HushFixture",
+            ObserveOptions {
+                window: Some(&title),
+                ..ObserveOptions::default()
+            },
+        )
+        .unwrap();
+    println!("{own}");
+    // Its new window is now the app's main one; Codex keeps to its own.
+    let report = first
+        .act("HushFixture", None, std::slice::from_ref(&increment))
+        .unwrap();
+    assert!(
+        !report.contains("stopped"),
+        "Codex still acts on its window: {report}"
+    );
+    drop(first);
+    let report = second.act("HushFixture", None, &[increment]).unwrap();
+    assert!(
+        !report.contains("stopped"),
+        "once Codex ends, it's free: {report}"
+    );
+    let log = std::fs::read_to_string(&fixture.log).unwrap_or_default();
+    assert!(
+        !log.contains("ACTIVATED"),
+        "the fixture was activated:\n{log}"
+    );
+}

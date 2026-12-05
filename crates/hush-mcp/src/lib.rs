@@ -52,6 +52,10 @@ pub fn handle<P: Platform>(engine: &mut Engine<P>, line: &str) -> Option<Value> 
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let result = match method {
         "initialize" => {
+            // Other sessions name this one by it when it holds a window.
+            if let Some(name) = params.pointer("/clientInfo/name").and_then(Value::as_str) {
+                engine.name_agent(name);
+            }
             let asked = params.get("protocolVersion").and_then(Value::as_str);
             json!({
                 "protocolVersion": asked.filter(|v| *v <= PROTOCOL).unwrap_or(PROTOCOL),

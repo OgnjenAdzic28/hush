@@ -50,6 +50,13 @@ impl<P: Platform> Engine<P> {
         window: Option<&str>,
         steps: &[String],
     ) -> Result<Batch> {
+        // Windows claimed while it runs are held until it ends, then a while.
+        let batch = self.run_batch(app, window, steps);
+        self.idle();
+        batch
+    }
+
+    fn run_batch(&mut self, app: &str, window: Option<&str>, steps: &[String]) -> Result<Batch> {
         // A `confirm` mark says the user agreed to this step; the rest of
         // the batch sees the step without it.
         let (texts, agreed): (Vec<String>, Vec<bool>) = steps
@@ -95,10 +102,58 @@ impl<P: Platform> Engine<P> {
                         stopped: None,
                     });
             }
+            // Another agent holds the window: New Window still goes through
+            // the app's menu bar, so this agent can get a window of its own,
+            // as the refusal tells it to. Only New Window: New Tab, Folder
+            // or Note would land in the held window.
+            let opens = |step: &Step| {
+                matches!(step, Step::Menu { path }
+                    if path.last().is_some_and(|item| item.trim_end_matches(['…', '.']).eq_ignore_ascii_case("new window")))
+            };
+            if parsed.iter().all(opens)
+                && let Err(held) = self
+                    .target(app, None)
+                    .and_then(|(app, window)| self.claim(&app, &window))
+            {
+                let before = self.window_ids(&found);
+                for step in &parsed {
+                    let Step::Menu { path } = step else { continue };
+                    self.platform.press_menu(&found, path)?;
+                }
+                let mut known = before;
+                let deadline = Instant::now() + Duration::from_secs(3);
+                let opened = loop {
+                    if let Some(opened) = self.opened(&found, &mut known) {
+                        break Some(opened);
+                    }
+                    if Instant::now() >= deadline {
+                        break None;
+                    }
+                    // Waits for the app to put its new window up.
+                    thread::sleep(Duration::from_millis(20));
+                };
+                let report = match opened {
+                    Some(window) => {
+                        self.claim(&found, &window)?;
+                        format!(
+                            "# {} steps · opened window \"{}\"; act on it with window \"{}\"\n",
+                            parsed.len(),
+                            window.title,
+                            window.title
+                        )
+                    }
+                    None => return Err(held),
+                };
+                return Ok(Batch {
+                    report,
+                    stopped: None,
+                });
+            }
         }
         let window_title = window;
         let (app, mut window) = self.target(app, window)?;
         self.limits.check(&app, Access::Act)?;
+        self.claim(&app, &window)?;
         let mut key = key(&app, &window);
         if let Entry::Vacant(entry) = self.mirrors.entry(key) {
             let snapshot = self.platform.read(&app, &window)?;
@@ -210,6 +265,12 @@ impl<P: Platform> Engine<P> {
                                     break;
                                 }
                             }
+                        }
+                        // A window a step opened is this session's too; one
+                        // another session opened meanwhile isn't followed.
+                        if let Err(error) = self.claim(&app, &opened) {
+                            stopped = Some((i, error));
+                            break;
                         }
                         self.follow(&app, &window, &opened);
                         moved = Some((i, opened.title.clone()));

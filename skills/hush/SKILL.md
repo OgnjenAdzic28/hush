@@ -154,6 +154,9 @@ for what should be true, and run it.
 - If Hush says the user wants to be asked before a press (Send, Delete, Buy), ask them in the chat
   and wait for a yes. Only then send the same step with `confirm ` in front (`confirm click b3`).
   Never add `confirm` on your own.
+- If Hush says another agent is acting on a window, don't wait in a loop: open your own window of
+  the app (menu File > New Window) and act there, or do other work first. It frees 20 s after
+  their last step.
 - If an app "isn't responding", it is stuck, not slow: tell the user rather than retrying in a
   loop.
 

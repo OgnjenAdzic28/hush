@@ -5,6 +5,7 @@
 mod act;
 mod confirm;
 mod journal;
+mod leases;
 mod mirror;
 mod record;
 mod route;
@@ -22,6 +23,7 @@ use hush_core::{
     ScriptLanguage, WindowInfo,
 };
 
+pub use leases::{HOLD, Lease, Leases};
 use mirror::Mirror;
 pub use testing::{Failure, TestRun};
 
@@ -53,6 +55,10 @@ pub struct Engine<P: Platform> {
     /// Whether the user agreed to the step running now, with its text, for
     /// a `confirm` check that can only happen inside it (`pick`).
     gate: Option<(bool, String)>,
+    /// This session's claim on windows, when it shares a host with others.
+    lease: Option<std::sync::Arc<Lease>>,
+    /// Windows the running batch claimed, freed to `HOLD` when it ends.
+    claimed: Vec<(u32, u64)>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -75,6 +81,39 @@ impl<P: Platform> Engine<P> {
             limits: Limits::default(),
             kept: HashMap::new(),
             gate: None,
+            lease: None,
+            claimed: Vec::new(),
+        }
+    }
+
+    /// Acts only on windows no other session of the host is acting on.
+    pub fn share_windows(&mut self, lease: std::sync::Arc<Lease>) {
+        self.lease = Some(lease);
+    }
+
+    /// The agent's name, as other sessions see it when this one holds a
+    /// window (an MCP client's name).
+    pub fn name_agent(&mut self, name: &str) {
+        if let Some(lease) = &self.lease {
+            lease.rename(name);
+        }
+    }
+
+    /// Takes the window for this session before acting on it.
+    pub(crate) fn claim(&mut self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
+        let Some(lease) = &self.lease else {
+            return Ok(());
+        };
+        lease.claim(key(app, window), &app.name, std::time::Instant::now())?;
+        self.claimed.push(key(app, window));
+        Ok(())
+    }
+
+    /// The batch ended: the windows it held stay this session's for a while.
+    pub(crate) fn idle(&mut self) {
+        let claimed = std::mem::take(&mut self.claimed);
+        if let Some(lease) = &self.lease {
+            lease.idle(&claimed, std::time::Instant::now());
         }
     }
 

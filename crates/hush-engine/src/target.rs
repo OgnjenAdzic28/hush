@@ -28,10 +28,27 @@ impl<P: Platform> Engine<P> {
                     .iter()
                     .find(|w| w.title.to_lowercase().contains(&wanted))
             }
-            None => windows
-                .iter()
-                .find(|w| w.main && !w.minimized)
-                .or_else(|| windows.iter().find(|w| !w.minimized)),
+            None => {
+                let main = windows
+                    .iter()
+                    .find(|w| w.main && !w.minimized)
+                    .or_else(|| windows.iter().find(|w| !w.minimized));
+                // The main window may be one another agent opened for
+                // itself (apps make a new window main); this session keeps
+                // to the window it was working in.
+                let pid = app.pid.unwrap_or(0);
+                match (&self.lease, main) {
+                    (Some(lease), Some(main))
+                        if lease.taken((pid, main.id), std::time::Instant::now()) =>
+                    {
+                        lease
+                            .latest(pid)
+                            .and_then(|id| windows.iter().find(|w| w.id == id && !w.minimized))
+                            .or(Some(main))
+                    }
+                    _ => main,
+                }
+            }
         };
         let Some(chosen) = chosen.cloned() else {
             let titles: Vec<String> = windows.iter().map(|w| format!("\"{}\"", w.title)).collect();

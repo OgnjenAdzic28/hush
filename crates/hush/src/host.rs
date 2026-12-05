@@ -21,7 +21,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use hush_core::Platform;
-use hush_engine::Engine;
+use hush_engine::{Engine, Lease, Leases};
 use serde_json::{Value, json};
 
 use crate::{cli, daemon, limits};
@@ -48,6 +48,11 @@ struct Host<P: Platform> {
     last: Mutex<Instant>,
     /// A newer binary asked while sessions were open: exit once they close.
     outdated: AtomicBool,
+    /// Which session is acting on which window.
+    leases: Arc<Leases>,
+    /// Shell commands and the tests they run are one agent's, as far as
+    /// holding windows goes.
+    shell_lease: Arc<Lease>,
 }
 
 /// Serves connections until idle. Doesn't return while serving: the main
@@ -65,6 +70,7 @@ pub(crate) fn serve<P: Shared>(platform: P) -> Result<(), String> {
         }
     };
     let platform = Arc::new(platform);
+    let leases = Arc::new(Leases::default());
     let host = Arc::new(Host {
         shell: Mutex::default(),
         platform,
@@ -73,6 +79,8 @@ pub(crate) fn serve<P: Shared>(platform: P) -> Result<(), String> {
         open: AtomicUsize::new(0),
         last: Mutex::new(Instant::now()),
         outdated: AtomicBool::new(false),
+        shell_lease: leases.holder("an agent using hush in a shell"),
+        leases,
     });
     watch_idle(Arc::clone(&host));
     let accepting = thread::Builder::new()
@@ -140,6 +148,8 @@ fn handle<P: Shared>(host: &Host<P>, stream: UnixStream) {
             return;
         }
         let mut engine = Engine::new(Arc::clone(&host.platform));
+        // Named by the client in its MCP initialize.
+        engine.share_windows(host.leases.holder("another agent"));
         match limits::load() {
             Ok(limits) => engine.set_limits(limits),
             // The agent's first call gets the reason instead of an answer.
@@ -160,7 +170,11 @@ fn handle<P: Shared>(host: &Host<P>, stream: UnixStream) {
     // A test runs in a session of its own, so it neither sees nor disturbs
     // the refs and diffs of the shell commands.
     let engine = match args.first().map(String::as_str) {
-        Some("test") => Arc::new(Mutex::new(Engine::new(Arc::clone(&host.platform)))),
+        Some("test") => {
+            let mut engine = Engine::new(Arc::clone(&host.platform));
+            engine.share_windows(Arc::clone(&host.shell_lease));
+            Arc::new(Mutex::new(engine))
+        }
         _ => shell_engine(host, &args),
     };
     let result = limits::load().and_then(|limits| {
@@ -182,11 +196,11 @@ fn shell_engine<P: Shared>(host: &Host<P>, args: &[String]) -> SharedEngine<P> {
         _ => args.get(1).map(|a| a.to_lowercase()).unwrap_or_default(),
     };
     let mut engines = host.shell.lock().unwrap_or_else(PoisonError::into_inner);
-    Arc::clone(
-        engines
-            .entry(app)
-            .or_insert_with(|| Arc::new(Mutex::new(Engine::new(Arc::clone(&host.platform))))),
-    )
+    Arc::clone(engines.entry(app).or_insert_with(|| {
+        let mut engine = Engine::new(Arc::clone(&host.platform));
+        engine.share_windows(Arc::clone(&host.shell_lease));
+        Arc::new(Mutex::new(engine))
+    }))
 }
 
 /// Exits once no connection was open for `IDLE`.
