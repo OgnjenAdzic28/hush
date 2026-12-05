@@ -52,6 +52,10 @@ struct World {
     saves_after_polls: u32,
     /// That save reports no event, as some apps' changes don't.
     saves_silently: bool,
+    /// The Name field is a password field.
+    secret_name: bool,
+    /// The captions the last recording stopped with.
+    captions: Vec<String>,
     ops: Vec<String>,
     activity: Activity,
 }
@@ -184,7 +188,12 @@ impl Platform for Fake {
         if world.stray_item {
             nodes.push(element(H::Stray, Role::MenuItem, "Helvetica", Some(0)));
         }
-        let mut name = element(H::Name, Role::TextField, "Name", Some(0));
+        let role = if world.secret_name {
+            Role::SecureField
+        } else {
+            Role::TextField
+        };
+        let mut name = element(H::Name, role, "Name", Some(0));
         name.value = Some(match (window.id, &world.second) {
             (8, Some(second)) => second.clone(),
             _ => world.name.clone(),
@@ -313,10 +322,11 @@ impl Platform for Fake {
         &self,
         id: u64,
         _marks: &[hush_core::cursor::Mark],
-        _captions: &[hush_core::caption::Caption],
+        captions: &[hush_core::caption::Caption],
         _label: &str,
         _out: &std::path::Path,
     ) -> Result<String> {
+        self.world.borrow_mut().captions = captions.iter().map(|c| c.text.clone()).collect();
         self.changed(format!("RecordStop({id})"));
         Ok("wrote the movie".into())
     }
@@ -996,6 +1006,43 @@ fn a_tests_movie_follows_its_steps_to_a_window_they_open() {
             "RecordCancel(7)",
             "RecordStart(8)",
             "RecordStop(8)"
+        ]
+    );
+}
+
+#[test]
+fn captions_show_the_failing_step_and_never_a_secret() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().name = "secret-9".into();
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.record_start("Editor", None).unwrap();
+    engine
+        .act(
+            "Editor",
+            None,
+            &steps(&[
+                "keep code t1",
+                "type t1 \"{code}\"",
+                "wait text \"never\" within 50ms",
+            ]),
+        )
+        .unwrap();
+    engine.platform().world.borrow_mut().secret_name = true;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine
+        .act("Editor", None, &steps(&["type t1 \"hunter2\""]))
+        .unwrap();
+    engine
+        .record_stop(None, Some("/tmp/never-written.mp4"), true)
+        .unwrap();
+    let captions = engine.platform().world.borrow().captions.clone();
+    assert_eq!(
+        captions,
+        [
+            "keep code field \"Name\"",
+            "type field \"Name\" \"{code}\"",
+            "wait text \"never\" within 50ms",
+            "type password \"Name\" \"••••\"",
         ]
     );
 }
