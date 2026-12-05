@@ -253,7 +253,9 @@ impl<P: Platform> Engine<P> {
                     self.journal
                         .note(&app.name, window_title, step, (&before, after), named);
                     let opened = match (&mut known, &step) {
-                        (Some(known), step) if !matches!(step, Step::Wait { .. }) => {
+                        (Some(known), step)
+                            if !matches!(step, Step::Wait { .. } | Step::Ask { .. }) =>
+                        {
                             self.opened(&app, known).filter(|_| follows(step))
                         }
                         _ => None,
