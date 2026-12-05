@@ -84,6 +84,22 @@ impl Settle {
         }
     }
 
+    /// The window was read and has changed, though no event said so yet:
+    /// AppKit posts some value changes about 100 ms late (a label's,
+    /// measured at 104 ms on macOS 27.2). Counts as the reaction, so the
+    /// quiet window runs from here instead of from the late event.
+    pub fn saw_change(&mut self, now: Instant) {
+        if self.first.is_none() {
+            self.first = Some(now);
+            self.last = Some(now);
+        }
+    }
+
+    /// Whether any reaction, event or seen change, has arrived yet.
+    pub fn reacted(&self) -> bool {
+        self.first.is_some()
+    }
+
     pub fn poll(&mut self, now: Instant, activity: Activity) -> Poll {
         let events = activity.events.saturating_sub(self.base_events);
         if events > self.events {
@@ -194,6 +210,23 @@ mod tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    #[test]
+    fn a_seen_change_starts_the_quiet_window() {
+        let start = Instant::now();
+        let mut settle = Settle::begin(start, Activity::default(), rules());
+        settle.saw_change(start + ms(25));
+        assert!(settle.reacted());
+        assert!(matches!(
+            settle.poll(start + ms(40), Activity::default()),
+            Poll::WaitUntil(_)
+        ));
+        let Poll::Done(outcome) = settle.poll(start + ms(56), Activity::default()) else {
+            panic!("settled 30 ms after the seen change");
+        };
+        assert_eq!(outcome.reason, Reason::Quiet);
+        assert_eq!(outcome.first_event, Some(ms(25)));
     }
 
     #[test]

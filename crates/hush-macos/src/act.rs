@@ -94,15 +94,33 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
     }
 }
 
+/// How long a press waits for the app's reply. AppKit answers `AXPress` on
+/// a button only after its highlight animation, about 100 ms later (measured
+/// on macOS 27.2: 101 to 112 ms), though the button's action has already run
+/// at the start of it. Waiting that long made every press 100 ms slower; the
+/// settle wait that follows sees what the press did.
+const PRESS_REPLY: f32 = 0.025;
+
 pub(crate) fn perform_action(element: &Element, action: &str) -> Result<()> {
     let name = cf::cfstr(action);
-    // SAFETY: performing an action on a live element.
-    let status = unsafe { element.raw().perform_action(&name) };
+    let press = action == "AXPress";
+    // SAFETY: setting a live element's timeout and performing an action on
+    // it; the timeout goes back to the default (0) right after.
+    let status = unsafe {
+        if press {
+            element.raw().set_messaging_timeout(PRESS_REPLY);
+        }
+        let status = element.raw().perform_action(&name);
+        if press {
+            element.raw().set_messaging_timeout(0.0);
+        }
+        status
+    };
     match status {
         AXError::Success => Ok(()),
-        // An action that opens a modal dialog often blocks until the
-        // messaging timeout and then reports this, although it worked. The
-        // settle wait and the diff show what really happened.
+        // A press that didn't answer within `PRESS_REPLY` (a button's
+        // highlight, or a modal dialog it opened) reports this, although it
+        // worked. The settle wait and the diff show what really happened.
         AXError::CannotComplete if action == "AXPress" => Ok(()),
         other => Err(error(other, action)),
     }
