@@ -32,13 +32,23 @@ impl<P: Platform> Engine<P> {
     /// The window's picture `width` pixels wide, with every element of a
     /// fresh read. Reads like `observe`, so later diffs stay right.
     pub fn xray(&mut self, app: &str, window: Option<&str>, width: u32) -> Result<XRay> {
-        let lines = self.lines(app, window)?;
+        // One pick of the window, read and pictured, so a window that comes
+        // to the front meanwhile can't swap in halfway.
         let (app, window) = self.target(app, window)?;
+        let snapshot = self.platform.read(&app, &window)?;
         let picture = self.platform.capture(&window, None, width)?;
-        let mirror = self
-            .mirrors
-            .get(&crate::key(&app, &window))
-            .expect("lines() made the mirror");
+        let options = self.options.clone();
+        let mirror = match self.mirrors.entry(crate::key(&app, &window)) {
+            std::collections::hash_map::Entry::Occupied(entry) => {
+                let mirror = entry.into_mut();
+                mirror.update(snapshot, &options);
+                mirror
+            }
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(crate::mirror::Mirror::new(snapshot, &options))
+            }
+        };
+        let lines = mirror.current.lines.clone();
         let marks = lines
             .iter()
             .map(|line| Mark {
