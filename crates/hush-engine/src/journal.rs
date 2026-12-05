@@ -62,6 +62,31 @@ impl Journal {
         self.steps += 1;
     }
 
+    /// Keeps a step as the agent wrote it, with each ref outside quotes
+    /// turned into its locator: for a step whose `{name}` sits where only a
+    /// filled value parses (`scroll t2 down {n}`, `key {combo}`), so the
+    /// test keeps `{name}` and a replay uses the value it keeps then.
+    pub(crate) fn note_text(
+        &mut self,
+        app: &str,
+        window: Option<&str>,
+        text: &str,
+        lines: (&[Line], &[Line]),
+    ) {
+        let (before, after) = lines;
+        if !self.room() {
+            return;
+        }
+        self.at(app, window);
+        let line = outside_quotes(text, &mut |word| {
+            Ref::parse(word)
+                .and_then(|r| Locator::of(before, r).or_else(|| Locator::of(after, r)))
+                .map(|locator| locator.to_string())
+        });
+        self.lines.push(line);
+        self.steps += 1;
+    }
+
     fn room(&mut self) -> bool {
         if self.steps >= MOST {
             self.full = true;
@@ -107,6 +132,58 @@ impl Journal {
     }
 }
 
+/// `text` with each word outside double quotes replaced by what `swap`
+/// returns for it, when it returns something.
+fn outside_quotes(text: &str, swap: &mut dyn FnMut(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut flush = |word: &mut String, out: &mut String| {
+        if !word.is_empty() {
+            out.push_str(&swap(word).unwrap_or_else(|| word.clone()));
+            word.clear();
+        }
+    };
+    for c in text.chars() {
+        if quoted {
+            out.push(c);
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => quoted = false,
+                _ => {}
+            }
+        } else if c.is_ascii_alphanumeric() {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            quoted = c == '"';
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
 fn quoted(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::outside_quotes;
+
+    #[test]
+    fn only_words_outside_quotes_are_swapped() {
+        let mut swap = |word: &str| (word == "t2").then(|| "list \"Files\"".to_owned());
+        assert_eq!(
+            outside_quotes("scroll t2 down {n}", &mut swap),
+            "scroll list \"Files\" down {n}"
+        );
+        assert_eq!(
+            outside_quotes("type t2 \"t2 \\\" t2\"", &mut swap),
+            "type list \"Files\" \"t2 \\\" t2\""
+        );
+    }
 }

@@ -543,6 +543,20 @@ fn a_kept_value_goes_into_later_steps_without_being_echoed() {
 }
 
 #[test]
+fn save_keeps_a_name_where_only_a_filled_value_parses() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().name = "3".into();
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act("Editor", None, &steps(&["keep n t1", "key tab x{n}"]))
+        .unwrap();
+    assert!(!report.contains("stopped"), "{report}");
+    let saved = engine.save().unwrap();
+    assert!(saved.contains("key tab x{n}"), "{saved}");
+    assert!(!saved.contains("x3"), "{saved}");
+}
+
+#[test]
 fn save_writes_a_kept_value_as_its_name() {
     let mut engine = Engine::new(Fake::new());
     engine.platform().world.borrow_mut().name = "secret-118".into();
