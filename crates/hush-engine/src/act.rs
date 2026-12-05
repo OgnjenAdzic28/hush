@@ -190,6 +190,16 @@ impl<P: Platform> Engine<P> {
             };
             let before = self.mirror(&app, &window).current.lines.clone();
             let step_started = Instant::now();
+            // A step that can't find its element is captioned as written,
+            // so the movie of a failed test ends on it.
+            if step.is_err() && self.recording.is_some() {
+                // Unless it names a password field: its text may be a secret.
+                let text = match steps[i].contains("password ") {
+                    true => "a step on a password field".to_owned(),
+                    false => steps[i].clone(),
+                };
+                crate::record::caption(&mut self.recording, key, step_started, text);
+            }
             let ran = step.and_then(|step| {
                 // The check must see the window as the step will: read it
                 // again for a ref the last read didn't have, and before any
@@ -785,12 +795,21 @@ fn caption<H: Clone + Eq + std::hash::Hash>(
         Some(found) => found,
         None => (step.clone(), Vec::new()),
     };
-    if let (Step::Type { into: Some(r), .. }, Step::Type { text, .. }) = (step, &mut shown)
-        && mirror
-            .node(*r)
+    // Into a password field: by ref, or wherever the focus is (after a
+    // click into one).
+    let secret = |r: Option<Ref>| {
+        r.or(mirror.current.focused)
+            .and_then(|r| mirror.node(r))
             .is_some_and(|node| node.role == hush_core::Role::SecureField)
-    {
-        *text = "••••".into();
+    };
+    match (step, &mut shown) {
+        (Step::Type { into, .. }, Step::Type { text, .. }) if secret(*into) => {
+            *text = "••••".into();
+        }
+        (Step::Set { r, .. }, Step::Set { value, .. }) if secret(Some(*r)) => {
+            *value = "••••".into();
+        }
+        _ => {}
     }
     shown.write(&mut |r| {
         if let Some((_, locator)) = named.iter().find(|(stand_in, _)| *stand_in == r) {
