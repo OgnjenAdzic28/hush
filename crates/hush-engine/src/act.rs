@@ -614,12 +614,23 @@ impl<P: Platform> Engine<P> {
                     }
                     other => other?,
                 }
-                let outcome = pending.finish(
-                    &self.platform,
+                // The window as it was just before the step, to tell whether
+                // it changed before the app said so.
+                let before = fingerprint(self.mirror(app, window).snapshot());
+                let (platform, paces) = (&self.platform, &mut self.paces);
+                let mut seen = false;
+                let outcome = pending.finish_peeking(
+                    platform,
                     app,
-                    self.paces.entry(app.pid.unwrap_or(0)).or_default(),
+                    paces.entry(app.pid.unwrap_or(0)).or_default(),
+                    &mut || {
+                        seen = platform
+                            .read(app, window)
+                            .is_ok_and(|now| fingerprint(&now) != before);
+                        seen
+                    },
                 );
-                if outcome.events > 0 {
+                if outcome.events > 0 || seen {
                     *dirty = true;
                 }
                 let ms = outcome.after.as_millis();
@@ -879,6 +890,19 @@ fn caption<H: Clone + Eq + std::hash::Hash>(
         hush_core::Locator::of(&mirror.current.lines, r)
             .map_or_else(|| r.to_string(), |locator| locator.to_string())
     })
+}
+
+/// What a window shows, to compare two reads of it: each element's role,
+/// name and value.
+fn fingerprint<H>(snapshot: &hush_core::Snapshot<H>) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    for node in &snapshot.nodes {
+        node.role.hash(&mut hasher);
+        node.name.hash(&mut hasher);
+        node.value.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 /// The step as the agent wrote it, before kept values went in: each
