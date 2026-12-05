@@ -1030,7 +1030,15 @@ fn captions_show_the_failing_step_and_never_a_secret() {
     engine.platform().world.borrow_mut().secret_name = true;
     engine.observe("Editor", ObserveOptions::default()).unwrap();
     engine
-        .act("Editor", None, &steps(&["type t1 \"hunter2\""]))
+        .act(
+            "Editor",
+            None,
+            &steps(&[
+                "type t1 \"hunter2\"",
+                "set t1 \"hunter3\"",
+                "click button \"Missing\"",
+            ]),
+        )
         .unwrap();
     engine
         .record_stop(None, Some("/tmp/never-written.mp4"), true)
@@ -1043,6 +1051,8 @@ fn captions_show_the_failing_step_and_never_a_secret() {
             "type field \"Name\" \"{code}\"",
             "wait text \"never\" within 50ms",
             "type password \"Name\" \"••••\"",
+            "set password \"Name\" \"••••\"",
+            "click button \"Missing\"",
         ]
     );
 }
