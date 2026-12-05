@@ -29,8 +29,10 @@ impl<P: Platform> Engine<P> {
         within: Duration,
         dirty: &mut bool,
     ) -> Result<String> {
-        if self.laned.remove(&key(app, window)) {
+        // Forgotten only once it's back, so a retry tries again.
+        if self.laned.contains(&key(app, window)) {
             self.platform.perform(app, window, Op::Unlane)?;
+            self.laned.remove(&key(app, window));
         }
         let started = Instant::now();
         let deadline = started + within;
