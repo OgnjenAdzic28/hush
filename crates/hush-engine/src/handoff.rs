@@ -4,8 +4,9 @@
 //! Hush never activates or raises anything, so it doesn't bring the window
 //! forward: a window this session put in the lane goes back where it was on
 //! the user's screen, and the agent tells the user in its chat what it needs.
-//! The user is done when they have switched to the app and away again, or
-//! when the step's own condition holds (`ask until gone sheet "Sign In"`).
+//! The user is done when they have come to the app from elsewhere and left
+//! it again, or when the step's own condition holds (`ask until gone sheet
+//! "Sign In"`).
 
 use std::thread;
 use std::time::{Duration, Instant};
@@ -33,6 +34,11 @@ impl<P: Platform> Engine<P> {
         }
         let started = Instant::now();
         let deadline = started + within;
+        // A visit counts only once the user has been somewhere else: an app
+        // already in front when the wait starts (the agent's own window of
+        // an app the user is using) isn't the user coming to help, and
+        // leaving it to read the agent's chat isn't them being done.
+        let mut away = false;
         let mut visited = false;
         let done = |how: &str| format!("{how} after {:.0} s", started.elapsed().as_secs_f64());
         loop {
@@ -52,14 +58,15 @@ impl<P: Platform> Engine<P> {
                     }
                 }
                 None => {
-                    let front = self
+                    let front: bool = self
                         .platform
                         .apps(None)?
                         .iter()
                         .any(|other| other.pid == app.pid && other.frontmost);
-                    if front {
+                    away |= !front;
+                    if front && away {
                         visited = true;
-                    } else if visited {
+                    } else if !front && visited {
                         *dirty = true;
                         return Ok(done("the user was done"));
                     }

@@ -630,6 +630,13 @@ fn ask_gives_a_laned_window_back_and_waits_for_the_user_to_come_and_go() {
         engine.platform().ops().contains(&"Unlane".to_owned()),
         "given back"
     );
+    // In front when it starts, then left for the chat: not done yet.
+    let calls = engine.platform().world.borrow().apps_calls;
+    engine.platform().world.borrow_mut().visit = Some((calls, calls + 3));
+    let report = engine
+        .act("Editor", None, &steps(&["ask within 1s"]))
+        .unwrap();
+    assert!(report.contains("hadn't finished"), "{report}");
 }
 
 #[test]
