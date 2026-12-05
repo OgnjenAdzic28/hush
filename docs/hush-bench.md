@@ -65,9 +65,21 @@ clicking and typing.
   having no reaction, and the report shows the window as it was. With a `wait` for the result,
   every slow reaction was caught 23 to 46 ms after the app finished. The skill already tells agents
   to use `wait` for slow things. This is the number behind that advice.
-- **An instant reaction still waits about 100 ms.** Hush learns each app's quiet gap, and the lab
-  posts a late accessibility event about 45 ms after the change. The learned quiet window grows to
-  match, so even an instant answer waits for it. That's the next thing to make faster.
+- **An instant reaction still waited about 100 ms. Fixed.** The bench traced it to the press, not
+  the wait: AppKit answers `AXPress` on a button only after its ~100 ms highlight animation, though
+  the button's action has already run. Hush now stops waiting for that reply after 25 ms, and while
+  no event has come it reads the window every 25 ms to see the change for itself. Same lab, same
+  machine ([`bench/hush-bench-2026-12-05-press.json`](bench/hush-bench-2026-12-05-press.json)):
+
+  | Reaction | before: over-wait p50 | after: over-wait p50 |
+  |---|---|---|
+  | instant | 120 ms | **34 ms** |
+  | 40 ms | 78 ms | **31 ms** (19/20 caught) |
+  | slow ones, with `wait` | 23 to 35 ms | **17 to 27 ms** |
+
+  The one 40 ms run in 20 that came back early is the cost: when presses follow each other within
+  a few milliseconds, the previous press's late AppKit event can land in the next press's wait.
+  With an agent's model turn between calls it can't happen.
 
 ## Reading the numbers
 
