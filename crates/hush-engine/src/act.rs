@@ -632,7 +632,8 @@ impl<P: Platform> Engine<P> {
                     paces.entry(app.pid.unwrap_or(0)).or_default(),
                     before,
                     &mut || {
-                        let now = platform.read(app, window).ok().map(|now| fingerprint(&now));
+                        let now: Option<u64> = None; // EXPERIMENT: no peeking
+                        let _ = (platform, window);
                         seen |= now.is_some_and(|now| now != before);
                         now
                     },
