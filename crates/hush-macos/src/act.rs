@@ -51,12 +51,11 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
         Op::ShowMenu(element) => perform_action(element, "AXShowMenu"),
         Op::ScrollIntoView(element) => perform_action(element, "AXScrollToVisible"),
         Op::Focus(element) => set(element, "AXFocused", CFBoolean::new(true)),
-        Op::Select(element) => select(element).and_then(|()| {
+        Op::Select(element) => select(element).map(|()| {
             // A spreadsheet's cursor follows focus, not selection.
             if is_cell(element) {
                 let _ = set(element, "AXFocused", CFBoolean::new(true));
             }
-            Ok(())
         }),
         Op::SetValue(element, value) => set_value(element, value).or_else(|refused| {
             // A spreadsheet cell takes no value through Accessibility; typed
@@ -283,12 +282,15 @@ fn changes(element: &Element, before: Option<&str>) -> bool {
     }
 }
 
-/// Whether the element is a cell of a table, as in a spreadsheet.
+/// Whether the element is an editable cell of a spreadsheet: a text field
+/// right inside a table (LibreOffice Calc's cells). A list's rows or a
+/// table's cells elsewhere are not, so Return never lands on one of them.
 fn is_cell(element: &Element) -> bool {
-    element
-        .element("AXParent")
-        .and_then(|parent| parent.string("AXRole"))
-        .is_some_and(|role| matches!(role.as_str(), "AXTable" | "AXGrid" | "AXRow"))
+    element.string("AXRole").as_deref() == Some("AXTextField")
+        && element
+            .element("AXParent")
+            .and_then(|parent| parent.string("AXRole"))
+            .is_some_and(|role| matches!(role.as_str(), "AXTable" | "AXGrid"))
 }
 
 fn holds_value(element: &Element, value: &str) -> bool {
