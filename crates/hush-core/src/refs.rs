@@ -48,7 +48,7 @@ struct Signature {
     ordinal: u32,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Entry<H> {
     handle: H,
     signature: Signature,
@@ -56,7 +56,7 @@ struct Entry<H> {
 
 /// Refs for one window. Keep one table per window for as long as the window
 /// is being watched.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct RefTable<H> {
     by_handle: HashMap<H, Ref>,
     entries: HashMap<Ref, Entry<H>>,

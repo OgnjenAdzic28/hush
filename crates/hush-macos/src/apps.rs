@@ -196,8 +196,6 @@ pub(crate) fn is_hidden(pid: i32) -> bool {
         .unwrap_or(false)
 }
 
-/// Chromium and Electron apps (and Chromium Embedded Framework ones) need
-/// their web content switched on and keys delivered to a key window.
 /// Whether the app takes key events only in the window it considers key:
 /// Chromium and Electron, and LibreOffice (checked with LibreOffice 26.8 on
 /// macOS 27.2: keys posted to it in the background did nothing).
@@ -205,6 +203,8 @@ pub(crate) fn keys_need_key_window(app: &AppInfo) -> bool {
     is_chromium(app) || app.id.as_deref() == Some("org.libreoffice.script")
 }
 
+/// Chromium and Electron apps (and Chromium Embedded Framework ones) need
+/// their web content switched on and keys delivered to a key window.
 pub(crate) fn is_chromium(app: &AppInfo) -> bool {
     let Some(path) = app.path.as_deref() else {
         return false;

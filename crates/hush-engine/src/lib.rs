@@ -177,7 +177,7 @@ impl<P: Platform> Engine<P> {
         };
 
         let text = if let Some(r) = options.focus {
-            let view = mirror.current.subtree(r).ok_or_else(|| {
+            let view = mirror.focused(r, &self.options).ok_or_else(|| {
                 Error::Stale(format!("{r} isn't in the window any more; observe again"))
             })?;
             view.render()

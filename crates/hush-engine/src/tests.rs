@@ -1171,3 +1171,19 @@ fn a_lane_that_gives_the_agent_its_own_window_moves_the_batch_there() {
     assert_eq!(world.second.as_deref(), Some("Q4"));
     assert_eq!(world.name, "", "the user's window wasn't typed into");
 }
+
+#[test]
+fn focusing_on_an_element_shows_its_whole_text() {
+    let mut engine = Engine::new(Fake::new());
+    let long = format!("{}END", "word ".repeat(40));
+    engine.platform().world.borrow_mut().name = long.clone();
+    let outline = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(!outline.contains("END"), "the outline cuts it: {outline}");
+    let part = ObserveOptions {
+        focus: Some(hush_core::Ref::parse("t1").unwrap()),
+        ..ObserveOptions::default()
+    };
+    let focused = engine.observe("Editor", part).unwrap();
+    assert!(focused.contains(long.trim()), "{focused}");
+    assert!(focused.contains("t1 "), "the same ref: {focused}");
+}
