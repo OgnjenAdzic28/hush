@@ -26,9 +26,9 @@ Same window, same machine, one round of read, click, type, read
 | Peekaboo | 3,506 ms | no | no | 13,847 tokens |
 | open-computer-use | 4,297 ms | yes | yes | 2,654 tokens |
 
-On [Cua Driver Bench v2](docs/benchmark.md)'s background tasks, agents on Hush went **15/15** with
-Claude Sonnet 5.5 and with Claude Haiku 5.5, the user never disturbed once. Sonnet took a median
-17.8 s per task.
+On all eight of [Cua Driver Bench v2](docs/benchmark.md)'s background tasks, agents on Hush passed
+**62%** with Claude Sonnet 5.5, without disturbing the user once: every single-app task (30/30
+with Sonnet and Haiku), none of the multi-app ones yet. Sonnet took a median 13.6 s per task.
 
 [^tools]: All seven tools, measured at 0.3.0. The other tool lists were measured on 15 Nov 2026.
 
