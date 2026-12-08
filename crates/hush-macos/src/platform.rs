@@ -329,7 +329,9 @@ impl Platform for MacPlatform {
         // Some activate themselves anyway once they have launched, so the
         // app is an agent's from here on (see `workspace`).
         let mut open = std::process::Command::new("/usr/bin/open");
-        open.arg("-g");
+        // Hidden as well (`-j`): nothing shows on the user's screens before
+        // its windows are in the lane.
+        open.args(["-g", "-j"]);
         if opening.new_instance {
             open.arg("-n");
         }
