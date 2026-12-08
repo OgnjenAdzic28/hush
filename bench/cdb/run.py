@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cua Driver Bench v2's BenchLab tasks, run quietly on the owner's Mac with Hush.
+"""Cua Driver Bench v2's background tasks, run quietly on the owner's Mac with Hush.
 
 The official runner needs a spare Mac or a VM: it puts a "User activity" window in front that
 types, parks the pointer and kills apps by name. This runner keeps everything that decides a
@@ -9,8 +9,11 @@ pass and changes only what would disturb a person at the machine:
   paragraph (minus the simulated window's title), `claude -p` flags, 360 s and 45 turns.
 - Different: BenchLab opens hidden and is moved to Hush's lane display before the agent starts
   (where a person never sees it), and the person in front is the real user, not a simulated
-  one. Disturbances are measured by `Watch.swift`: BenchLab becoming the front app, or any of
-  its windows appearing on a display the user can see.
+  one. Disturbances are measured by `Watch.swift` from before the apps open: a task app
+  becoming the front app, or any of its windows appearing on a display the user can see.
+- The multi-app tasks (CDB-G02 to G04) reset, brief and score through the bench's own
+  `cdb_adapter.py`. Only their launch differs: each app opens through LaunchServices in the
+  background instead of as a child process, and goes to the lane before the agent starts.
 
 It reads the bench from a Cua checkout (FSL-1.1-MIT, not copied here):
 
@@ -25,6 +28,8 @@ import hashlib
 import importlib.util
 import json
 import os
+import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -35,9 +40,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 
-# The BenchLab tasks Bench v2 runs in its background condition. MB-10 and MB-11 run in the
-# foreground only (a hover and a tooltip follow the real pointer), so they are left out here too.
-TASKS = ["MB-09", "IR-01", "IR-02", "IR-03", "IR-04"]
+# The tasks Bench v2 runs in its background condition. MB-10 and MB-11 run in the foreground only
+# (a hover and a tooltip follow the real pointer), so they are left out here too.
+MULTI_APP = ["CDB-G02", "CDB-G03", "CDB-G04"]
+TASKS = [*MULTI_APP, "MB-09", "IR-01", "IR-02", "IR-03", "IR-04"]
 
 SYSTEM_PROMPT = (  # claude_arms.MACOS_SYSTEM_PROMPT, verbatim
     "You are an autonomous computer-use agent operating a macOS desktop through the tools provided. "
@@ -66,11 +72,6 @@ def load(path: Path, name: str):
     return module
 
 
-def hush(binary: Path, *args: str) -> str:
-    done = subprocess.run([str(binary), *args], capture_output=True, text=True, timeout=60)
-    return done.stdout + done.stderr
-
-
 def summarize_stream(path: Path) -> dict:
     """Turns, cost, time, tool calls and the final answer from claude's stream-json output."""
     tools: dict[str, int] = {}
@@ -97,24 +98,38 @@ def summarize_stream(path: Path) -> dict:
     }
 
 
-def disturbances(path: Path) -> dict:
-    """What the watcher saw while the agent ran. Front-app changes to other apps are the user's
-    own; only BenchLab coming forward or into sight counts against the tool."""
-    front, in_sight, pointer, pasteboard = [], [], 0, 0
+def disturbances(path: Path, apps: list[str], agent_started: float) -> dict:
+    """What the watcher saw from before the apps opened until the agent finished. Front-app
+    changes to other apps are the user's own; only a task app coming forward or into sight
+    counts against the tool, while its apps open (`launch_`) or while the agent works."""
+    front, in_sight, launch_front, launch_in_sight = [], [], [], []
+    pointer, pasteboard = 0, 0
+    shown, visible_at_start = [], None
     for line in path.read_text().splitlines():
         record = json.loads(line)
         kind = record["event"]
+        launching = record["t"] < agent_started
+        if not launching and visible_at_start is None:
+            visible_at_start = shown
+            if shown:  # still in sight when the agent started
+                in_sight.append(shown)
         if kind == "front":
-            front.append(record["app"])
-        elif kind == "in_sight" and record["windows"]:
-            in_sight.append(record["windows"])
+            (launch_front if launching else front).append(record["app"])
+        elif kind == "in_sight":
+            shown = record["windows"]
+            if shown:
+                (launch_in_sight if launching else in_sight).append(shown)
         elif kind == "pointer":
             pointer += 1
         elif kind == "pasteboard":
             pasteboard += 1
+    if visible_at_start is None and shown:  # nothing changed once the agent started
+        in_sight.append(shown)
     return {
-        "benchlab_activated": "BenchLab" in front,
-        "benchlab_in_sight": bool(in_sight),
+        "launch_task_app_activated": sorted(set(launch_front) & set(apps)),
+        "launch_task_app_in_sight": launch_in_sight[:5],
+        "task_app_activated": sorted(set(front) & set(apps)),
+        "task_app_in_sight": in_sight[:5],
         "front_apps_seen": sorted(set(front)),
         # Not attributable: the user moves the pointer and copies too. Hush never moves the
         # pointer or touches the pasteboard by design; these are recorded for the reader.
@@ -123,24 +138,108 @@ def disturbances(path: Path) -> dict:
     }
 
 
-def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
-    seed = seed_for(task, run_index)
+# The bench's own Hush host: `hush` finds its host through a socket in TMPDIR. Shared with the
+# owner's agents, a host from another build restarts whenever one of them connects, and a fresh
+# host counts every app already running as the user's, so it won't lane them.
+HUSH_ENV = {**os.environ, "TMPDIR": str(Path.home() / ".cache/hush-cdb/tmp")}
+
+
+def start_host(binary: Path) -> None:
+    """Starts the bench's host before a task's apps open, so they count as the agent's."""
+    Path(HUSH_ENV["TMPDIR"]).mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(binary), "apps"], env=HUSH_ENV, capture_output=True, timeout=60)
+
+
+def lane_once(binary: Path, app: str, window: str | None = None) -> tuple[bool, str]:
+    """`act lane` on `app`, from an MCP session of its own. Shell commands share one session the
+    Hush host keeps, which would hold the window for 20 s against the agent's session (one agent
+    per window); an MCP session's windows free up when it ends, right after this call."""
+    calls = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+         "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+                    "clientInfo": {"name": "cdb-runner", "version": "1"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+         "params": {"name": "act", "arguments": {"app": app, "steps": ["lane"],
+                                                 **({"window": window} if window else {})}}},
+    ]
+    done = subprocess.run([str(binary), "mcp"], input="".join(json.dumps(c) + "\n" for c in calls),
+                          capture_output=True, text=True, timeout=60, env=HUSH_ENV)
+    for line in done.stdout.splitlines():
+        reply = json.loads(line)
+        if reply.get("id") == 2:
+            result = reply.get("result") or {}
+            text = " ".join(c.get("text", "") for c in result.get("content", []))
+            return not result.get("isError") and "stopped at step" not in text, text
+    return False, done.stdout + done.stderr
+
+
+def front_app() -> str | None:
+    """The bundle id of the app in front."""
+    said = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "bundleID",
+                           subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True,
+                                          text=True).stdout.strip()],
+                          capture_output=True, text=True).stdout
+    found = re.search(r'bundleID="([^"]+)"', said)
+    return found.group(1) if found else None
+
+
+def lane(binary: Path, app: str, deadline: float, user_app: str | None) -> str:
+    """Moves `app`'s windows to Hush's lane as soon as it has one: a window opens on the user's
+    screen, so every 100 ms there it stays in sight is a disturbance. Some apps take focus as
+    they open, however they are opened (LibreOffice does); Hush won't lane an app the user is in,
+    so the user's own app gets focus back first. The trial counts that in its `launch_` fields."""
+    while True:
+        ok, said = lane_once(binary, app)
+        if ok or time.monotonic() > deadline:
+            return said
+        if "the user is in" in said and user_app:
+            subprocess.run(["/usr/bin/osascript", "-e", f'tell application id "{user_app}" to activate'],
+                           capture_output=True)
+        if "stayed hidden" in said:
+            # Opened with `open -j`, GnuCash stays hidden (the Electron apps show themselves).
+            # Unhiding through System Events doesn't activate it.
+            subprocess.run(["/usr/bin/osascript", "-e",
+                            f'tell application "System Events" to set visible of process "{app}" to true'],
+                           capture_output=True)
+        time.sleep(0.1)
+
+
+def adapter(bench: Path):
+    """The bench's own `cdb_adapter.py`: reset, brief and evaluator of the multi-app tasks."""
+    if str(bench) not in sys.path:
+        sys.path.insert(0, str(bench))
+    return importlib.import_module("cdb_adapter")
+
+
+def watched_apps(task: str, bench: Path) -> list[str]:
+    """The names macOS will give a task's apps, known before they open."""
+    if task not in MULTI_APP:
+        return ["BenchLab"]
+    cdb = adapter(bench)
+    meta = json.loads((bench / "probes" / task / "task.json").read_text())
+    names = []
+    for app in cdb.CdbTask(meta, Path(tempfile.gettempdir())).apps():
+        if app.get("kind") == "electron":
+            names.append(cdb.app_display_name(app))
+        elif ".app/" in app["command"][0]:
+            names.append(bundle_name(app["command"][0].split(".app/")[0] + ".app"))
+    return names
+
+
+def bundle_name(bundle: str) -> str:
+    data = plistlib.loads((Path(bundle) / "Contents/Info.plist").read_bytes())
+    return data.get("CFBundleName") or Path(bundle).stem
+
+
+def benchlab_setup(args, task: str, seed: int, bench: Path, d: Path):
+    """Opens BenchLab for `task` and lanes it. Returns the brief, the task's limits, the lane
+    replies and a function that scores the trial and quits BenchLab."""
     probe = bench / "probes" / task
     meta = json.loads((probe / "task.json").read_text())
     brief = load(probe / "render_brief.py", f"brief_{task}").render(seed)
-    prompt = (
-        brief.rstrip()
-        + "\n\n"
-        + BACKGROUND_BRIEF
-        + f"\n\nYou have {meta['timeout_s']} seconds and {meta['max_turns']} turns.\n"
-    )
-
-    d = out / f"{task}-{run_index}-{args.model}"
-    shutil.rmtree(d, ignore_errors=True)
-    (d / "home").mkdir(parents=True)
     state, events, result_file = d / "state.json", d / "events.jsonl", d / "result.json"
-    (d / "prompt.txt").write_text(prompt)
-
+    (d / "home").mkdir(parents=True)
     if subprocess.run(["/usr/bin/pgrep", "-x", "BenchLab"], capture_output=True).returncode == 0:
         raise SystemExit("a BenchLab is already running; quit it first so the trial gets a fresh one")
     # In the background, its window behind the user's apps (see build_benchlab.sh).
@@ -155,57 +254,210 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
     while not state.exists() and time.monotonic() < deadline:
         time.sleep(0.1)
     time.sleep(max(0.0, DOORMAN_SETTLE - (time.monotonic() - launched)))
-    lane = hush(args.hush, "act", "BenchLab", "lane")
+    lanes = [lane(args.hush, "BenchLab", time.monotonic() + 20, None)]
 
+    def finish(_exit_code: int) -> dict:
+        subprocess.run([sys.executable, str(probe / "evaluate.py"), "--seed", str(seed), "--state", str(state),
+                        "--events", str(events), "--result", str(result_file)], capture_output=True)
+        # `--` so pkill doesn't read the pattern as an option.
+        subprocess.run(["/usr/bin/pkill", "-f", "--", f"--state {state}"], capture_output=True)
+        shutil.rmtree(d / "home", ignore_errors=True)
+        checked = json.loads(result_file.read_text()) if result_file.exists() else {}
+        return {
+            "passed": bool(checked.get("passed")),
+            "score": checked.get("score"),
+            "failed_checks": [n for n, c in checked.get("checks", {}).items() if not c.get("passed")],
+        }
+
+    return brief, meta, lanes, finish
+
+
+def in_sight(watch: Path, apps: list[str]) -> list[tuple[str, str]]:
+    """The task's windows on a screen the user can see, as (app, title)."""
+    said = subprocess.run([str(watch), ",".join(apps), "--now"], capture_output=True, text=True).stdout
+    windows = json.loads(said)["windows"] if said.strip() else []
+    return [tuple(w.split(": ", 1)) for w in windows]
+
+
+def sweep(binary: Path, watch: Path, apps: list[str]) -> list[str]:
+    """Lanes every task window still in the user's sight once the apps have settled: the ones
+    they opened after their first (LibreOffice's Welcome dialog, GnuCash's Tip of the Day), and
+    LibreOffice's document, which it brings back on screen as that dialog opens."""
+    said = []
+    for _ in range(3):
+        time.sleep(1.5)
+        seen = in_sight(watch, apps)
+        if not seen:
+            break
+        for app, title in seen:
+            reply = lane_once(binary, app, title or None)[1].strip().splitlines()
+            said.append(f"{app} · {title}: {reply[0] if reply else ''}")
+    return said
+
+
+def close_others(workspace: Path, keep: str) -> None:
+    """Closes every window but `keep` of the task app that has it. An app that took focus as it
+    opened (LibreOffice does) counts as the user's, so Hush's lane gives the agent a window of its
+    own instead of moving the app's (see the `lane` step); the windows it opened with (the
+    document and a first-run Welcome dialog) would stay on the user's screen. Closing one of two
+    windows on a document keeps the document open. Through Accessibility, in the background."""
+    for pid in subprocess.run(["/usr/bin/pgrep", "-f", "--", str(workspace)],
+                              capture_output=True, text=True).stdout.split():
+        subprocess.run(["/usr/bin/osascript", "-e", f"""
+tell application "System Events" to tell (first process whose unix id is {pid})
+  set names to name of every window
+  if names contains "{keep}" then
+    repeat with n in names
+      if (n as text) is not "{keep}" then
+        try
+          perform action "AXPress" of (first button of window (n as text) whose subrole is "AXCloseButton")
+        end try
+      end if
+    end repeat
+  end if
+end tell"""], capture_output=True, timeout=30)
+
+
+def multi_app_setup(args, task: str, seed: int, bench: Path, d: Path):
+    """Resets the pack task, opens its apps in the background and lanes them. Returns what
+    `benchlab_setup` does."""
+    cdb = adapter(bench)
+    meta = json.loads((bench / "probes" / task / "task.json").read_text())
+    artifacts = d / "artifacts"
+    artifacts.mkdir()
+    run = cdb.CdbTask(meta, artifacts, seed)
+    if subprocess.run(["/usr/bin/pgrep", "-f", str(run.workspace)], capture_output=True).returncode == 0:
+        raise SystemExit(f"apps from an earlier trial still use {run.workspace}; quit them first")
+    run.reset()
+    names, services, lanes = [], [], []
+    user_app = front_app()
+    for app in run.apps():
+        env = {k: run.sub(v) for k, v in (app.get("env") or {}).items()}
+        cwd = run.sub(app["cwd"]) if app.get("cwd") else str(run.bundle)
+        argv = [run.sub(part) for part in app["command"]]
+        if app.get("kind") == "electron":
+            argv = cdb.electron_argv(argv, cwd, cdb.app_display_name(app))
+        if ".app/" not in argv[0]:
+            # A local service (G04's archive site) has no window: a child process is fine.
+            with (artifacts / f"app-{app['id']}.log").open("ab") as log:
+                services.append(subprocess.Popen(argv, cwd=cwd, env={**os.environ, **env},
+                                                 stdout=log, stderr=log, start_new_session=True))
+            ready = app.get("ready") or {}
+            if ready.get("url"):
+                run._wait_http(run.sub(ready["url"]), float(ready.get("timeout_seconds", 20)))
+            continue
+        # Through LaunchServices, hidden and in the background: a child process started
+        # directly activates itself, and so does an Electron app opened with `-g` alone
+        # (measured). Its window still opens on the user's screen, so it goes to the lane as
+        # soon as it exists. `open` doesn't keep the working directory, so an Electron app's
+        # "." becomes its folder.
+        bundle = argv[0].split(".app/")[0] + ".app"
+        rest = [cwd if part == "." else part for part in argv[1:]]
+        subprocess.run(["/usr/bin/open", "-j", "-g", "-n", "-a", bundle,
+                        *[x for k, v in env.items() for x in ("--env", f"{k}={v}")],
+                        "--args", *rest], check=True)
+        name = bundle_name(bundle)
+        names.append(name)
+        said = lane(args.hush, name, time.monotonic() + 30, user_app)
+        lanes.append(said)
+        opened = re.search(r'opened window "([^"]+)"', said)
+        if opened:
+            close_others(run.workspace, opened.group(1))
+
+    lanes += sweep(args.hush, args.watch, list(dict.fromkeys(names)))
+
+    def finish(exit_code: int) -> dict:
+        result = run.evaluate(exit_code)
+        subprocess.run(["/usr/bin/pkill", "-f", "--", str(run.workspace)], capture_output=True)
+        for service in services:
+            service.terminate()
+            service.wait(timeout=5)
+        (d / "adapter.log").write_text("\n".join(run.log) + "\n")
+        run.clean_workspace()
+        return {
+            "passed": bool(result["passed"]),
+            "score": result.get("score"),
+            "failed_checks": [n for n, ok in (result.get("checks") or {}).items() if not ok],
+            "harness_error": result.get("harness_error"),
+        }
+
+    return run.brief(), meta, lanes, finish
+
+
+def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
+    seed = seed_for(task, run_index)
+    d = out / f"{task}-{run_index}-{args.model}"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+
+    # From before the apps open, so a launch that shows on the user's screen counts too.
     watch_log = d / "watch.jsonl"
-    watcher = subprocess.Popen([str(args.watch), "BenchLab", str(watch_log)])
+    apps = watched_apps(task, bench)
+    watcher = subprocess.Popen([str(args.watch), ",".join(apps), str(watch_log)])
+    start_host(args.hush)
+    setup = multi_app_setup if task in MULTI_APP else benchlab_setup
+    brief, meta, lanes, finish = setup(args, task, seed, bench, d)
+    prompt = (
+        brief.rstrip()
+        + "\n\n"
+        + BACKGROUND_BRIEF
+        + f"\n\nYou have {meta['timeout_s']} seconds and {meta['max_turns']} turns.\n"
+    )
+    (d / "prompt.txt").write_text(prompt)
+    system_prompt = SYSTEM_PROMPT
+    if meta.get("browser"):  # claude_arms.system_prompt_for(browser=True)
+        system_prompt = system_prompt.replace(
+            "Do not use the network.", "Do not use the internet; the task's localhost site is allowed."
+        )
+
     work = Path(tempfile.mkdtemp(prefix="cdb-hush-"))
     mcp = work / "mcp.json"
-    mcp.write_text(json.dumps({"mcpServers": {"hush": {"command": str(args.hush), "args": ["mcp"]}}}))
+    mcp.write_text(json.dumps({"mcpServers": {"hush": {
+        "command": str(args.hush), "args": ["mcp"], "env": {"TMPDIR": HUSH_ENV["TMPDIR"]}}}}))
     env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG", "TMPDIR", "TERM") if k in os.environ}
     env.update(CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", DISABLE_AUTOUPDATER="1")
     command = [
-        args.claude, "-p", "--model", args.model, "--system-prompt", SYSTEM_PROMPT,
+        args.claude, "-p", "--model", args.model, "--system-prompt", system_prompt,
         "--strict-mcp-config", "--mcp-config", str(mcp),
         "--output-format", "stream-json", "--verbose", "--no-session-persistence",
         "--tools", "ToolSearch", "--setting-sources", "project", "--permission-mode", "dontAsk",
         "--max-turns", str(meta["max_turns"]), "--max-budget-usd", "6",
         "--allowedTools", "mcp__hush",
+        # Hush's `script` runs AppleScript, and AppleScript's `do shell script` is a shell: the
+        # bench offers no coding tools, so every pass here is through the GUI alone.
+        "--disallowedTools", "mcp__hush__script",
     ]
     started = time.monotonic()
+    agent_started = time.time()
+    exit_code = 124
     with open(d / "stream.jsonl", "w") as stream:
         try:
             # On stdin: `--allowedTools` takes a list and would swallow a prompt argument.
-            subprocess.run(command, input=prompt, text=True, stdout=stream, stderr=subprocess.STDOUT,
-                           env=env, cwd=work, timeout=meta["timeout_s"] + 30)
+            exit_code = subprocess.run(command, input=prompt, text=True, stdout=stream,
+                                       stderr=subprocess.STDOUT, env=env, cwd=work,
+                                       timeout=meta["timeout_s"] + 30).returncode
             timed_out = False
         except subprocess.TimeoutExpired:
             timed_out = True
     wall = round(time.monotonic() - started, 1)
     watcher.terminate()
     watcher.wait()
-
-    subprocess.run([sys.executable, str(probe / "evaluate.py"), "--seed", str(seed), "--state", str(state),
-                    "--events", str(events), "--result", str(result_file)], capture_output=True)
-    # `--` so pkill doesn't read the pattern as an option.
-    subprocess.run(["/usr/bin/pkill", "-f", "--", f"--state {state}"], capture_output=True)
     shutil.rmtree(work, ignore_errors=True)
-    shutil.rmtree(d / "home", ignore_errors=True)
 
-    checked = json.loads(result_file.read_text()) if result_file.exists() else {}
-    seen = disturbances(watch_log)
+    scored = finish(exit_code)
+    seen = disturbances(watch_log, apps, agent_started)
     row = {
         "task": task,
         "run": run_index,
         "seed": seed,
         "model": args.model,
-        "passed": bool(checked.get("passed")),
-        "score": checked.get("score"),
-        "failed_checks": [name for name, c in checked.get("checks", {}).items() if not c.get("passed")],
-        "undisturbed": not (seen["benchlab_activated"] or seen["benchlab_in_sight"]),
+        **scored,
+        # While the agent works, as Bench v2 scores it (its apps open in sight, before the
+        # simulated user's window comes forward). Launch flashes are in the `launch_` fields.
+        "undisturbed": not (seen["task_app_activated"] or seen["task_app_in_sight"]),
         "wall_seconds": wall,
         "timed_out": timed_out,
-        "lane": lane.strip().splitlines()[0] if lane.strip() else "",
+        "lanes": [" | ".join(said.strip().splitlines()[:3]) for said in lanes],
         **summarize_stream(d / "stream.jsonl"),
         **seen,
     }
@@ -225,11 +477,15 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--out", type=Path, default=HERE / "results")
     args = parser.parse_args()
+    # Absolute: BenchLab and the apps open through `open`, which starts them in /.
+    args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     rows_file = args.out / f"rows-{args.model}.jsonl"
     for run_index in range(args.runs):
         for task in args.tasks:
             row = trial(args, task, run_index, args.bench, args.out)
+            if row.get("harness_error"):
+                print(f"{task} run {run_index}: harness error {row['harness_error']}, not scored", flush=True)
             with rows_file.open("a") as rows:
                 rows.write(json.dumps(row) + "\n")
             print(
