@@ -233,6 +233,11 @@ fn registrar(run_loop: Loop, thread: Thread, created: Arc<Created>) -> mpsc::Sen
                 if let Some(observer) = observe(&run_loop, &thread, pid, &notifications, counter) {
                     observers.push(observer);
                 }
+                // Registering can take seconds while an app is still launching (Electron), and
+                // a window an agent's app opened meanwhile would stay on the user's screen.
+                if crate::workspace::is_agents(pid) {
+                    crate::lane::agents_windows_opened(pid);
+                }
             }
         })
         .expect("spawn the window observer thread");
