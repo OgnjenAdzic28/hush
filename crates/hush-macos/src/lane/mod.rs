@@ -236,11 +236,30 @@ pub(crate) fn window_opened(pid: i32, window: &Element) {
     });
 }
 
-/// An app Hush opened for an agent started: the windows it has already go
-/// to the lane (later ones come through `window_opened`).
+/// An app Hush opened for an agent started: its first windows go to the lane
+/// as soon as it has them (later ones come through `window_opened`, once
+/// Hush watches the app).
 pub(crate) fn agents_app_started(pid: i32) {
+    thread::spawn(move || {
+        let app = Element::application(pid);
+        let mut windows = Vec::new();
+        wait(FIRST_WINDOW, || {
+            windows = app.elements("AXWindows");
+            !windows.is_empty()
+        });
+        take_agents(pid, &windows);
+    });
+}
+
+/// Takes the windows an agent's app has now, which it may have opened before
+/// Hush started watching it.
+pub(crate) fn agents_windows_opened(pid: i32) {
     thread::spawn(move || take_agents(pid, &Element::application(pid).elements("AXWindows")));
 }
+
+/// How long an app Hush opened may take to show its first window (LibreOffice
+/// takes about 5 s from launch to its document window).
+const FIRST_WINDOW: Duration = Duration::from_secs(15);
 
 /// Moves windows of an agent's app (see `workspace`) into the lane before
 /// the user sees much of them. Hiding the app takes effect at once, while
