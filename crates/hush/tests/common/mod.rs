@@ -40,8 +40,17 @@ fn start(visible: bool, as_user: bool) -> Fixture {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
     let source =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bench/fixture/HushFixture.swift");
+    // Named by its source, because worktrees share one target directory:
+    // each runs the fixture its own source builds, built once.
+    let code = std::fs::read(&source).expect("fixture source");
+    let mut hasher = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(&code, &mut hasher);
+    let bundle = dir.join(format!(
+        "HushFixture-{:016x}.app",
+        std::hash::Hasher::finish(&hasher)
+    ));
     // A real bundle, so it is found the way any app is.
-    let contents = dir.join("HushFixture.app/Contents");
+    let contents = bundle.join("Contents");
     std::fs::create_dir_all(contents.join("MacOS")).expect("bundle folders");
     std::fs::write(
         contents.join("Info.plist"),
@@ -55,11 +64,10 @@ fn start(visible: bool, as_user: bool) -> Fixture {
     )
     .expect("Info.plist");
     let binary = contents.join("MacOS/HushFixture");
-    // Built again only when its source changed: macOS scans every new
-    // unsigned binary before its first launch, which on a busy Mac took
-    // longer than a test waits for the fixture's window.
-    let modified = |path: &PathBuf| std::fs::metadata(path).and_then(|m| m.modified()).ok();
-    if modified(&binary) <= modified(&source) {
+    // Built only once per source: macOS scans every new unsigned binary
+    // before its first launch, which on a busy Mac took longer than a test
+    // waits for the fixture's window.
+    if !binary.exists() {
         let built = Command::new("swiftc")
             .args(["-O", "-o"])
             .arg(&binary)
@@ -87,7 +95,7 @@ fn start(visible: bool, as_user: bool) -> Fixture {
             &[][..]
         })
         .arg("-a")
-        .arg(dir.join("HushFixture.app"))
+        .arg(&bundle)
         .arg("--args")
         .arg(&log)
         .status()
