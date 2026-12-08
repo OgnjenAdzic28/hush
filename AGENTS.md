@@ -30,6 +30,8 @@ Crates appear as they are built; the table is the plan they follow.
   The one exception: the lane guard (`hush-macos/src/lane/guard.rs`) puts the user's pointer back
   on their own screens when it slips onto the lane display, so they never land on a screen they
   can't see.
+  And one activation: when an app Hush opened for an agent activates itself without the user
+  clicking it or switching to it, Hush puts the user's app back in front (`hush-macos/src/workspace.rs`).
 - No fixed sleeps. Wait on an observable condition (an accessibility event, a value read-back)
   with a deadline. A sleep that remains needs a comment saying what it waits for and the
   measurement behind its length.

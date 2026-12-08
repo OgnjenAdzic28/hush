@@ -58,6 +58,17 @@ pub enum ScriptLanguage {
     JavaScript,
 }
 
+/// What an app is opened with.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Opening {
+    /// Arguments for the app's process (files to open, flags).
+    pub args: Vec<String>,
+    /// Environment variables for the app's process.
+    pub env: Vec<(String, String)>,
+    /// Start another copy even when the app is running.
+    pub new_instance: bool,
+}
+
 pub trait Platform {
     /// The platform's reference to one element. Equal handles must mean the
     /// same live element.
@@ -96,6 +107,18 @@ pub trait Platform {
         Err(Error::Unsupported(
             "this platform can't start apps yet".into(),
         ))
+    }
+
+    /// Starts an app in the background as `launch` does, with arguments and
+    /// environment for its process.
+    fn open(&self, app: &AppInfo, opening: &Opening) -> Result<()> {
+        if *opening == Opening::default() {
+            self.launch(app)
+        } else {
+            Err(Error::Unsupported(
+                "this platform can't open apps with arguments yet".into(),
+            ))
+        }
     }
 
     /// Presses a menu bar command (`["File", "New"]`) of an app that has no
@@ -171,6 +194,9 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
     }
     fn launch(&self, app: &AppInfo) -> Result<()> {
         (**self).launch(app)
+    }
+    fn open(&self, app: &AppInfo, opening: &Opening) -> Result<()> {
+        (**self).open(app, opening)
     }
     fn play(&self, app: &AppInfo, window: &WindowInfo, events: &[Timed]) -> Result<Played> {
         (**self).play(app, window, events)

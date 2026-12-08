@@ -28,7 +28,7 @@ pub use locator::{Locator, Miss};
 pub use menus::MenuEntry;
 pub use model::{Actions, AppInfo, Image, Node, Rect, Role, Snapshot, States, WindowInfo};
 pub use outline::{OutlineOptions, View, approx_tokens};
-pub use platform::{Error, Op, Platform, Result, ScriptLanguage};
+pub use platform::{Error, Op, Opening, Platform, Result, ScriptLanguage};
 pub use refs::{Ref, RefTable};
 pub use settle::{Activity, Outcome, Pace, Poll, Reason, Rules, Settle};
 pub use step::{Button, Condition, Direction, Element, Step, Target};

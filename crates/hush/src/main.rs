@@ -30,6 +30,10 @@ usage:
   hush mcp                                  serve MCP over stdio
   hush daemon                               the per-user host every command uses (started for you)
   hush apps [QUERY]                         running apps, or apps matching QUERY
+  hush open APP [--new] [--env NAME=VALUE]... [-- ARG...]
+                                            open an app in the background (APP: name,
+                                            bundle id or absolute .app path); if it takes
+                                            the user's focus, Hush gives it back
   hush observe APP [--window W] [--focus REF] [--full] [--menus]
   hush act APP [--window W] STEP...         each STEP is one quoted step
   hush timeline APP [--window W] EVENT...   events on a schedule; - reads them from stdin
