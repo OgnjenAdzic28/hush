@@ -71,12 +71,24 @@ fn act(engine: &mut Engine<LinuxPlatform>, app: &str, steps: &[&str]) -> String 
 
 #[test]
 #[ignore]
-fn presses_calculator_buttons_and_settles_on_events() {
+fn presses_calculator_buttons_and_hears_their_events() {
     let mut engine = Engine::new(LinuxPlatform::new());
-    let _app = launch(&engine, "gnome-calculator");
+    let launched = launch(&engine, "gnome-calculator");
     let outline = engine
         .observe("gnome-calculator", ObserveOptions::default())
         .unwrap();
+    let app = engine
+        .platform()
+        .apps(None)
+        .unwrap()
+        .into_iter()
+        .find(|a| a.pid == Some(launched.0.id()))
+        .expect("the calculator is listed");
+    // Settling runs on these counts. Whether one press settles on them
+    // depends on timing: the calculator updates its display about 250 ms
+    // after a press, past the first reaction window, so its events can land
+    // in the next press's wait or between two presses.
+    let heard = engine.platform().activity(&app).events;
     let mut out = String::new();
     for digit in ["7", "8", "9"] {
         let r = ref_of(&outline, "button", Some(digit));
@@ -106,8 +118,8 @@ fn presses_calculator_buttons_and_settles_on_events() {
         "the display didn't show 789:\n{display}"
     );
     assert!(
-        out.contains("settled"),
-        "no press settled on events:\n{out}"
+        engine.platform().activity(&app).events > heard,
+        "no accessibility event from the calculator:\n{out}"
     );
 }
 

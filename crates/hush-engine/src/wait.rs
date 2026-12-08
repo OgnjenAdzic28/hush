@@ -15,6 +15,11 @@ const POLL: Duration = Duration::from_millis(2);
 /// about 30 ms), so they never pay for a read.
 const PEEK_AFTER: Duration = Duration::from_millis(25);
 
+/// The app answers each read on its own main thread, so a slow read (a
+/// whole window over AT-SPI) holds back the very reaction being waited
+/// for. Looks are spaced so reading takes at most a quarter of the time.
+const PEEK_SHARE: u32 = 4;
+
 /// The longest one step waits for its app to settle.
 pub(crate) const STEP_LIMIT: Duration = Duration::from_secs(3);
 
@@ -68,8 +73,9 @@ impl Pending {
         let mut look_at = Instant::now() + PEEK_AFTER;
         loop {
             if !self.settle.heard() && Instant::now() >= look_at {
+                let started = Instant::now();
                 seen(&mut self.settle, &mut shown);
-                look_at = Instant::now() + PEEK_AFTER;
+                look_at = started + PEEK_AFTER.max(started.elapsed() * PEEK_SHARE);
             }
             let now = Instant::now();
             match self.settle.poll(now, platform.activity(app)) {

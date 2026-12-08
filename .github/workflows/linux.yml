@@ -7,6 +7,7 @@ on:
     paths:
       - "crates/hush-linux/**"
       - "crates/hush-core/**"
+      - "crates/hush-engine/**"
       - "crates/hush/**"
       - "Cargo.lock"
       - ".github/workflows/linux.yml"
