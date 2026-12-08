@@ -6,7 +6,7 @@ use std::ptr::NonNull;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hush_core::{AppInfo, Error, Op, Result, WindowInfo};
+use hush_core::{AppInfo, Error, KeyCombo, Op, Result, WindowInfo};
 use objc2_application_services::{AXError, AXValue, AXValueType};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFRange, CFRetained, CFString, CFType};
 
@@ -51,14 +51,52 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
         Op::ShowMenu(element) => perform_action(element, "AXShowMenu"),
         Op::ScrollIntoView(element) => perform_action(element, "AXScrollToVisible"),
         Op::Focus(element) => set(element, "AXFocused", CFBoolean::new(true)),
-        Op::Select(element) => select(element),
-        Op::SetValue(element, value) => set_value(element, value),
+        Op::Select(element) => select(element).and_then(|()| {
+            // A spreadsheet's cursor follows focus, not selection.
+            if is_cell(element) {
+                let _ = set(element, "AXFocused", CFBoolean::new(true));
+            }
+            Ok(())
+        }),
+        Op::SetValue(element, value) => set_value(element, value).or_else(|refused| {
+            // A spreadsheet cell takes no value through Accessibility; typed
+            // in and committed with Return, as a person fills one, it does.
+            if !is_cell(element) {
+                return Err(refused);
+            }
+            let _ = select(element);
+            let _ = set(element, "AXFocused", CFBoolean::new(true));
+            with_keys(target, &app_element, || {
+                if value.is_empty() {
+                    // Forward Delete clears a cell; Backspace asks what to delete.
+                    keys::post_combo(pid, KeyCombo::parse("forwarddelete").expect("a key name"), 1);
+                } else {
+                    keys::post_text(pid, value);
+                    keys::post_combo(pid, KeyCombo::parse("return").expect("a key name"), 1);
+                }
+            })?;
+            // A leading ' makes a spreadsheet keep the rest as text and isn't shown.
+            let shown = value.strip_prefix('\'').unwrap_or(value);
+            if reads_back(element, shown) {
+                return Ok(());
+            }
+            // Spreadsheets read what is typed (10:15 becomes a time): say what the cell shows.
+            Err(match element.string("AXValue") {
+                Some(shown) => Error::Failed(format!(
+                    "the cell took it as \"{shown}\"; type it as text with a leading ' to keep it as written"
+                )),
+                None => refused,
+            })
+        }),
         Op::Type { text, into } => type_text(target, &app_element, into, text),
         Op::Key { combo, repeat } => {
             // Chromium greys out its menu items while its window isn't key,
             // but takes Cmd keys inside its synthetic key window like any
             // other key.
-            if combo.modifiers.cmd && apps::is_chromium(app) && keys::code(combo.key).is_some() {
+            if combo.modifiers.cmd
+                && apps::keys_need_key_window(app)
+                && keys::code(combo.key).is_some()
+            {
                 return with_keys(target, &app_element, || {
                     keys::post_combo(pid, combo, repeat);
                 });
@@ -231,6 +269,28 @@ fn reads_back(element: &Element, value: &str) -> bool {
     }
 }
 
+/// Whether the element's value differs from `before` within `READ_BACK`.
+fn changes(element: &Element, before: Option<&str>) -> bool {
+    let started = Instant::now();
+    loop {
+        if element.string("AXValue").as_deref() != before {
+            return true;
+        }
+        if started.elapsed() >= READ_BACK {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Whether the element is a cell of a table, as in a spreadsheet.
+fn is_cell(element: &Element) -> bool {
+    element
+        .element("AXParent")
+        .and_then(|parent| parent.string("AXRole"))
+        .is_some_and(|role| matches!(role.as_str(), "AXTable" | "AXGrid" | "AXRow"))
+}
+
 fn holds_value(element: &Element, value: &str) -> bool {
     let Some(now) = element.string("AXValue") else {
         return false;
@@ -259,11 +319,17 @@ fn type_text(
     // updates a moment later; typing it again as keys would double it.
     // Chromium accepts the insert and ignores it (checked on Chrome 156 on
     // macOS 27.2), so it always gets keys.
+    // Some accept it and do nothing (LibreOffice), so the insert counts only
+    // once the field's value changes.
     if !apps::is_chromium(target.app)
         && let Some(field) = &field
-        && set(field, "AXSelectedText", &CFString::from_str(text)).is_ok()
     {
-        return Ok(());
+        let before = field.string("AXValue");
+        if set(field, "AXSelectedText", &CFString::from_str(text)).is_ok()
+            && (before.is_none() || changes(field, before.as_deref()))
+        {
+            return Ok(());
+        }
     }
     let pid = target.pid()?;
     with_keys(target, app_element, || keys::post_text(pid, text))
@@ -277,8 +343,7 @@ fn type_text(
 /// and keys are posted only once Accessibility confirms it: a key that lands
 /// in another window or field is worse than a refused step.
 fn with_keys(target: &Target<'_>, app_element: &Element, post: impl FnOnce()) -> Result<()> {
-    let chromium = apps::is_chromium(target.app);
-    if !chromium || target.app.frontmost {
+    if !apps::keys_need_key_window(target.app) || target.app.frontmost {
         post();
         return Ok(());
     }
