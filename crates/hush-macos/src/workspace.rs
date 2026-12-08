@@ -52,8 +52,12 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
     let on_launch = RcBlock::new(move |note: NonNull<NSNotification>| {
         if let Some(app) = running_app(note) {
+            let pid = app.processIdentifier();
             claim_if_expected(&app);
-            launched(app.processIdentifier());
+            launched(pid);
+            if is_agents(pid) {
+                crate::lane::agents_app_started(pid);
+            }
         }
     });
     let on_switch = RcBlock::new(|note: NonNull<NSNotification>| {
@@ -206,6 +210,11 @@ fn running_app(note: NonNull<NSNotification>) -> Option<objc2::rc::Retained<NSRu
     // SAFETY: AppKit's key, whose value is the NSRunningApplication.
     let app = info.objectForKey(unsafe { NSWorkspaceApplicationKey })?;
     app.downcast::<NSRunningApplication>().ok()
+}
+
+/// Whether `pid` is an app Hush opened for an agent that the user hasn't switched to.
+pub(crate) fn is_agents(pid: i32) -> bool {
+    guard(&AGENTS).contains(&pid)
 }
 
 /// Whether `pid` is one of the user's apps (see the module comment). In a

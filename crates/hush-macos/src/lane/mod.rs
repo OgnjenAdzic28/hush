@@ -215,6 +215,11 @@ static SWITCHING: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 /// they reopened put it back where it was when they quit, which was here.
 /// It moves to the main display. Called on the observer thread.
 pub(crate) fn window_opened(pid: i32, window: &Element) {
+    if crate::workspace::is_agents(pid) {
+        let window = window.clone();
+        thread::spawn(move || take_agents(pid, &[window]));
+        return;
+    }
     let Some(bounds) = in_use() else { return };
     let window = window.clone();
     thread::spawn(move || {
@@ -228,6 +233,29 @@ pub(crate) fn window_opened(pid: i32, window: &Element) {
         if !agents && private::front_pid() == Some(pid) && inside(&window, bounds) {
             let _ = evict(std::slice::from_ref(&window), bounds);
         }
+    });
+}
+
+/// An app Hush opened for an agent started: the windows it has already go
+/// to the lane (later ones come through `window_opened`).
+pub(crate) fn agents_app_started(pid: i32) {
+    thread::spawn(move || take_agents(pid, &Element::application(pid).elements("AXWindows")));
+}
+
+/// Moves windows of an agent's app (see `workspace`) into the lane before
+/// the user sees much of them. Hiding the app takes effect at once, while
+/// the lane display can take a second to come up; parking a hidden app's
+/// windows shows them again there, without activating it.
+fn take_agents(pid: i32, windows: &[Element]) {
+    let outside: Vec<&Element> = windows
+        .iter()
+        .filter(|window| !in_use().is_some_and(|bounds| inside(window, bounds)))
+        .collect();
+    let Some(first) = outside.first() else { return };
+    // Hiding never activates anything.
+    let _ = act::set_bool(&Element::application(pid), "AXHidden", true);
+    let _ = park(pid, first, || {
+        Ok(Element::application(pid).elements("AXWindows"))
     });
 }
 
