@@ -39,6 +39,19 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
         self.current = current;
     }
 
+    /// `r` and what's inside it, with names and values in full: the outline
+    /// cuts them at `options.max_text`, and an agent focusing on one element
+    /// is asking to read it.
+    pub(crate) fn focused(&self, r: Ref, options: &OutlineOptions) -> Option<View> {
+        let whole = OutlineOptions {
+            max_text: FOCUS_TEXT,
+            ..options.clone()
+        };
+        // On a copy, so the refs the agent has stay as they are.
+        let (view, _) = View::build(&self.snapshot, &mut self.refs.clone(), &whole);
+        view.subtree(r)
+    }
+
     pub(crate) fn node(&self, r: Ref) -> Option<&Node<H>> {
         self.index.get(&r).map(|&i| &self.snapshot.nodes[i])
     }
@@ -60,6 +73,10 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
         self.seen = self.current.clone();
     }
 }
+
+/// Characters of a name or value shown when focusing: a long message or
+/// document paragraph, short of a whole document.
+const FOCUS_TEXT: usize = 4000;
 
 fn index_of(assigned: &[Option<Ref>]) -> HashMap<Ref, usize> {
     assigned
