@@ -58,6 +58,28 @@ pub(crate) fn window(
     window: &Element,
     menus: Vec<String>,
 ) -> Result<Snapshot<Element>, Unresponsive> {
+    match tree(app, info, window, menus.clone(), true)? {
+        Some(snapshot) => Ok(snapshot),
+        None => Ok(tree(app, info, window, menus, false)?
+            .expect("a read without frames never finds them wrong")),
+    }
+}
+
+/// Reads the tree, using frames to skip what's out of sight when `frames`.
+/// `None` when a child of the window lies outside it: then the app's frames
+/// can't be trusted, so they can't decide what is visible either.
+///
+/// Some apps report frames that don't match their windows: LibreOffice's
+/// came out hundreds of points away once its window was in the lane, so
+/// everything but the title bar was skipped as off screen. Without frames,
+/// every element is read and none has a frame (steps use its actions).
+fn tree(
+    app: &AppInfo,
+    info: &WindowInfo,
+    window: &Element,
+    menus: Vec<String>,
+    frames: bool,
+) -> Result<Option<Snapshot<Element>>, Unresponsive> {
     let names: Vec<CFRetained<CFString>> = ATTRIBUTES.iter().map(|a| cf::cfstr(a)).collect();
     let attributes = CFArray::from_retained_objects(&names);
     // The window may have moved since it was listed; its own frame, read
@@ -82,6 +104,17 @@ pub(crate) fn window(
         };
 
         let screen = frame(get(A::Position), get(A::Size));
+        if frames
+            && parent == Some(0)
+            && screen.is_some_and(|f| !f.is_empty() && !f.intersects(&info.frame))
+        {
+            return Ok(None);
+        }
+        let screen = if frames || parent.is_none() {
+            screen
+        } else {
+            None
+        };
         let mut clip = clip;
         if parent.is_none()
             && let Some(f) = screen
@@ -152,7 +185,7 @@ pub(crate) fn window(
             stack.push((child, Some(index), child_clip));
         }
     }
-    Ok(Snapshot::new(app.clone(), info, nodes, menus))
+    Ok(Some(Snapshot::new(app.clone(), info, nodes, menus)))
 }
 
 /// Titles of the app's menu bar menus, without the Apple menu.
