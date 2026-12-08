@@ -5,12 +5,14 @@
 // changes. It only reads; it never takes focus.
 //
 // Build: swiftc -O Watch.swift -o watch
-// Usage: watch <target bundle name> <out.jsonl>   (stops on SIGTERM)
+// Usage: watch <app name>[,<app name>...] <out.jsonl>   (stops on SIGTERM)
+//        watch <app name>[,<app name>...] --now           (prints the windows in sight, as JSON)
 
 import AppKit
 
-let target = CommandLine.arguments[1]
-let out = FileHandle(forWritingAtPath: {
+let targets = Set(CommandLine.arguments[1].split(separator: ",").map(String.init))
+let once = CommandLine.arguments[2] == "--now"
+let out = once ? FileHandle.standardOutput : FileHandle(forWritingAtPath: {
   FileManager.default.createFile(atPath: CommandLine.arguments[2], contents: nil)
   return CommandLine.arguments[2]
 }())!
@@ -34,18 +36,23 @@ func visibleDisplays() -> [CGRect] {
     .map { CGDisplayBounds($0) }
 }
 
-/// Titles of the target's windows that are on screen where the user can see them.
+/// The targets' windows that are on screen where the user can see them, as "App: title".
 func targetWindowsInSight() -> [String] {
   let displays = visibleDisplays()
   let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
   return list.compactMap { w in
-    guard (w[kCGWindowOwnerName as String] as? String) == target,
+    guard let owner = w[kCGWindowOwnerName as String] as? String, targets.contains(owner),
           (w[kCGWindowLayer as String] as? Int) == 0,
           let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { return nil }
     let rect = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
     guard displays.contains(where: { $0.intersects(rect) }) else { return nil }
-    return (w[kCGWindowName as String] as? String) ?? "?"
+    return "\(owner): \((w[kCGWindowName as String] as? String) ?? "?")"
   }
+}
+
+if once {
+  write(["event": "in_sight", "windows": targetWindowsInSight()])
+  exit(0)
 }
 
 var lastFront = ""
