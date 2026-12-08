@@ -8,7 +8,8 @@
 //!
 //! The same reports say which apps are the user's: the ones running when
 //! Hush started and the ones the user has switched to since. An app an
-//! agent launched in the background is neither until the user goes to it.
+//! agent launched in the background is neither until the user goes to it,
+//! even when it activates itself while the user is away.
 //!
 //! NSWorkspace posts these on the main run loop only, so they arrive in the
 //! host, whose main thread runs it (`crate::serve_main_thread`). A process
@@ -22,6 +23,7 @@ use objc2_app_kit::{
     NSRunningApplication, NSWorkspace, NSWorkspaceApplicationKey,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidLaunchApplicationNotification,
 };
+use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::NSNotification;
 
 /// Calls `launched` with the pid of each app that finishes launching, and
@@ -44,7 +46,11 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
         }
     });
     let on_switch = RcBlock::new(|note: NonNull<NSNotification>| {
-        if let Some(pid) = pid(note) {
+        // An app can activate itself (LibreOffice and some Electron apps do as they open); only
+        // a switch the user made makes it theirs or calls its windows back from the lane.
+        if let Some(pid) = pid(note)
+            && user_was_active()
+        {
             let mut users = lock();
             if !users.contains(&pid) {
                 users.push(pid);
@@ -71,6 +77,21 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
             &on_switch,
         );
     }
+}
+
+/// How recently the user must have pressed a key, clicked or moved the pointer for an app
+/// switch to be theirs. A person switches with the keyboard or pointer, and an app they open
+/// from the Dock or Finder activates once it has launched, a few seconds later (LibreOffice
+/// takes about 3 s). An agent's app that activates itself while the user is idle isn't theirs.
+const SWITCH_INPUT: f64 = 10.0;
+
+/// Whether the person at the Mac used the keyboard, mouse or trackpad in the last
+/// `SWITCH_INPUT` seconds. Only hardware input counts, not events programs post.
+fn user_was_active() -> bool {
+    // kCGAnyInputEventType: every kind of input event.
+    let any = CGEventType(u32::MAX);
+    CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, any)
+        < SWITCH_INPUT
 }
 
 fn pid(note: NonNull<NSNotification>) -> Option<i32> {
