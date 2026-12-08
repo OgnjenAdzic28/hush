@@ -329,9 +329,21 @@ impl Platform for MacPlatform {
         // Some activate themselves anyway once they have launched, so the
         // app is an agent's from here on (see `workspace`).
         let mut open = std::process::Command::new("/usr/bin/open");
-        // Hidden as well (`-j`): nothing shows on the user's screens before
-        // its windows are in the lane.
-        open.args(["-g", "-j"]);
+        open.arg("-g");
+        // A new process starts hidden as well (`-j`): nothing shows on the
+        // user's screens before its windows are in the lane. An app that is
+        // already running (perhaps the user's, opening a file) is left as it
+        // is, and isn't the agent's.
+        let running = crate::apps::running().into_iter().any(|other| {
+            other.pid.is_some()
+                && ((app.path.is_some() && other.path == app.path)
+                    || (app.id.is_some() && other.id == app.id)
+                    || (app.path.is_none() && app.id.is_none() && other.name == app.name))
+        });
+        let starting = opening.new_instance || !running;
+        if starting {
+            open.arg("-j");
+        }
         if opening.new_instance {
             open.arg("-n");
         }
@@ -346,7 +358,9 @@ impl Platform for MacPlatform {
         if !opening.args.is_empty() {
             open.arg("--args").args(&opening.args);
         }
-        crate::workspace::expect_agents(app);
+        if starting {
+            crate::workspace::expect_agents(app);
+        }
         let output = open
             .output()
             .map_err(|e| Error::Failed(format!("couldn't start {}: {e}", app.name)))?;
