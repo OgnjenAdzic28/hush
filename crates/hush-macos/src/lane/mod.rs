@@ -181,6 +181,11 @@ pub(crate) fn restore(pid: i32, window: &Element) -> Result<()> {
 /// once by the app's own observer when Hush watches it; the moving happens
 /// on another thread, once, since it waits on the app.
 pub(crate) fn user_switched_to(pid: i32) {
+    // An agent's app that activated itself: `workspace` gives the front back,
+    // and its windows stay here. Once the user clicks into it, it's theirs.
+    if crate::workspace::is_agents(pid) {
+        return;
+    }
     let Some(bounds) = in_use() else { return };
     {
         let mut switching = lock(&SWITCHING);

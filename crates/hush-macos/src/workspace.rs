@@ -32,8 +32,8 @@ use objc2_app_kit::{
     NSApplicationActivationOptions, NSRunningApplication, NSWorkspace, NSWorkspaceApplicationKey,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidLaunchApplicationNotification,
 };
-use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
-use objc2_foundation::NSNotification;
+use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventType};
+use objc2_foundation::{NSNotification, NSString};
 
 /// Calls `launched` with the pid of each app that finishes launching, and
 /// tells the lane about each app the user switches to, for as long as the
@@ -65,7 +65,7 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
         let pid = app.processIdentifier();
         claim_if_expected(&app);
         if guard(&AGENTS).contains(&pid) {
-            if user_switched_here() {
+            if user_switched_here(pid) {
                 guard(&AGENTS).retain(|&p| p != pid);
                 users_switched_to(pid);
             } else {
@@ -176,17 +176,31 @@ fn give_back() {
 /// click on its window or Dock icon switches within a few hundred milliseconds.
 const SWITCH_GESTURE: f64 = 1.0;
 
-/// Whether the user just clicked, as switching to an agent's app takes. Keys don't count: the
-/// event source can't tell Cmd-Tab from Shift pressed while typing, and an app taking the
-/// user's typing is worse than one Cmd-Tab that needs a click instead.
-fn user_switched_here() -> bool {
+/// Whether the user just clicked `pid`'s window or the Dock, as switching to an agent's app
+/// takes. A click in the user's own app at the same moment doesn't count (in one bench trial
+/// it handed the agent's app, and its window, to the user). Keys don't count either: the event
+/// source can't tell Cmd-Tab from Shift pressed while typing, and an app taking the user's
+/// typing is worse than one Cmd-Tab that needs a click instead.
+fn user_switched_here(pid: i32) -> bool {
     // kCGEventLeftMouseDown, kCGEventRightMouseDown, kCGEventOtherMouseDown.
-    [1, 3, 25].into_iter().any(|kind| {
+    let clicked = [1, 3, 25].into_iter().any(|kind| {
         CGEventSource::seconds_since_last_event_type(
             CGEventSourceStateID::HIDSystemState,
             CGEventType(kind),
         ) < SWITCH_GESTURE
-    })
+    });
+    if !clicked {
+        return false;
+    }
+    let Some(at) = CGEvent::new(None).map(|event| CGEvent::location(Some(&event))) else {
+        return false;
+    };
+    let dock = NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(
+        "com.apple.dock",
+    ))
+    .firstObject()
+    .map(|dock| dock.processIdentifier());
+    crate::server::owner_at(at.x, at.y).is_some_and(|owner| owner == pid || Some(owner) == dock)
 }
 
 /// How recently the user must have pressed a key, clicked or moved the pointer for an app
