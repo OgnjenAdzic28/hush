@@ -172,10 +172,17 @@ impl<P: Platform> Engine<P> {
         self.limits.check(&app, Access::Act)?;
         self.claim(&app, &window)?;
         let mut key = key(&app, &window);
-        if let Entry::Vacant(entry) = self.mirrors.entry(key) {
-            let snapshot = self.platform.read(&app, &window)?;
-            let mirror = entry.insert(Mirror::new(snapshot, &self.options));
-            mirror.mark_seen();
+        let snapshot = self.platform.read(&app, &window)?;
+        match self.mirrors.entry(key) {
+            Entry::Vacant(entry) => {
+                let mirror = entry.insert(Mirror::new(snapshot, &self.options));
+                mirror.mark_seen();
+            }
+            // Read again: the window may have changed since the last call,
+            // and a step's settle compares against the window as it was
+            // just before it (see `wait::PEEK_AFTER`). Diffs still compare
+            // against what the agent last saw.
+            Entry::Occupied(entry) => entry.into_mut().update(snapshot, &self.options),
         }
         // Unless the caller named a window, a step that opens one (cmd+n,
         // File > New, a button that opens a dialog) takes the rest of the
@@ -614,12 +621,23 @@ impl<P: Platform> Engine<P> {
                     }
                     other => other?,
                 }
-                let outcome = pending.finish(
-                    &self.platform,
+                // The window as it was just before the step, to tell whether
+                // it changed before the app said so.
+                let before = fingerprint(self.mirror(app, window).snapshot());
+                let (platform, paces) = (&self.platform, &mut self.paces);
+                let mut seen = false;
+                let outcome = pending.finish_peeking(
+                    platform,
                     app,
-                    self.paces.entry(app.pid.unwrap_or(0)).or_default(),
+                    paces.entry(app.pid.unwrap_or(0)).or_default(),
+                    before,
+                    &mut || {
+                        let now = platform.read(app, window).ok().map(|now| fingerprint(&now));
+                        seen |= now.is_some_and(|now| now != before);
+                        now
+                    },
                 );
-                if outcome.events > 0 {
+                if outcome.events > 0 || seen {
                     *dirty = true;
                 }
                 let ms = outcome.after.as_millis();
@@ -879,6 +897,19 @@ fn caption<H: Clone + Eq + std::hash::Hash>(
         hush_core::Locator::of(&mirror.current.lines, r)
             .map_or_else(|| r.to_string(), |locator| locator.to_string())
     })
+}
+
+/// What a window shows, to compare two reads of it: each element's role,
+/// name and value.
+fn fingerprint<H>(snapshot: &hush_core::Snapshot<H>) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    for node in &snapshot.nodes {
+        node.role.hash(&mut hasher);
+        node.name.hash(&mut hasher);
+        node.value.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 /// The step as the agent wrote it, before kept values went in: each

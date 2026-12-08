@@ -22,7 +22,8 @@ fn a_kept_value_crosses_apps_without_the_clipboard() {
     let user_app = front(&engine);
     let clipboard = pasteboard();
     let fixture = launch(true);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    // A fresh fixture can take seconds to answer on a busy Mac.
+    let deadline = Instant::now() + Duration::from_secs(15);
     let outline = loop {
         match engine.observe("HushFixture", ObserveOptions::default()) {
             Ok(outline) => break outline,

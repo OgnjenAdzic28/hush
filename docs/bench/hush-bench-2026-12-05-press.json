@@ -1,0 +1,500 @@
+{
+  "bench": "hush-bench 1",
+  "disturbances": {
+    "activated": 0,
+    "clipboard": 0,
+    "front_samples": 0
+  },
+  "hush": "0.4.0",
+  "macos": "27.2.1",
+  "refs": {
+    "changes": [
+      {
+        "change": "Reorder",
+        "kept_ref": 13,
+        "rows_seen_in_both": 13
+      },
+      {
+        "change": "Insert top",
+        "kept_ref": 12,
+        "rows_seen_in_both": 12
+      },
+      {
+        "change": "Rename row",
+        "kept_ref": 12,
+        "rows_seen_in_both": 12
+      }
+    ]
+  },
+  "runs": 20,
+  "seconds": 133.1,
+  "sessions": {
+    "read_ms": {
+      "n": 100,
+      "p50": 79.1,
+      "p95": 393.9,
+      "p99": 448.9
+    },
+    "reads": 100,
+    "reads_per_s": 33.0,
+    "sessions": 4
+  },
+  "settle": {
+    "shapes": [
+      {
+        "act": {
+          "caught": 20,
+          "over_wait_ms": {
+            "n": 20,
+            "p50": 41.5,
+            "p95": 55.4,
+            "p99": 55.9
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 93.2,
+            "p95": 230.3,
+            "p99": 792.2
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 28.0,
+            "p95": 30.0,
+            "p99": 40.0
+          },
+          "stale_by_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        },
+        "act_then_wait": {
+          "caught": 20,
+          "over_wait_ms": {
+            "n": 20,
+            "p50": 49.6,
+            "p95": 63.5,
+            "p99": 64.7
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 95.7,
+            "p95": 266.1,
+            "p99": 490.7
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 29.0,
+            "p95": 30.0,
+            "p99": 31.0
+          },
+          "stale_by_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        },
+        "button": "Load 0",
+        "what": "answers at once"
+      },
+      {
+        "act": {
+          "caught": 20,
+          "over_wait_ms": {
+            "n": 20,
+            "p50": 29.5,
+            "p95": 33.8,
+            "p99": 34.4
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 147.7,
+            "p95": 285.5,
+            "p99": 797.0
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 56.0,
+            "p95": 57.0,
+            "p99": 58.0
+          },
+          "stale_by_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        },
+        "act_then_wait": {
+          "caught": 20,
+          "over_wait_ms": {
+            "n": 20,
+            "p50": 43.7,
+            "p95": 46.6,
+            "p99": 46.7
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 123.6,
+            "p95": 266.4,
+            "p99": 807.4
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 57.0,
+            "p95": 57.0,
+            "p99": 57.0
+          },
+          "stale_by_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        },
+        "button": "Load 40",
+        "what": "answers after 40 ms"
+      },
+      {
+        "act": {
+          "caught": 0,
+          "over_wait_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 253.3,
+            "p95": 360.4,
+            "p99": 712.0
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 119.0,
+            "p95": 129.0,
+            "p99": 210.0
+          },
+          "stale_by_ms": {
+            "n": 20,
+            "p50": 123.4,
+            "p95": 127.5,
+            "p99": 127.7
+          }
+        },
+        "act_then_wait": {
+          "caught": 20,
+          "over_wait_ms": {
+            "n": 20,
+            "p50": 30.8,
+            "p95": 38.6,
+            "p99": 39.5
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 370.9,
+            "p95": 790.0,
+            "p99": 1040.8
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 122.0,
+            "p95": 129.0,
+            "p99": 132.0
+          },
+          "stale_by_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        },
+        "button": "Load 250",
+        "what": "answers after 250 ms, silent until then"
+      },
+      {
+        "act": {
+          "caught": 0,
+          "over_wait_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 214.3,
+            "p95": 582.9,
+            "p99": 655.2
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 119.0,
+            "p95": 121.0,
+            "p99": 122.0
+          },
+          "stale_by_ms": {
+            "n": 20,
+            "p50": 807.0,
+            "p95": 810.2,
+            "p99": 813.0
+          }
+        },
+        "act_then_wait": {
+          "caught": 20,
+          "over_wait_ms": {
+            "n": 20,
+            "p50": 31.4,
+            "p95": 45.7,
+            "p99": 49.4
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 1088.3,
+            "p95": 1428.1,
+            "p99": 1436.1
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 119.0,
+            "p95": 128.0,
+            "p99": 128.0
+          },
+          "stale_by_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        },
+        "button": "Load 900",
+        "what": "answers after 900 ms, silent until then"
+      },
+      {
+        "act": {
+          "caught": 0,
+          "over_wait_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 94.2,
+            "p95": 424.7,
+            "p99": 550.4
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 29.0,
+            "p95": 30.0,
+            "p99": 30.0
+          },
+          "stale_by_ms": {
+            "n": 20,
+            "p50": 582.6,
+            "p95": 587.7,
+            "p99": 589.6
+          }
+        },
+        "act_then_wait": {
+          "caught": 20,
+          "over_wait_ms": {
+            "n": 20,
+            "p50": 30.2,
+            "p95": 41.2,
+            "p99": 46.1
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 751.3,
+            "p95": 956.1,
+            "p99": 1219.6
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 28.0,
+            "p95": 30.0,
+            "p99": 30.0
+          },
+          "stale_by_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        },
+        "button": "Two phase",
+        "what": "shows 'working' at once, the result 600 ms later"
+      },
+      {
+        "act": {
+          "caught": 0,
+          "over_wait_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 148.1,
+            "p95": 266.8,
+            "p99": 465.1
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 46.0,
+            "p95": 47.0,
+            "p99": 75.0
+          },
+          "stale_by_ms": {
+            "n": 20,
+            "p50": 276.4,
+            "p95": 279.9,
+            "p99": 281.0
+          }
+        },
+        "act_then_wait": {
+          "caught": 20,
+          "over_wait_ms": {
+            "n": 20,
+            "p50": 17.3,
+            "p95": 21.4,
+            "p99": 22.8
+          },
+          "round_ms": {
+            "n": 20,
+            "p50": 425.4,
+            "p95": 529.6,
+            "p99": 753.5
+          },
+          "runs": 20,
+          "settle_ms": {
+            "n": 20,
+            "p50": 46.0,
+            "p95": 47.0,
+            "p99": 47.0
+          },
+          "stale_by_ms": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        },
+        "button": "Burst",
+        "what": "ten changes 30 ms apart, then the result"
+      }
+    ]
+  },
+  "size": {
+    "elements": 600,
+    "first_read_ms": 150.4,
+    "first_tokens": 95,
+    "folded": true,
+    "repeat_read_ms": {
+      "n": 10,
+      "p50": 62.5,
+      "p95": 153.6,
+      "p99": 153.6
+    },
+    "repeat_tokens": 11,
+    "screenshot_kb": 148,
+    "screenshot_ms": 109.8
+  },
+  "timing": {
+    "arrived": 40,
+    "off_schedule_ms": {
+      "n": 40,
+      "p50": 42.2,
+      "p95": 332.8,
+      "p99": 428.3
+    },
+    "scheduled": 40,
+    "summary": "# played 80 events over 1.97 s · late by 0.28 ms median, 0.43 ms at 99%, 0.44 ms worst\n"
+  },
+  "typing": {
+    "samples": [
+      {
+        "chars": 54,
+        "chars_per_s": 365.0,
+        "exact": true,
+        "got": null,
+        "ran": true,
+        "sample": "ascii"
+      },
+      {
+        "chars": 32,
+        "chars_per_s": 151.0,
+        "exact": true,
+        "got": null,
+        "ran": true,
+        "sample": "symbols"
+      },
+      {
+        "chars": 44,
+        "chars_per_s": 265.0,
+        "exact": true,
+        "got": null,
+        "ran": true,
+        "sample": "accents"
+      },
+      {
+        "chars": 21,
+        "chars_per_s": 87.0,
+        "exact": true,
+        "got": null,
+        "ran": true,
+        "sample": "emoji"
+      },
+      {
+        "chars": 23,
+        "chars_per_s": 157.0,
+        "exact": true,
+        "got": null,
+        "ran": true,
+        "sample": "cjk"
+      },
+      {
+        "chars": 23,
+        "chars_per_s": 439.0,
+        "exact": true,
+        "got": null,
+        "ran": true,
+        "sample": "rtl"
+      },
+      {
+        "chars": 11,
+        "chars_per_s": 56.0,
+        "exact": true,
+        "got": null,
+        "ran": true,
+        "sample": "combining"
+      },
+      {
+        "chars": 1120,
+        "chars_per_s": 6073.0,
+        "exact": true,
+        "got": null,
+        "ran": true,
+        "sample": "long_1120"
+      }
+    ]
+  }
+}

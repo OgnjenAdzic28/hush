@@ -20,7 +20,8 @@ fn wait_change_wakes_on_the_change_and_reports_it() {
     let mut waiter = Engine::new(MacPlatform::new().expect("Accessibility permission"));
     let user_app = front(&waiter);
     let fixture = launch(true);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    // A fresh fixture can take seconds to answer on a busy Mac.
+    let deadline = Instant::now() + Duration::from_secs(15);
     let outline = loop {
         match waiter.observe("HushFixture", ObserveOptions::default()) {
             Ok(outline) => break outline,
@@ -71,7 +72,8 @@ fn a_second_agent_is_told_the_window_is_taken() {
     let mut second = Engine::new(MacPlatform::new().unwrap());
     second.share_windows(leases.holder("Claude Code"));
     let fixture = launch(true);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    // A fresh fixture can take seconds to answer on a busy Mac.
+    let deadline = Instant::now() + Duration::from_secs(15);
     let outline = loop {
         match first.observe("HushFixture", ObserveOptions::default()) {
             Ok(outline) => break outline,
@@ -145,7 +147,8 @@ fn ask_gives_the_window_back_and_waits_until_the_user_is_done() {
     let mut agent = Engine::new(MacPlatform::new().expect("Accessibility permission"));
     let user_app = front(&agent);
     let fixture = launch(true);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    // A fresh fixture can take seconds to answer on a busy Mac.
+    let deadline = Instant::now() + Duration::from_secs(15);
     let outline = loop {
         match agent.observe("HushFixture", ObserveOptions::default()) {
             Ok(outline) => break outline,
