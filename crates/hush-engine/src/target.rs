@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hush_core::{Access, AppInfo, Error, Platform, Result, WindowInfo};
+use hush_core::{Access, AppInfo, Error, Opening, Platform, Result, WindowInfo};
 
 use crate::Engine;
 
@@ -117,6 +117,55 @@ impl<P: Platform> Engine<P> {
             thread::sleep(START_POLL);
         }
         Ok(Some(app))
+    }
+
+    /// Opens an app in the background with `opening`, and waits for it to
+    /// open a window (or for the limit). `query` is an installed app's exact
+    /// name or bundle id, or the path of an app bundle.
+    pub fn open(&mut self, query: &str, opening: &Opening) -> Result<String> {
+        let query = query.trim();
+        let app = if query.ends_with(".app") && std::path::Path::new(query).is_dir() {
+            let name = std::path::Path::new(query)
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_else(|| query.to_owned());
+            AppInfo {
+                name,
+                pid: None,
+                id: None,
+                path: Some(query.to_owned()),
+                frontmost: false,
+            }
+        } else {
+            let wanted = query.to_lowercase();
+            self.platform
+                .apps(Some(query))?
+                .into_iter()
+                .find(|app| app.name.to_lowercase() == wanted || app.id.as_deref() == Some(query))
+                .ok_or_else(|| Error::NotFound(format!("no app named {query}; try apps")))?
+        };
+        self.limits.check(&app, Access::Read)?;
+        let mut known = HashSet::new();
+        if let Ok(running) = self.find_app(&app.name) {
+            known.extend(self.platform.windows(&running)?.iter().map(|w| w.id));
+        }
+        self.platform.open(&app, opening)?;
+        let deadline = Instant::now() + START_LIMIT;
+        while Instant::now() < deadline {
+            if let Ok(running) = self.find_app(&app.name)
+                && let Some(window) = self.opened(&running, &mut known)
+            {
+                return Ok(format!(
+                    "# opened {} in the background · window \"{}\"\n",
+                    running.name, window.title
+                ));
+            }
+            thread::sleep(START_POLL);
+        }
+        Ok(format!(
+            "# opened {} in the background; no new window yet\n",
+            app.name
+        ))
     }
 
     pub(crate) fn find_app(&self, query: &str) -> Result<AppInfo> {

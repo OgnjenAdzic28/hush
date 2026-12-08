@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use hush_core::timeline::Input;
 use hush_core::{
-    Activity, AppInfo, Error, Image, MenuEntry, Op, Platform, Played, Poll, Rect, Result, Rules,
-    ScriptLanguage, Settle, Snapshot, Timed, WindowInfo,
+    Activity, AppInfo, Error, Image, MenuEntry, Op, Opening, Platform, Played, Poll, Rect, Result,
+    Rules, ScriptLanguage, Settle, Snapshot, Timed, WindowInfo,
 };
 
 use crate::ax::{self, Element};
@@ -320,15 +320,31 @@ impl Platform for MacPlatform {
     }
 
     fn launch(&self, app: &AppInfo) -> Result<()> {
+        self.open(app, &Opening::default())
+    }
+
+    fn open(&self, app: &AppInfo, opening: &Opening) -> Result<()> {
         // `open -g` has Launch Services start the app without activating
         // it. Started as our child instead, an app can activate itself.
+        // Some activate themselves anyway once they have launched, so the
+        // app is an agent's from here on (see `workspace`).
         let mut open = std::process::Command::new("/usr/bin/open");
         open.arg("-g");
+        if opening.new_instance {
+            open.arg("-n");
+        }
+        for (name, value) in &opening.env {
+            open.arg("--env").arg(format!("{name}={value}"));
+        }
         match (&app.path, &app.id) {
-            (Some(path), _) => open.arg(path),
+            (Some(path), _) => open.args(["-a", path]),
             (None, Some(id)) => open.args(["-b", id]),
             (None, None) => open.args(["-a", &app.name]),
         };
+        if !opening.args.is_empty() {
+            open.arg("--args").args(&opening.args);
+        }
+        crate::workspace::expect_agents(app);
         let output = open
             .output()
             .map_err(|e| Error::Failed(format!("couldn't start {}: {e}", app.name)))?;

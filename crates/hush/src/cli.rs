@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use hush_core::{Platform, Ref, ScriptLanguage};
+use hush_core::{Opening, Platform, Ref, ScriptLanguage};
 use hush_engine::{Engine, ObserveOptions};
 
 /// Runs one shell command (`args[0]` is the verb) and returns its output.
@@ -111,6 +111,10 @@ pub(crate) fn command<P: Platform>(
                 image.jpeg.len() / 1024
             ))
         }
+        "open" => {
+            let (app, opening) = opening(rest)?;
+            engine.open(&app, &opening).map_err(|e| e.to_string())
+        }
         "test" => crate::test_cmd::run(engine, &flags),
         "save" => {
             flags.app()?;
@@ -134,6 +138,35 @@ pub(crate) fn command<P: Platform>(
         }
         other => Err(format!("unknown command '{other}'; run hush --help")),
     }
+}
+
+/// `open APP [--new] [--env NAME=VALUE]... [-- ARG...]`.
+fn opening(args: &[String]) -> Result<(String, Opening), String> {
+    let mut opening = Opening::default();
+    let mut app = None;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--" => {
+                opening.args.extend(iter.by_ref().cloned());
+            }
+            "--new" => opening.new_instance = true,
+            "--env" => {
+                let pair = iter.next().ok_or("--env needs NAME=VALUE")?;
+                let (name, value) = pair
+                    .split_once('=')
+                    .ok_or_else(|| format!("--env needs NAME=VALUE, not {pair}"))?;
+                opening.env.push((name.to_owned(), value.to_owned()));
+            }
+            _ if app.is_none() => app = Some(arg.clone()),
+            other => {
+                return Err(format!(
+                    "unexpected {other}; arguments for the app go after --"
+                ));
+            }
+        }
+    }
+    Ok((app.ok_or("missing APP; run hush --help")?, opening))
 }
 
 const DEFAULT_OUT: &str = "hush-see.jpg";
@@ -350,5 +383,25 @@ mod tests {
             with_absolute_out(&strings(&["act", "Notes", "--out"]), cwd),
             strings(&["act", "Notes", "--out"])
         );
+    }
+
+    #[test]
+    fn open_takes_environment_and_arguments_after_the_double_dash() {
+        let (app, parsed) = opening(&strings(&[
+            "/Apps/Lab.app",
+            "--new",
+            "--env",
+            "HOME=/tmp/h",
+            "--",
+            "--flag",
+            "file.ods",
+        ]))
+        .unwrap();
+        assert_eq!(app, "/Apps/Lab.app");
+        assert!(parsed.new_instance);
+        assert_eq!(parsed.env, vec![("HOME".into(), "/tmp/h".into())]);
+        assert_eq!(parsed.args, strings(&["--flag", "file.ods"]));
+        assert!(opening(&strings(&["Lab", "extra"])).is_err());
+        assert!(opening(&strings(&["Lab", "--env", "NOEQUALS"])).is_err());
     }
 }

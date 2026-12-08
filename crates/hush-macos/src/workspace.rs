@@ -11,6 +11,12 @@
 //! agent launched in the background is neither until the user goes to it,
 //! even when it activates itself while the user is away.
 //!
+//! An app Hush opened for an agent is the agent's. Some (LibreOffice,
+//! Chrome) activate themselves once they have launched, which would send
+//! the user's typing to them; when one does and the user didn't click or
+//! switch to it, Hush puts the user's app back in front at once. That is
+//! the one activation Hush makes, and it only undoes one the user didn't.
+//!
 //! NSWorkspace posts these on the main run loop only, so they arrive in the
 //! host, whose main thread runs it (`crate::serve_main_thread`). A process
 //! that doesn't run it still has the accessibility observers.
@@ -19,8 +25,11 @@ use std::ptr::NonNull;
 use std::sync::{Mutex, PoisonError};
 
 use block2::RcBlock;
+use std::time::{Duration, Instant};
+
+use hush_core::AppInfo;
 use objc2_app_kit::{
-    NSRunningApplication, NSWorkspace, NSWorkspaceApplicationKey,
+    NSApplicationActivationOptions, NSRunningApplication, NSWorkspace, NSWorkspaceApplicationKey,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidLaunchApplicationNotification,
 };
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
@@ -39,24 +48,32 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
             .filter_map(|app| app.pid)
             .map(|pid| pid as i32),
     );
+    *guard(&USER_FRONT) = crate::private::front_pid();
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
     let on_launch = RcBlock::new(move |note: NonNull<NSNotification>| {
-        if let Some(pid) = pid(note) {
-            launched(pid);
+        if let Some(app) = running_app(note) {
+            claim_if_expected(&app);
+            launched(app.processIdentifier());
         }
     });
     let on_switch = RcBlock::new(|note: NonNull<NSNotification>| {
+        let Some(app) = running_app(note) else { return };
+        let pid = app.processIdentifier();
+        claim_if_expected(&app);
+        if guard(&AGENTS).contains(&pid) {
+            if user_switched_here() {
+                guard(&AGENTS).retain(|&p| p != pid);
+                users_switched_to(pid);
+            } else {
+                give_back();
+            }
+            return;
+        }
+        *guard(&USER_FRONT) = Some(pid);
         // An app can activate itself (LibreOffice and some Electron apps do as they open); only
         // a switch the user made makes it theirs or calls its windows back from the lane.
-        if let Some(pid) = pid(note)
-            && user_was_active()
-        {
-            let mut users = lock();
-            if !users.contains(&pid) {
-                users.push(pid);
-            }
-            drop(users);
-            crate::lane::user_switched_to(pid);
+        if user_was_active() {
+            users_switched_to(pid);
         }
     });
     // SAFETY: the names are AppKit's constants, no object filter is given,
@@ -79,6 +96,94 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
     }
 }
 
+fn users_switched_to(pid: i32) {
+    *guard(&USER_FRONT) = Some(pid);
+    let mut users = lock();
+    if !users.contains(&pid) {
+        users.push(pid);
+    }
+    drop(users);
+    crate::lane::user_switched_to(pid);
+}
+
+/// Apps Hush is opening for an agent, until each one's process appears:
+/// the bundle path, bundle id or name it was opened by, and when.
+static EXPECTED: Mutex<Vec<(AppInfo, Instant)>> = Mutex::new(Vec::new());
+
+/// The processes of apps Hush opened for an agent, until the user switches to one.
+static AGENTS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+
+/// The app the user last had in front, which gets it back when an agent's app takes it.
+static USER_FRONT: Mutex<Option<i32>> = Mutex::new(None);
+
+/// How long an app Hush opened may take to start its process.
+const EXPECT_LIMIT: Duration = Duration::from_secs(60);
+
+/// Marks the next process of `app` as an agent's. Called just before Hush opens it.
+pub(crate) fn expect_agents(app: &AppInfo) {
+    let mut expected = guard(&EXPECTED);
+    expected.retain(|(_, at)| at.elapsed() < EXPECT_LIMIT);
+    expected.push((app.clone(), Instant::now()));
+}
+
+fn claim_if_expected(app: &NSRunningApplication) {
+    let pid = app.processIdentifier();
+    if lock().contains(&pid) || guard(&AGENTS).contains(&pid) {
+        return;
+    }
+    let path = app
+        .bundleURL()
+        .and_then(|url| url.path())
+        .map(|p| p.to_string());
+    let id = app.bundleIdentifier().map(|id| id.to_string());
+    let name = app.localizedName().map(|n| n.to_string());
+    let mut expected = guard(&EXPECTED);
+    let Some(at) = expected.iter().position(|(wanted, opened)| {
+        opened.elapsed() < EXPECT_LIMIT
+            && match (&wanted.path, &wanted.id) {
+                (Some(want), _) => path.as_deref().is_some_and(|p| same_path(p, want)),
+                (None, Some(want)) => id.as_deref() == Some(want),
+                (None, None) => name.as_deref() == Some(wanted.name.as_str()),
+            }
+    }) else {
+        return;
+    };
+    expected.remove(at);
+    drop(expected);
+    guard(&AGENTS).push(pid);
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    real(a.trim_end_matches('/')) == real(b.trim_end_matches('/'))
+}
+
+/// Puts the user's app back in front after an agent's app took it.
+fn give_back() {
+    let Some(pid) = *guard(&USER_FRONT) else {
+        return;
+    };
+    if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+        app.activateWithOptions(NSApplicationActivationOptions::empty());
+    }
+}
+
+/// How recently a click or a modifier key (Cmd-Tab) must have come for a switch to an agent's
+/// app to be the user's. A click on its window or Dock icon, or Cmd-Tab, switches within a few
+/// hundred milliseconds; typing doesn't switch apps, so keys don't count.
+const SWITCH_GESTURE: f64 = 1.0;
+
+/// Whether the user just clicked or used a modifier key, as switching to an app takes.
+fn user_switched_here() -> bool {
+    // kCGEventLeftMouseDown, kCGEventRightMouseDown, kCGEventOtherMouseDown, kCGEventFlagsChanged.
+    [1, 3, 25, 12].into_iter().any(|kind| {
+        CGEventSource::seconds_since_last_event_type(
+            CGEventSourceStateID::HIDSystemState,
+            CGEventType(kind),
+        ) < SWITCH_GESTURE
+    })
+}
+
 /// How recently the user must have pressed a key, clicked or moved the pointer for an app
 /// switch to be theirs. A person switches with the keyboard or pointer, and an app they open
 /// from the Dock or Finder activates once it has launched, a few seconds later (LibreOffice
@@ -94,13 +199,12 @@ fn user_was_active() -> bool {
         < SWITCH_INPUT
 }
 
-fn pid(note: NonNull<NSNotification>) -> Option<i32> {
+fn running_app(note: NonNull<NSNotification>) -> Option<objc2::rc::Retained<NSRunningApplication>> {
     // SAFETY: the center passes a live notification for the block's call.
     let info = unsafe { note.as_ref() }.userInfo()?;
     // SAFETY: AppKit's key, whose value is the NSRunningApplication.
     let app = info.objectForKey(unsafe { NSWorkspaceApplicationKey })?;
-    let app = app.downcast::<NSRunningApplication>().ok()?;
-    Some(app.processIdentifier())
+    app.downcast::<NSRunningApplication>().ok()
 }
 
 /// Whether `pid` is one of the user's apps (see the module comment). In a
@@ -116,5 +220,9 @@ pub(crate) fn is_users(pid: i32) -> bool {
 static USERS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
 fn lock() -> std::sync::MutexGuard<'static, Vec<i32>> {
-    USERS.lock().unwrap_or_else(PoisonError::into_inner)
+    guard(&USERS)
+}
+
+fn guard<T>(mutex: &'static Mutex<T>) -> std::sync::MutexGuard<'static, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
