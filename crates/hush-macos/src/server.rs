@@ -38,6 +38,19 @@ pub(crate) enum Which {
 }
 
 pub(crate) fn windows(which: Which) -> Vec<ServerWindow> {
+    list(which, |layer| layer == 0.0)
+}
+
+/// The app whose window is frontmost at `(x, y)` (global, top-left origin),
+/// counting the Dock's (layer 20) along with normal windows.
+pub(crate) fn owner_at(x: f64, y: f64) -> Option<i32> {
+    list(Which::OnScreen, |layer| (0.0..=20.0).contains(&layer))
+        .into_iter()
+        .find(|w| x >= w.x && x < w.x + w.width && y >= w.y && y < w.y + w.height)
+        .map(|w| w.pid)
+}
+
+fn list(which: Which, keep_layer: impl Fn(f64) -> bool) -> Vec<ServerWindow> {
     let options = match which {
         Which::OnScreen => {
             CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements
@@ -64,7 +77,7 @@ pub(crate) fn windows(which: Which) -> Vec<ServerWindow> {
     list.iter()
         .filter_map(|window| {
             let number = |key: &CFString| window.get(key).and_then(|v| cf::number(&v));
-            if number(layer_key)? != 0.0 {
+            if !keep_layer(number(layer_key)?) {
                 return None;
             }
             let bounds = window.get(bounds_key)?;
