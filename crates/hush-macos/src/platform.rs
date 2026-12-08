@@ -330,10 +330,11 @@ impl Platform for MacPlatform {
         // app is an agent's from here on (see `workspace`).
         let mut open = std::process::Command::new("/usr/bin/open");
         open.arg("-g");
-        // A new process starts hidden as well (`-j`): nothing shows on the
-        // user's screens before its windows are in the lane. An app that is
-        // already running (perhaps the user's, opening a file) is left as it
-        // is, and isn't the agent's.
+        // Not hidden (`-j`): an app launched hidden can skip part of its own
+        // launch (BenchLab never finished setting up until it was shown), so
+        // it is hidden once it has launched instead (see `workspace`). An app
+        // that is already running (perhaps the user's, opening a file) isn't
+        // the agent's.
         let running = crate::apps::running().into_iter().any(|other| {
             other.pid.is_some()
                 && ((app.path.is_some() && other.path == app.path)
@@ -341,9 +342,6 @@ impl Platform for MacPlatform {
                     || (app.path.is_none() && app.id.is_none() && other.name == app.name))
         });
         let starting = opening.new_instance || !running;
-        if starting {
-            open.arg("-j");
-        }
         if opening.new_instance {
             open.arg("-n");
         }
