@@ -87,6 +87,18 @@ impl KeyCombo {
 
 fn parse_key(name: &str) -> Option<Key> {
     use NamedKey::*;
+    // Names come spelled many ways (Page_Down, page-down, ArrowUp); a
+    // single character is the key itself.
+    let joined: String;
+    let name = if name.chars().count() > 1 {
+        joined = name
+            .chars()
+            .filter(|c| !matches!(c, '_' | '-' | ' '))
+            .collect();
+        joined.as_str()
+    } else {
+        name
+    };
     let named = match name {
         "enter" | "return" => Enter,
         "tab" => Tab,
@@ -94,26 +106,51 @@ fn parse_key(name: &str) -> Option<Key> {
         "esc" | "escape" => Escape,
         "backspace" | "delete" => Backspace,
         "forwarddelete" | "del" => ForwardDelete,
-        "up" => Up,
-        "down" => Down,
-        "left" => Left,
-        "right" => Right,
+        "up" | "arrowup" => Up,
+        "down" | "arrowdown" => Down,
+        "left" | "arrowleft" => Left,
+        "right" | "arrowright" => Right,
         "home" => Home,
         "end" => End,
-        "pageup" => PageUp,
-        "pagedown" => PageDown,
-        "plus" => return Some(Key::Char('+')),
-        "minus" => return Some(Key::Char('-')),
-        _ => {
-            if let Some(number) = name.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
-                return (1..=20).contains(&number).then_some(Key::Named(F(number)));
-            }
-            let mut chars = name.chars();
-            let c = chars.next()?;
-            return chars.next().is_none().then_some(Key::Char(c));
-        }
+        "pageup" | "pgup" | "prior" => PageUp,
+        "pagedown" | "pgdn" | "next" => PageDown,
+        _ => return symbol(name).map(Key::Char).or_else(|| other_key(name)),
     };
     Some(Key::Named(named))
+}
+
+/// Symbol keys by name, as X11 keysyms and agents spell them.
+fn symbol(name: &str) -> Option<char> {
+    Some(match name {
+        "plus" => '+',
+        "minus" | "hyphen" => '-',
+        "asterisk" | "star" | "multiply" => '*',
+        "slash" | "divide" => '/',
+        "backslash" => '\\',
+        "equal" | "equals" => '=',
+        "comma" => ',',
+        "period" | "dot" => '.',
+        "semicolon" => ';',
+        "colon" => ':',
+        "apostrophe" | "quote" => '\'',
+        "grave" | "backtick" => '`',
+        "bracketleft" => '[',
+        "bracketright" => ']',
+        "underscore" => '_',
+        _ => return None,
+    })
+}
+
+/// A function key (f1 to f20) or a single character.
+fn other_key(name: &str) -> Option<Key> {
+    if let Some(number) = name.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
+        return (1..=20)
+            .contains(&number)
+            .then_some(Key::Named(NamedKey::F(number)));
+    }
+    let mut chars = name.chars();
+    let c = chars.next()?;
+    chars.next().is_none().then_some(Key::Char(c))
 }
 
 impl fmt::Display for KeyCombo {
@@ -160,5 +197,20 @@ mod tests {
         assert!(KeyCombo::parse("hyper+a").unwrap_err().contains("hyper"));
         assert!(KeyCombo::parse("cmd+f99").is_err());
         assert!(KeyCombo::parse("cmd+ab").is_err());
+    }
+
+    #[test]
+    fn takes_the_spellings_agents_use() {
+        let page_down = Key::Named(NamedKey::PageDown);
+        for name in ["cmd+Page_Down", "ctrl+PageDown", "page-down", "PgDn"] {
+            assert_eq!(KeyCombo::parse(name).unwrap().key, page_down, "{name}");
+        }
+        assert_eq!(KeyCombo::parse("asterisk").unwrap().key, Key::Char('*'));
+        assert_eq!(
+            KeyCombo::parse("ArrowUp").unwrap().key,
+            Key::Named(NamedKey::Up)
+        );
+        assert_eq!(KeyCombo::parse("cmd+-").unwrap().key, Key::Char('-'));
+        assert_eq!(KeyCombo::parse("_").unwrap().key, Key::Char('_'));
     }
 }

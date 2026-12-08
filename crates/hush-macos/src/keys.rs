@@ -136,6 +136,12 @@ fn press(pid: i32, source: Option<&CGEventSource>, key_code: u16, flags: CGEvent
 fn flags(combo: KeyCombo) -> CGEventFlags {
     let m = combo.modifiers;
     let mut flags = CGEventFlags::empty();
+    // A shifted symbol is its base key with Shift.
+    if let Key::Char(c) = combo.key
+        && unshifted(c).is_some()
+    {
+        flags |= CGEventFlags::MaskShift;
+    }
     for (on, flag) in [
         (m.cmd, CGEventFlags::MaskCommand),
         (m.shift, CGEventFlags::MaskShift),
@@ -148,6 +154,17 @@ fn flags(combo: KeyCombo) -> CGEventFlags {
         }
     }
     flags
+}
+
+/// The key a symbol shares with another character on the ANSI layout,
+/// typed with Shift.
+fn unshifted(c: char) -> Option<char> {
+    let shifted = "~!@#$%^&*()_+{}|:\"<>?";
+    let base = "`1234567890-=[]\\;',./";
+    shifted
+        .chars()
+        .position(|s| s == c)
+        .and_then(|i| base.chars().nth(i))
 }
 
 /// macOS virtual key codes (ANSI layout positions).
@@ -175,7 +192,7 @@ pub(crate) fn code(key: Key) -> Option<u16> {
             ]
             .get(usize::from(n).checked_sub(1)?)?,
         },
-        Key::Char(c) => match c.to_ascii_lowercase() {
+        Key::Char(c) => match unshifted(c).unwrap_or(c).to_ascii_lowercase() {
             'a' => 0x00,
             's' => 0x01,
             'd' => 0x02,
@@ -199,7 +216,7 @@ pub(crate) fn code(key: Key) -> Option<u16> {
             '4' => 0x15,
             '6' => 0x16,
             '5' => 0x17,
-            '=' | '+' => 0x18,
+            '=' => 0x18,
             '9' => 0x19,
             '7' => 0x1A,
             '-' => 0x1B,
@@ -227,4 +244,22 @@ pub(crate) fn code(key: Key) -> Option<u16> {
             _ => return None,
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shifted_symbols_use_their_base_key_with_shift() {
+        let star = KeyCombo::parse("asterisk").unwrap();
+        assert_eq!(code(star.key), code(Key::Char('8')));
+        assert!(flags(star).contains(CGEventFlags::MaskShift));
+        let plus = KeyCombo::parse("plus").unwrap();
+        assert_eq!(code(plus.key), code(Key::Char('=')));
+        assert!(flags(plus).contains(CGEventFlags::MaskShift));
+        assert!(!flags(KeyCombo::parse("8").unwrap()).contains(CGEventFlags::MaskShift));
+        assert_eq!(unshifted('"'), Some('\''));
+        assert_eq!(unshifted('?'), Some('/'));
+    }
 }
