@@ -3,7 +3,7 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hush_core::{Activity, AppInfo, Outcome, Pace, Platform, Poll, Settle};
+use hush_core::{Activity, AppInfo, Outcome, Pace, Platform, Poll, Reason, Settle};
 
 /// How often the event count is checked while waiting. Short enough that
 /// the answer is at most this late, long enough to cost nothing.
@@ -38,28 +38,48 @@ impl Pending {
         app: &AppInfo,
         pace: &mut Pace,
     ) -> Outcome {
-        self.finish_peeking(platform, app, pace, &mut || false)
+        self.finish_peeking(platform, app, pace, 0, &mut || None)
     }
 
-    /// `finish`, reading the window with `changed` every `PEEK_AFTER` while
-    /// no event has come.
+    /// `finish`, also reading the window every `PEEK_AFTER` while the app
+    /// reports no events: `look` returns what the window shows now, and
+    /// each look that differs from the last (from `before`, the window just
+    /// before the step) counts like an event. A press's own highlight is a
+    /// change too, so the quiet window runs from the last change seen.
     pub(crate) fn finish_peeking<P: Platform>(
         mut self,
         platform: &P,
         app: &AppInfo,
         pace: &mut Pace,
-        changed: &mut dyn FnMut() -> bool,
+        before: u64,
+        look: &mut dyn FnMut() -> Option<u64>,
     ) -> Outcome {
-        let mut peek_at = Instant::now() + PEEK_AFTER;
+        let mut shown = before;
+        let mut seen = |settle: &mut Settle, shown: &mut u64| {
+            if let Some(now) = look()
+                && now != *shown
+            {
+                *shown = now;
+                settle.saw_change(Instant::now());
+                return true;
+            }
+            false
+        };
+        let mut look_at = Instant::now() + PEEK_AFTER;
         loop {
-            if !self.settle.reacted() && Instant::now() >= peek_at {
-                if changed() {
-                    self.settle.saw_change(Instant::now());
-                }
-                peek_at = Instant::now() + PEEK_AFTER;
+            if !self.settle.heard() && Instant::now() >= look_at {
+                seen(&mut self.settle, &mut shown);
+                look_at = Instant::now() + PEEK_AFTER;
             }
             let now = Instant::now();
             match self.settle.poll(now, platform.activity(app)) {
+                // Before deciding, one more look when the app is silent: a
+                // change can land between two reads, and its event comes
+                // about 100 ms late.
+                Poll::Done(outcome)
+                    if outcome.reason != Reason::Limit
+                        && !self.settle.heard()
+                        && seen(&mut self.settle, &mut shown) => {}
                 Poll::Done(outcome) => {
                     pace.learn(&outcome);
                     return outcome;

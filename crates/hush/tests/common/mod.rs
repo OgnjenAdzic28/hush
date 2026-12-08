@@ -55,13 +55,19 @@ fn start(visible: bool, as_user: bool) -> Fixture {
     )
     .expect("Info.plist");
     let binary = contents.join("MacOS/HushFixture");
-    let built = Command::new("swiftc")
-        .args(["-O", "-o"])
-        .arg(&binary)
-        .arg(&source)
-        .status()
-        .expect("swiftc runs");
-    assert!(built.success(), "the fixture builds");
+    // Built again only when its source changed: macOS scans every new
+    // unsigned binary before its first launch, which on a busy Mac took
+    // longer than a test waits for the fixture's window.
+    let modified = |path: &PathBuf| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    if modified(&binary) <= modified(&source) {
+        let built = Command::new("swiftc")
+            .args(["-O", "-o"])
+            .arg(&binary)
+            .arg(&source)
+            .status()
+            .expect("swiftc runs");
+        assert!(built.success(), "the fixture builds");
+    }
     let log = dir.join("fixture.log");
     let _ = std::fs::remove_file(&log);
     // Through LaunchServices in the background, the way agents open apps. A

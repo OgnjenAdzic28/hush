@@ -88,16 +88,24 @@ impl Settle {
     /// AppKit posts some value changes about 100 ms late (a label's,
     /// measured at 104 ms on macOS 27.2). Counts as the reaction, so the
     /// quiet window runs from here instead of from the late event.
+    /// Each further seen change counts like another event: the quiet window
+    /// runs from the latest.
     pub fn saw_change(&mut self, now: Instant) {
         if self.first.is_none() {
             self.first = Some(now);
-            self.last = Some(now);
         }
+        if let Some(previous) = self.last {
+            self.longest_gap = self
+                .longest_gap
+                .max(now.saturating_duration_since(previous));
+        }
+        self.last = Some(now);
     }
 
-    /// Whether any reaction, event or seen change, has arrived yet.
-    pub fn reacted(&self) -> bool {
-        self.first.is_some()
+    /// Whether the app has reported an event, as opposed to a change only
+    /// a read saw.
+    pub fn heard(&self) -> bool {
+        self.events > 0
     }
 
     pub fn poll(&mut self, now: Instant, activity: Activity) -> Poll {
@@ -217,7 +225,7 @@ mod tests {
         let start = Instant::now();
         let mut settle = Settle::begin(start, Activity::default(), rules());
         settle.saw_change(start + ms(25));
-        assert!(settle.reacted());
+        assert!(!settle.heard());
         assert!(matches!(
             settle.poll(start + ms(40), Activity::default()),
             Poll::WaitUntil(_)

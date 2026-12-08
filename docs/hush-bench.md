@@ -67,19 +67,19 @@ clicking and typing.
   to use `wait` for slow things. This is the number behind that advice.
 - **An instant reaction still waited about 100 ms. Fixed.** The bench traced it to the press, not
   the wait: AppKit answers `AXPress` on a button only after its ~100 ms highlight animation, though
-  the button's action has already run. Hush now stops waiting for that reply after 25 ms, and while
-  no event has come it reads the window every 25 ms to see the change for itself. Same lab, same
-  machine ([`bench/hush-bench-2026-12-05-press.json`](bench/hush-bench-2026-12-05-press.json)):
+  the button's action has already run, and its accessibility event comes after that. Hush now
+  stops waiting for the reply after 25 ms. While the app reports nothing, it reads the window every
+  25 ms and counts each change it sees like an event, so the quiet window runs from the last change
+  (the button's own highlight is one). Same lab and machine, under load
+  ([`bench/hush-bench-2026-12-05-press.json`](bench/hush-bench-2026-12-05-press.json)):
 
   | Reaction | before: over-wait p50 | after: over-wait p50 |
   |---|---|---|
-  | instant | 120 ms | **34 ms** |
-  | 40 ms | 78 ms | **31 ms** (19/20 caught) |
-  | slow ones, with `wait` | 23 to 35 ms | **17 to 27 ms** |
+  | instant | 120 ms | **42 ms** |
+  | 40 ms | 78 ms | **30 ms** |
+  | slow ones, with `wait` | 23 to 35 ms | **17 to 31 ms** |
 
-  The one 40 ms run in 20 that came back early is the cost: when presses follow each other within
-  a few milliseconds, the previous press's late AppKit event can land in the next press's wait.
-  With an agent's model turn between calls it can't happen.
+  Every reaction `act` could catch before is still caught 20/20.
 
 ## Reading the numbers
 

@@ -172,10 +172,17 @@ impl<P: Platform> Engine<P> {
         self.limits.check(&app, Access::Act)?;
         self.claim(&app, &window)?;
         let mut key = key(&app, &window);
-        if let Entry::Vacant(entry) = self.mirrors.entry(key) {
-            let snapshot = self.platform.read(&app, &window)?;
-            let mirror = entry.insert(Mirror::new(snapshot, &self.options));
-            mirror.mark_seen();
+        let snapshot = self.platform.read(&app, &window)?;
+        match self.mirrors.entry(key) {
+            Entry::Vacant(entry) => {
+                let mirror = entry.insert(Mirror::new(snapshot, &self.options));
+                mirror.mark_seen();
+            }
+            // Read again: the window may have changed since the last call,
+            // and a step's settle compares against the window as it was
+            // just before it (see `wait::PEEK_AFTER`). Diffs still compare
+            // against what the agent last saw.
+            Entry::Occupied(entry) => entry.into_mut().update(snapshot, &self.options),
         }
         // Unless the caller named a window, a step that opens one (cmd+n,
         // File > New, a button that opens a dialog) takes the rest of the
@@ -623,11 +630,11 @@ impl<P: Platform> Engine<P> {
                     platform,
                     app,
                     paces.entry(app.pid.unwrap_or(0)).or_default(),
+                    before,
                     &mut || {
-                        seen = platform
-                            .read(app, window)
-                            .is_ok_and(|now| fingerprint(&now) != before);
-                        seen
+                        let now = platform.read(app, window).ok().map(|now| fingerprint(&now));
+                        seen |= now.is_some_and(|now| now != before);
+                        now
                     },
                 );
                 if outcome.events > 0 || seen {
