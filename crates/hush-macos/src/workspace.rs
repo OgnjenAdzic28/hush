@@ -155,6 +155,10 @@ fn claim_if_expected(app: &NSRunningApplication) {
     expected.remove(at);
     drop(expected);
     guard(&AGENTS).push(pid);
+    // Out of sight from the start, even while it doesn't answer Accessibility (GnuCash's
+    // first dialogs); the lane shows its windows again where the user can't see them.
+    // Hiding never activates anything.
+    app.hide();
 }
 
 fn same_path(a: &str, b: &str) -> bool {

@@ -33,6 +33,7 @@ use std::time::{Duration, Instant};
 use hush_core::{Error, Rect, Result};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
+use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::CGPoint;
 
 use crate::ax::Element;
@@ -276,8 +277,11 @@ fn take_agents(pid: i32, windows: &[Element]) {
         .filter(|window| !in_use().is_some_and(|bounds| inside(window, bounds)))
         .collect();
     let Some(first) = outside.first() else { return };
-    // Hiding never activates anything.
-    let _ = act::set_bool(&Element::application(pid), "AXHidden", true);
+    // Hiding never activates anything. Through the app, not Accessibility, so
+    // an app slow to answer it is hidden too.
+    if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+        app.hide();
+    }
     let _ = park(pid, first, || {
         Ok(Element::application(pid).elements("AXWindows"))
     });

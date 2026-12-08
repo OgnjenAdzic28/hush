@@ -352,7 +352,7 @@ fn with_keys(target: &Target<'_>, app_element: &Element, post: impl FnOnce()) ->
     let pointer = target.pointer()?;
     if apps::is_hidden(pointer.pid) {
         return Err(Error::Unsupported(format!(
-            "{} is hidden; Hush doesn't unhide apps on its own, so show it first",
+            "{} is hidden and takes no keys; run lane first, which shows it off screen without activating it",
             target.app.name
         )));
     }

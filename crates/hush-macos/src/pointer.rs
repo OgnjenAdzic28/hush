@@ -81,8 +81,9 @@ pub(crate) fn click(target: &Target, x: f64, y: f64, button: Button, count: u8) 
     // still work there.
     if !target.frontmost && apps::is_hidden(target.pid) {
         return Err(Error::Unsupported(
-            "the app is hidden, and a hidden app ignores pointer input; use a step on a ref \
-             (click, set, type, pick), which works while it stays hidden"
+            "the app is hidden, and a hidden app ignores pointer input; run lane first (it \
+             shows the app off screen without activating it), or use a step on a ref (click, \
+             set, type, pick), which works while it stays hidden"
                 .into(),
         ));
     }

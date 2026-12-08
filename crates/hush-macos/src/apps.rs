@@ -200,7 +200,11 @@ pub(crate) fn is_hidden(pid: i32) -> bool {
 /// Chromium and Electron, and LibreOffice (checked with LibreOffice 26.8 on
 /// macOS 27.2: keys posted to it in the background did nothing).
 pub(crate) fn keys_need_key_window(app: &AppInfo) -> bool {
-    is_chromium(app) || app.id.as_deref() == Some("org.libreoffice.script")
+    is_chromium(app)
+        || matches!(
+            app.id.as_deref(),
+            Some("org.libreoffice.script" | "org.gnucash.Gnucash")
+        )
 }
 
 /// Chromium and Electron apps (and Chromium Embedded Framework ones) need
