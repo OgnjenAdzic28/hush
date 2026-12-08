@@ -163,6 +163,16 @@ fn select(element: &Element) -> Result<()> {
 /// Sets a value and checks the app kept it. Text fields that don't take a
 /// direct value get their whole text replaced through the selection.
 fn set_value(element: &Element, value: &str) -> Result<()> {
+    if element
+        .value("AXEnabled")
+        .ok()
+        .and_then(|v| cf::boolean(&v))
+        == Some(false)
+    {
+        return Err(Error::Unsupported(
+            "it's disabled, so the app won't take a value".into(),
+        ));
+    }
     let current = element.value("AXValue").ok();
     let numeric = current
         .as_deref()
@@ -202,7 +212,26 @@ fn set_value(element: &Element, value: &str) -> Result<()> {
     }
 }
 
+/// How long an app may take to report a value it was given. Chromium and
+/// Electron apply it at once but update their accessibility tree a moment
+/// later (up to about 50 ms measured with Electron 39 on macOS 27.2).
+const READ_BACK: Duration = Duration::from_millis(500);
+
+/// Whether the element reports `value` within `READ_BACK`.
 fn reads_back(element: &Element, value: &str) -> bool {
+    let started = Instant::now();
+    loop {
+        if holds_value(element, value) {
+            return true;
+        }
+        if started.elapsed() >= READ_BACK {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn holds_value(element: &Element, value: &str) -> bool {
     let Some(now) = element.string("AXValue") else {
         return false;
     };
