@@ -45,10 +45,13 @@ fn start(visible: bool, as_user: bool) -> Fixture {
     let code = std::fs::read(&source).expect("fixture source");
     let mut hasher = std::hash::DefaultHasher::new();
     std::hash::Hash::hash(&code, &mut hasher);
-    let bundle = dir.join(format!(
-        "HushFixture-{:016x}.app",
-        std::hash::Hasher::finish(&hasher)
-    ));
+    // The folder, not the bundle: macOS names an app after its bundle.
+    let bundle = dir
+        .join(format!(
+            "fixture-{:016x}",
+            std::hash::Hasher::finish(&hasher)
+        ))
+        .join("HushFixture.app");
     // A real bundle, so it is found the way any app is.
     let contents = bundle.join("Contents");
     std::fs::create_dir_all(contents.join("MacOS")).expect("bundle folders");
