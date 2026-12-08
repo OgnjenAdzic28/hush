@@ -33,7 +33,7 @@ codesign --force --sign - "$work/HushPiano.app" 2>/dev/null
 swiftc -O -o "$work/front" "$here/Front.swift"
 swiftc -O -o "$work/rec" "$here/Rec.swift"
 (cd "$repo" && cargo build --release -q)
-hush="$repo/target/release/hush"
+hush="${CARGO_TARGET_DIR:-$repo/target}/release/hush"
 
 python3 -I "$here/compile.py" "$midi" "$work/score.txt" "$@"
 # A click to give the page focus, one warm-up key, then the piece 1.5 s in.

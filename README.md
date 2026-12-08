@@ -42,7 +42,7 @@ Latest run: 0 disturbances, 8/8 typing samples exact, every ref kept, and with `
 reaction caught 23 to 46 ms after the app finished.
 
 ```sh
-cargo build --release -p hush -p hush-bench && target/release/hush-bench
+cargo run --release -p hush-bench --
 ```
 
 ## What an agent sees

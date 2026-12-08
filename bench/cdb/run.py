@@ -217,7 +217,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bench", type=Path, required=True, help="cua-driver-bench/automated-eval/macos_bench")
     parser.add_argument("--build", type=Path, required=True, help="directory with BenchLab.app (swift/build.sh)")
-    parser.add_argument("--hush", type=Path, default=REPO / "target/release/hush")
+    parser.add_argument("--hush", type=Path, default=Path(os.environ.get("CARGO_TARGET_DIR", REPO / "target")) / "release/hush")
     parser.add_argument("--watch", type=Path, required=True, help="the built Watch.swift")
     parser.add_argument("--claude", default=shutil.which("claude") or "claude")
     parser.add_argument("--model", default="claude-sonnet-5-5")
