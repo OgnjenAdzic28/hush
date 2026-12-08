@@ -124,7 +124,18 @@ impl<P: Platform> Engine<P> {
     /// name or bundle id, or the path of an app bundle.
     pub fn open(&mut self, query: &str, opening: &Opening) -> Result<String> {
         let query = query.trim();
-        let app = if query.ends_with(".app") && std::path::Path::new(query).is_dir() {
+        let by_path = query.ends_with(".app") && std::path::Path::new(query).is_dir();
+        // A copy of an app at another path has another name and no listed
+        // bundle id to match the user's limits against. Arguments and
+        // environment can make an app run any code (ELECTRON_RUN_AS_NODE,
+        // a debugging port), which reaches every app, like a script.
+        if (by_path || *opening != Opening::default()) && !self.limits.is_empty() {
+            return Err(Error::Permission(
+                "while the user has Hush limits, apps open only by name and without arguments or environment"
+                    .into(),
+            ));
+        }
+        let app = if by_path {
             let name = std::path::Path::new(query)
                 .file_stem()
                 .map(|stem| stem.to_string_lossy().into_owned())
@@ -144,7 +155,7 @@ impl<P: Platform> Engine<P> {
                 .find(|app| app.name.to_lowercase() == wanted || app.id.as_deref() == Some(query))
                 .ok_or_else(|| Error::NotFound(format!("no app named {query}; try apps")))?
         };
-        self.limits.check(&app, Access::Read)?;
+        self.limits.check(&app, Access::Act)?;
         let mut known = HashSet::new();
         if let Ok(running) = self.find_app(&app.name) {
             known.extend(self.platform.windows(&running)?.iter().map(|w| w.id));

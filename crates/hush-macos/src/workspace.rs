@@ -168,15 +168,16 @@ fn give_back() {
     }
 }
 
-/// How recently a click or a modifier key (Cmd-Tab) must have come for a switch to an agent's
-/// app to be the user's. A click on its window or Dock icon, or Cmd-Tab, switches within a few
-/// hundred milliseconds; typing doesn't switch apps, so keys don't count.
+/// How recently a click must have come for a switch to an agent's app to be the user's. A
+/// click on its window or Dock icon switches within a few hundred milliseconds.
 const SWITCH_GESTURE: f64 = 1.0;
 
-/// Whether the user just clicked or used a modifier key, as switching to an app takes.
+/// Whether the user just clicked, as switching to an agent's app takes. Keys don't count: the
+/// event source can't tell Cmd-Tab from Shift pressed while typing, and an app taking the
+/// user's typing is worse than one Cmd-Tab that needs a click instead.
 fn user_switched_here() -> bool {
-    // kCGEventLeftMouseDown, kCGEventRightMouseDown, kCGEventOtherMouseDown, kCGEventFlagsChanged.
-    [1, 3, 25, 12].into_iter().any(|kind| {
+    // kCGEventLeftMouseDown, kCGEventRightMouseDown, kCGEventOtherMouseDown.
+    [1, 3, 25].into_iter().any(|kind| {
         CGEventSource::seconds_since_last_event_type(
             CGEventSourceStateID::HIDSystemState,
             CGEventType(kind),
