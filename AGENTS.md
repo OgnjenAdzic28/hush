@@ -52,3 +52,16 @@ CI runs these on Linux for every PR, and again on macOS when platform code chang
 read real apps are `#[ignore]` and run with `cargo test -- --ignored` on a Mac with Accessibility
 permission. Tests that act on real apps need the owner's go-ahead: they can disturb whoever is
 using the machine.
+
+### On the owner's Mac
+
+Someone is working on this Mac while agents build. Local work must not be felt:
+
+- Run every `cargo`, `swiftc` or test command through `scripts/quiet`. It runs in the background
+  tier (efficiency cores only, throttled disk), with at most two compiler jobs and one target
+  directory shared by every worktree.
+- Locally, check only what you changed: `scripts/quiet cargo test -p <crate>`. The workspace
+  clippy and test runs belong to CI; push and let it run them.
+- Run live tests only with `scripts/live [live_name]`: one at a time, debug profile. Never run
+  several test commands at once, and never release builds unless you are measuring speed.
+- Before finishing, nothing you started is still running.

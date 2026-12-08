@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs the live tests (they drive real apps on this Mac) quietly and one at a
+# time: one test binary after another, one test after another, in the debug
+# profile, so they never compete with each other or with the owner's work.
+# Only with the owner's go-ahead: see AGENTS.md.
+#
+#   scripts/live               every live test (live_bench is a benchmark: name it)
+#   scripts/live live_keep     one test file
+set -eu
+here=$(dirname "$0")
+tests=${*:-$(cd "$here/../crates/hush/tests" && ls live_*.rs | grep -v live_bench | sed 's/\.rs$//')}
+for test in $tests; do
+  "$here/quiet" cargo test -p hush --test "$test" -- --ignored --test-threads=1
+done
