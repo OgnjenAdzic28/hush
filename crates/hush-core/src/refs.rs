@@ -6,8 +6,13 @@
 //! position among identical siblings all match. Without that, refs expire on
 //! every change and the agent has to look again, which is the main reason raw
 //! accessibility trees lose to screenshots in published comparisons.
+//!
+//! An element can also leave the tree for a while: a web app's modal dialog
+//! hides the page behind it. Refs of vanished elements are remembered (the
+//! last `GONE_KEPT` of them), so a list row comes back as `c3` when the
+//! dialog closes and a batch like `click "Close", click c3` still works.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::hash::Hash;
 
@@ -60,14 +65,21 @@ struct Entry<H> {
 pub struct RefTable<H> {
     by_handle: HashMap<H, Ref>,
     entries: HashMap<Ref, Entry<H>>,
+    /// Refs of elements that left the tree, oldest first.
+    gone: VecDeque<(Signature, Ref)>,
     next: [u32; 26],
 }
+
+/// How many vanished elements keep their refs. A page behind a dialog has
+/// a few hundred; matching costs one hash per kept ref on each read.
+const GONE_KEPT: usize = 512;
 
 impl<H> Default for RefTable<H> {
     fn default() -> Self {
         RefTable {
             by_handle: HashMap::new(),
             entries: HashMap::new(),
+            gone: VecDeque::new(),
             next: [0; 26],
         }
     }
@@ -78,7 +90,8 @@ impl<H: Clone + Eq + Hash> RefTable<H> {
     /// the element is the same. `names` overrides a node's name where the
     /// outline shows another one (an unnamed row named by its text), so a
     /// rebuilt element is matched by what the agent saw. Returns one entry per
-    /// node in the snapshot. Refs of elements that are gone are forgotten.
+    /// node in the snapshot. Refs of elements that are gone are kept for an
+    /// identical element that appears later; their handles are forgotten.
     pub fn assign(
         &mut self,
         snapshot: &Snapshot<H>,
@@ -101,6 +114,9 @@ impl<H: Clone + Eq + Hash> RefTable<H> {
         }
 
         let mut orphans: HashMap<Signature, Vec<Ref>> = HashMap::new();
+        for (signature, known) in &self.gone {
+            orphans.entry(signature.clone()).or_default().push(*known);
+        }
         for (&known, entry) in &self.entries {
             if !claimed.contains(&known) {
                 orphans
@@ -151,7 +167,19 @@ impl<H: Clone + Eq + Hash> RefTable<H> {
             .iter()
             .map(|(&r, entry)| (entry.handle.clone(), r))
             .collect();
-        self.entries = entries;
+        let previous = std::mem::replace(&mut self.entries, entries);
+        self.gone.retain(|(_, r)| !self.entries.contains_key(r));
+        let mut vanished: Vec<_> = previous
+            .into_iter()
+            .filter(|(r, _)| !self.entries.contains_key(r))
+            .map(|(r, entry)| (entry.signature, r))
+            .collect();
+        // In ref order, so which refs are kept doesn't depend on hashing.
+        vanished.sort_unstable_by_key(|&(_, r)| r);
+        self.gone.extend(vanished);
+        while self.gone.len() > GONE_KEPT {
+            self.gone.pop_front();
+        }
         refs
     }
 
@@ -283,5 +311,54 @@ mod tests {
         ]);
         assert_eq!(refs_of(&mut table, &changed), ["e1", "b2"]);
         assert_eq!(table.handle(Ref::parse("b1").unwrap()), None);
+    }
+
+    #[test]
+    fn elements_hidden_by_a_dialog_get_their_refs_back_when_it_closes() {
+        let mut table = RefTable::default();
+        let page = |list: u32, row: u32| {
+            snapshot(vec![
+                node(1, Role::Window, "W", None),
+                node(list, Role::List, "Messages", Some(0)),
+                node(row, Role::Row, "Invoice NAR-773", Some(1)),
+            ])
+        };
+        assert_eq!(refs_of(&mut table, &page(2, 3)), ["e1", "e2", "i1"]);
+
+        // A modal dialog: the page behind it leaves the tree.
+        let dialog = snapshot(vec![
+            node(1, Role::Window, "W", None),
+            node(4, Role::Button, "Close", Some(0)),
+        ]);
+        assert_eq!(refs_of(&mut table, &dialog), ["e1", "b1"]);
+        assert_eq!(table.handle(Ref::parse("i1").unwrap()), None);
+
+        // Closed: the page is rebuilt with new handles and keeps its refs.
+        assert_eq!(refs_of(&mut table, &page(20, 30)), ["e1", "e2", "i1"]);
+        assert_eq!(table.handle(Ref::parse("i1").unwrap()), Some(&30));
+    }
+
+    #[test]
+    fn only_the_latest_vanished_elements_are_remembered() {
+        let mut table = RefTable::default();
+        let rows = |first: u32, count: u32| {
+            let mut nodes = vec![node(1, Role::List, "L", None)];
+            nodes.extend(
+                (first..first + count).map(|h| node(h, Role::Row, &h.to_string(), Some(0))),
+            );
+            snapshot(nodes)
+        };
+        let all_rows = GONE_KEPT as u32 + 10;
+        refs_of(&mut table, &rows(2, all_rows));
+        refs_of(&mut table, &snapshot(vec![node(1, Role::List, "L", None)]));
+        assert_eq!(table.gone.len(), GONE_KEPT);
+        // The oldest refs were dropped; the newest ones are kept.
+        assert!(!table.gone.iter().any(|(_, r)| r.to_string() == "i1"));
+        assert!(
+            table
+                .gone
+                .iter()
+                .any(|(_, r)| *r == Ref::parse(&format!("i{all_rows}")).unwrap())
+        );
     }
 }
