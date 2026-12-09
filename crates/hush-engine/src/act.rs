@@ -172,17 +172,19 @@ impl<P: Platform> Engine<P> {
         self.limits.check(&app, Access::Act)?;
         self.claim(&app, &window)?;
         let mut key = key(&app, &window);
-        let snapshot = self.platform.read(&app, &window)?;
-        match self.mirrors.entry(key) {
-            Entry::Vacant(entry) => {
-                let mirror = entry.insert(Mirror::new(snapshot, &self.options));
-                mirror.mark_seen();
+        // Read again unless nothing can have changed: a step's settle
+        // compares against the window as it was just before it (see
+        // `wait::PEEK_AFTER`). The read cost 30 ms of every act on the
+        // fixture. Diffs still compare against what the agent last saw.
+        if !self.mirror_current(&app, &window) {
+            let snapshot = self.read_noting(&app, &window)?;
+            match self.mirrors.entry(key) {
+                Entry::Vacant(entry) => {
+                    let mirror = entry.insert(Mirror::new(snapshot, &self.options));
+                    mirror.mark_seen();
+                }
+                Entry::Occupied(entry) => entry.into_mut().update(snapshot, &self.options),
             }
-            // Read again: the window may have changed since the last call,
-            // and a step's settle compares against the window as it was
-            // just before it (see `wait::PEEK_AFTER`). Diffs still compare
-            // against what the agent last saw.
-            Entry::Occupied(entry) => entry.into_mut().update(snapshot, &self.options),
         }
         // Unless the caller named a window, a step that opens one (cmd+n,
         // File > New, a button that opens a dialog) takes the rest of the
@@ -382,7 +384,7 @@ impl<P: Platform> Engine<P> {
         }
         // A step may close the window (Save, OK, Close); the report of what
         // ran still matters more than the read that can't happen.
-        let snapshot = match self.platform.read(&app, &window) {
+        let snapshot = match self.read_noting(&app, &window) {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 self.mirrors.remove(&key);
@@ -816,7 +818,7 @@ impl<P: Platform> Engine<P> {
         window: &WindowInfo,
         dirty: &mut bool,
     ) -> Result<()> {
-        let snapshot = self.platform.read(app, window)?;
+        let snapshot = self.read_noting(app, window)?;
         let options = self.options.clone();
         if let Some(mirror) = self.mirrors.get_mut(&key(app, window)) {
             mirror.update(snapshot, &options);
