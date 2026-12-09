@@ -371,6 +371,12 @@ def multi_app_setup(args, task: str, seed: int, bench: Path, d: Path):
     def finish(exit_code: int) -> dict:
         result = run.evaluate(exit_code)
         subprocess.run(["/usr/bin/pkill", "-f", "--", str(run.workspace)], capture_output=True)
+        # GnuCash and LibreOffice take a few seconds to quit; the next trial refuses to start
+        # while any app still uses the workspace.
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and subprocess.run(
+                ["/usr/bin/pgrep", "-f", "--", str(run.workspace)], capture_output=True).returncode == 0:
+            time.sleep(0.2)
         for service in services:
             service.terminate()
             service.wait(timeout=5)
