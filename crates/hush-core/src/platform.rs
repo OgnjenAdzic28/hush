@@ -19,6 +19,10 @@ pub enum Op<'a, H> {
     Lane,
     /// Put the window back where it was before `Lane`.
     Unlane,
+    /// Give the window to the user, on their screen, for an `ask`: unlike
+    /// `Unlane`, also for a window of an app opened for the agent, which the
+    /// agent asked the user to take over.
+    HandOver,
     Press(&'a H),
     ShowMenu(&'a H),
     SetValue(&'a H, &'a str),

@@ -762,7 +762,7 @@ fn ask_gives_a_laned_window_back_and_waits_for_the_user_to_come_and_go() {
     let report = engine.act("Editor", None, &steps(&["ask"])).unwrap();
     assert!(report.contains("the user was done after"), "{report}");
     assert!(
-        engine.platform().ops().contains(&"Unlane".to_owned()),
+        engine.platform().ops().contains(&"HandOver".to_owned()),
         "given back"
     );
     // In front when it starts, then left for the chat: not done yet.

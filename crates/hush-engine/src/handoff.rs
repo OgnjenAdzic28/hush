@@ -31,7 +31,7 @@ impl<P: Platform> Engine<P> {
     ) -> Result<String> {
         // Forgotten only once it's back, so a retry tries again.
         if self.laned.contains(&key(app, window)) {
-            self.platform.perform(app, window, Op::Unlane)?;
+            self.platform.perform(app, window, Op::HandOver)?;
             self.laned.remove(&key(app, window));
         }
         let started = Instant::now();
