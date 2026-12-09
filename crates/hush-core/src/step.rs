@@ -160,6 +160,7 @@ impl Step {
         // Tab and Return that end unquoted typed text are keys to press, not
         // space to trim: `type 1248.6\tmatched\n` fills a cell and goes on.
         let keys = &line[line.trim_end_matches(['\t', '\n', '\r']).len()..];
+        let raw = line;
         let line = line.trim();
         let (verb, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         let rest = rest.trim();
@@ -262,9 +263,19 @@ impl Step {
             other => return Err(format!("unknown step '{other}'. Steps: {SYNTAX}")),
         };
         let step = match step {
-            Step::Type { into, mut text } if !quoted && !keys.is_empty() => {
-                text.push_str(keys);
-                Step::Type { into, text }
+            Step::Type { into, text } if !quoted => {
+                // Tab and Return that start the text are keys too (`type
+                // \t\tunmatched` skips two cells): the trim took them, right
+                // before where the text begins.
+                let before = raw
+                    .trim_end_matches(['\t', '\n', '\r'])
+                    .rfind(text.as_str())
+                    .map_or("", |at| &raw[..at]);
+                let lead = &before[before.trim_end_matches(['\t', '\n', '\r']).len()..];
+                Step::Type {
+                    into,
+                    text: format!("{lead}{text}{keys}"),
+                }
             }
             step => step,
         };
@@ -1140,5 +1151,7 @@ mod tests {
         assert_eq!(typed("type t3 done\t"), "done\t");
         assert_eq!(typed("type hello  "), "hello");
         assert_eq!(typed("type \"quoted\"\n"), "quoted");
+        assert_eq!(typed("type \t\tunmatched\tdone\n"), "\t\tunmatched\tdone\n");
+        assert_eq!(typed("type t3 \tnext"), "\tnext");
     }
 }
