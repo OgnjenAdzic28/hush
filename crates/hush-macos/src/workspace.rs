@@ -31,6 +31,7 @@ use hush_core::AppInfo;
 use objc2_app_kit::{
     NSApplicationActivationOptions, NSRunningApplication, NSWorkspace, NSWorkspaceApplicationKey,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidLaunchApplicationNotification,
+    NSWorkspaceDidTerminateApplicationNotification,
 };
 use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSNotification, NSString};
@@ -80,8 +81,14 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
             users_switched_to(pid);
         }
     });
+    let on_quit = RcBlock::new(|note: NonNull<NSNotification>| {
+        let Some(app) = running_app(note) else { return };
+        let pid = app.processIdentifier();
+        guard(&AGENTS).retain(|&p| p != pid);
+        crate::lane::app_quit(pid);
+    });
     // SAFETY: the names are AppKit's constants, no object filter is given,
-    // and both blocks are `Send + Sync`, as a nil queue (the posting
+    // and the blocks are `Send + Sync`, as a nil queue (the posting
     // thread) needs. The observer tokens are kept by the center for as long
     // as the process.
     unsafe {
@@ -96,6 +103,12 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
             None,
             None,
             &on_switch,
+        );
+        let _ = center.addObserverForName_object_queue_usingBlock(
+            Some(NSWorkspaceDidTerminateApplicationNotification),
+            None,
+            None,
+            &on_quit,
         );
     }
 }
