@@ -207,6 +207,15 @@ pub(crate) fn keys_need_key_window(app: &AppInfo) -> bool {
         )
 }
 
+/// Whether the app shows a value set through Accessibility in a text field
+/// without taking it: LibreOffice's Name Box showed "E3", but Return then
+/// went to the sheet (checked with LibreOffice 26.8 on macOS 27.2, which
+/// ignores AXFocused on the box but not on the text inside). Typed in,
+/// it takes it.
+pub(crate) fn fields_need_typing(app: &AppInfo) -> bool {
+    app.id.as_deref() == Some("org.libreoffice.script")
+}
+
 /// Chromium and Electron apps (and Chromium Embedded Framework ones) need
 /// their web content switched on and keys delivered to a key window.
 pub(crate) fn is_chromium(app: &AppInfo) -> bool {

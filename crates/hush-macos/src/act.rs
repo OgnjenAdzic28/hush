@@ -57,6 +57,11 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
                 let _ = set(element, "AXFocused", CFBoolean::new(true));
             }
         }),
+        Op::SetValue(element, value)
+            if apps::fields_need_typing(app) && is_text(element) && !is_cell(element) =>
+        {
+            type_into_field(target, &app_element, element, value)
+        }
         Op::SetValue(element, value) => set_value(element, value).or_else(|refused| {
             // A spreadsheet cell takes no value through Accessibility; typed
             // in and committed with Return, as a person fills one, it does.
@@ -224,11 +229,7 @@ fn set_value(element: &Element, value: &str) -> Result<()> {
     }
     // Replacing through the selection focuses the element, which only makes
     // sense for text; elsewhere it would just move the app's focus.
-    let role = element.string("AXRole").unwrap_or_default();
-    if !matches!(
-        role.as_str(),
-        "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField"
-    ) {
+    if !is_text(element) {
         return direct.and(Err(Error::Failed(
             "the app didn't keep the new value".into(),
         )));
@@ -279,6 +280,49 @@ fn changes(element: &Element, before: Option<&str>) -> bool {
             return false;
         }
         thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn is_text(element: &Element) -> bool {
+    matches!(
+        element.string("AXRole").as_deref(),
+        Some("AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField")
+    )
+}
+
+/// Fills a text field the way a person does: into its text, select all,
+/// then the value typed in. Committing it (Return) is the agent's next
+/// step, as it would be after typing.
+fn type_into_field(
+    target: &Target<'_>,
+    app_element: &Element,
+    element: &Element,
+    value: &str,
+) -> Result<()> {
+    // A combo box's text is its child: LibreOffice's Name Box ignored
+    // AXFocused on the box but took it on the text inside.
+    let text = element
+        .elements("AXChildren")
+        .into_iter()
+        .find(|child| {
+            matches!(
+                child.string("AXRole").as_deref(),
+                Some("AXTextArea" | "AXTextField")
+            )
+        })
+        .unwrap_or_else(|| element.clone());
+    set(&text, "AXFocused", CFBoolean::new(true))?;
+    let pid = target.pid()?;
+    with_keys(target, app_element, || {
+        keys::post_combo(pid, KeyCombo::parse("cmd+a").expect("a key combo"), 1);
+        keys::post_text(pid, value);
+    })?;
+    if reads_back(element, value) || reads_back(&text, value) {
+        Ok(())
+    } else {
+        Err(Error::Failed(
+            "the field didn't take the typed value".into(),
+        ))
     }
 }
 
