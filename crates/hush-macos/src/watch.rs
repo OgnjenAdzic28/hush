@@ -229,7 +229,7 @@ fn registrar(run_loop: Loop, thread: Thread, created: Arc<Created>) -> mpsc::Sen
                     pid,
                     created: Arc::clone(&created),
                 };
-                let notifications = ["AXWindowCreated", "AXApplicationActivated"];
+                let notifications = ["AXWindowCreated", "AXApplicationActivated", "AXWindowMoved"];
                 if let Some(observer) = observe(&run_loop, &thread, pid, &notifications, counter) {
                     observers.push(observer);
                 }
@@ -299,7 +299,12 @@ unsafe extern "C-unwind" fn callback(
             // keeps it past the call.
             let (element, notification) =
                 unsafe { (CFRetained::retain(element), notification.as_ref()) };
-            let found = if notification.to_string() == "AXApplicationActivated" {
+            let notification = notification.to_string();
+            if notification == "AXWindowMoved" {
+                crate::lane::window_moved();
+                return;
+            }
+            let found = if notification == "AXApplicationActivated" {
                 crate::lane::user_switched_to(*pid);
                 // The element is the app; its windows are on screen now.
                 Element::from_raw(element).elements("AXWindows")

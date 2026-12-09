@@ -60,11 +60,12 @@ pub(super) struct Parked {
 }
 
 pub(super) struct Lane {
-    /// Holding it keeps the display alive; `None` when another Hush process
-    /// (the daemon, an MCP server) owns the lane this one reuses.
-    _display: Option<Owned>,
-    /// Keeps the user's pointer off the display this process made.
+    /// Holding it keeps the display alive.
+    _display: Owned,
+    /// Keeps the user's pointer off the display.
     guard: Option<guard::Guarding>,
+    /// The display's id.
+    id: u32,
     bounds: Rect,
     /// Windows this process moved here, until they go back.
     parked: Vec<Parked>,
@@ -393,44 +394,94 @@ pub(super) fn evict(windows: &[Element], bounds: Rect) -> Result<()> {
 
 /// The lane's frame in global screen coordinates (top-left origin), made
 /// on first use.
+///
+/// Every Hush process makes its own display. One that used another's lost
+/// its lane when that process ended: macOS moved the windows onto the
+/// user's screen, and they stayed there. The frame is read each time,
+/// because the display moves when the user plugs in or arranges a monitor.
 pub(super) fn bounds() -> Result<Rect> {
     let mut lane = state()?;
-    if let Some(lane) = lane.as_ref() {
-        return Ok(lane.bounds);
-    }
-    let (display, guard, bounds) = match display::existing() {
-        Some(id) => (None, None, display::frame(id)),
-        None => {
-            let (display, id) = match helper::program() {
-                Some(program) => {
-                    let (helper, id) = helper::start(&program)?;
-                    (Owned::Helper { _process: helper }, id)
-                }
-                None => {
-                    let (display, id) = display::create()?;
-                    display::place(id)?;
-                    (Owned::Here { _display: display }, id)
-                }
-            };
-            // The process that made the display guards it, for as long as
-            // the display lives.
-            (Some(display), guard::start(id), display::frame(id))
+    let lost = match lane.as_mut() {
+        Some(made) if display::online(made.id) => {
+            made.bounds = display::frame(made.id);
+            return Ok(made.bounds);
         }
+        Some(_) => lane.take(),
+        None => None,
     };
-    *lane = Some(Lane {
-        _display: display,
-        guard,
-        bounds,
-        parked: Vec::new(),
-        hidden: Vec::new(),
-    });
+    let mut fresh = make()?;
+    let bounds = fresh.bounds;
+    let Some(mut lost) = lost else {
+        *lane = Some(fresh);
+        return Ok(bounds);
+    };
+    // Its display went away (its process ended): macOS moved the parked
+    // windows onto the user's screens. They come back to a new display.
+    if let Some(guard) = lost.guard.take() {
+        guard.stop();
+    }
+    let windows: Vec<Element> = lost.parked.iter().map(|p| p.window.clone()).collect();
+    fresh.parked = std::mem::take(&mut lost.parked);
+    fresh.hidden = std::mem::take(&mut lost.hidden);
+    *lane = Some(fresh);
+    drop(lane);
+    for (i, window) in windows.iter().enumerate() {
+        let step = 30.0 * i as f64;
+        let _ = set_position(
+            window,
+            CGPoint {
+                x: bounds.x + 40.0 + step,
+                y: bounds.y + 40.0 + step,
+            },
+        );
+    }
     Ok(bounds)
 }
 
+/// A new lane display, with its guard.
+fn make() -> Result<Lane> {
+    let (display, id) = match helper::program() {
+        Some(program) => {
+            let (helper, id) = helper::start(&program)?;
+            (Owned::Helper { _process: helper }, id)
+        }
+        None => {
+            let (display, id) = display::create()?;
+            display::place(id)?;
+            (Owned::Here { _display: display }, id)
+        }
+    };
+    Ok(Lane {
+        _display: display,
+        // The process that made the display guards it, for as long as the
+        // display lives.
+        guard: guard::start(id),
+        id,
+        bounds: display::frame(id),
+        parked: Vec::new(),
+        hidden: Vec::new(),
+    })
+}
+
+/// A window of a watched app moved. When this process's lane display has
+/// gone, that is macOS moving the lane's windows onto the user's screens:
+/// they go back to a new lane at once, on a thread of their own, since
+/// making a display takes about a second.
+pub(crate) fn window_moved() {
+    let gone =
+        state().is_ok_and(|lane| lane.as_ref().is_some_and(|lane| !display::online(lane.id)));
+    if gone && !RECOVERING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        thread::spawn(|| {
+            let _ = bounds();
+            RECOVERING.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
+}
+
+static RECOVERING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Removes the lane when nothing is parked and no window of any app is in
-/// it: one another Hush process parked, or one an app put back where it
-/// last was. A display that another process made is only forgotten here;
-/// that process removes it.
+/// it: one an app put back where it last was.
 ///
 /// `left` are windows that just went back. The window server reports a
 /// window's new place a moment after Accessibility does, and macOS moves
@@ -490,8 +541,10 @@ pub(super) fn made(lane: &mut Option<Lane>, bounds: Rect) -> Result<&mut Lane> {
 /// The lane's frame when this or another Hush process made it, without
 /// making one.
 pub(super) fn in_use() -> Option<Rect> {
-    let made = state().ok()?.as_ref().map(|lane| lane.bounds);
-    made.or_else(|| display::existing().map(display::frame))
+    if state().ok()?.is_some() {
+        return bounds().ok();
+    }
+    display::existing().map(display::frame)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
