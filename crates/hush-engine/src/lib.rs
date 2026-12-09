@@ -189,8 +189,9 @@ impl<P: Platform> Engine<P> {
                 format!("# {} · no change since the last look\n", app.name)
             } else if diff.replaces(&mirror.current) {
                 mirror.current.render_within(OUTLINE_BUDGET)
+                    + &mirror.new_text_in_full(&self.options)
             } else {
-                diff.render()
+                diff.render() + &mirror.new_text_in_full(&self.options)
             }
         };
         // One part of the window says nothing about the rest, so the next

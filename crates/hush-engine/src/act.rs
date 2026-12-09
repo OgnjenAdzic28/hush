@@ -406,6 +406,7 @@ impl<P: Platform> Engine<P> {
         } else {
             out.push_str(&diff.render());
         }
+        out.push_str(&mirror.new_text_in_full(&self.options));
         mirror.mark_seen();
         Ok(Batch {
             report: out,
