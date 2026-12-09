@@ -10,25 +10,27 @@
 <meta property="og:image" content="share.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f4f2ec">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
-  --ink: #171a16;
-  --grey: #7b7d78;
+  --ink: #111114;
+  --eye: #fff;
+  --grey: #6e6b78;
   --soft: #a3a5a0;
-  --tile: #f3f3f1;
-  --tile-2: #ebebe8;
-  --line: #e2e2de;
+  --tile: #f4f2ec;
+  --tile-2: #e9e6de;
+  --line: #e2dfd7;
   --dark: #141513;
   --dark-2: #1d1e1c;
   --dark-line: #2b2c29;
-  --agent: #2f6bf2;
-  --sans: "Inter", -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --agent: #6d4aff;
+  --sans: "Geist", -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --gap: 10px;
   --r: 22px;
   --pad: clamp(24px, 5.6vw, 100px);
@@ -55,15 +57,15 @@ code, pre, kbd { font-family: var(--mono); letter-spacing: 0; }
   border-bottom: 1px solid transparent; transition: border-color .2s;
 }
 .nav.scrolled { border-bottom-color: var(--line); }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -.02em; user-select: none; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 22px; font-weight: 600; letter-spacing: -.045em; user-select: none; }
 .mark { width: 22px; height: 22px; display: block; }
-.mark rect { transform-box: fill-box; transform-origin: left center; transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
-.brand:hover .mark rect:nth-child(2) { transform: scaleX(1.25); }
-.brand:hover .mark rect:nth-child(3) { transform: scaleX(1.6); }
-.brand.eq .mark rect { animation: eq .5s ease-in-out infinite alternate; }
-.brand.eq .mark rect:nth-child(2) { animation-delay: -.2s; }
-.brand.eq .mark rect:nth-child(3) { animation-delay: -.35s; }
-@keyframes eq { from { transform: scaleX(.3); } to { transform: scaleX(1.5); } }
+.mark { width: 19px; height: 21px; transition: transform .3s cubic-bezier(.3,1.6,.5,1); }
+.brand:hover .mark { transform: rotate(-10deg); }
+.eyes ellipse { transform-box: fill-box; transform-origin: center; }
+.blink .eyes ellipse { animation: blink-eye .18s ease-in-out; }
+@keyframes blink-eye { 50% { transform: scaleY(.1); } }
+.wiggle .mascot { animation: wiggle .6s ease-in-out 3; }
+@keyframes wiggle { 25% { transform: rotate(-12deg); } 75% { transform: rotate(10deg); } }
 .nav-links { display: flex; align-items: center; gap: 28px; font-size: 15px; }
 .nav-links a:not(.btn) { color: var(--ink); opacity: .85; transition: opacity .15s; }
 .nav-links a:not(.btn):hover { opacity: 1; }
@@ -106,20 +108,22 @@ h1, h2, h3 { font-weight: 400; }
 .hero { grid-template-columns: minmax(340px, 4fr) 9fr; min-height: calc(100svh - 64px - var(--gap)); }
 .hero-intro { padding: var(--pad) clamp(28px, 4vw, 56px); display: flex; flex-direction: column; justify-content: flex-end; }
 .appicon {
-  width: 76px; height: 76px; border-radius: 18px; background: var(--ink); display: grid; place-items: center;
-  box-shadow: 0 1px 0 rgba(255,255,255,.12) inset, 0 12px 28px -10px rgba(0,0,0,.45);
+  width: 76px; height: 76px; border-radius: 18px; background: linear-gradient(#fff, #eeebe4); display: grid; place-items: center; color: var(--ink);
+  box-shadow: 0 0 0 .5px rgba(17,17,20,.08), 0 1px 0 #fff inset, 0 14px 30px -12px rgba(30,20,60,.35);
   margin-bottom: 40px; cursor: pointer; transition: transform .2s;
 }
 .appicon:hover { transform: rotate(-4deg) scale(1.03); }
-.appicon svg { width: 40px; height: 40px; }
-h1 { font-size: clamp(40px, 3.6vw, 58px); line-height: 1.04; letter-spacing: -.045em; }
+.appicon .mascot { width: 40px; height: 46px; overflow: visible; }
+.appicon .eyes { transition: transform .12s ease-out; }
+.appicon .mascot { transform-origin: 50% 60%; }
+h1 { font-size: clamp(38px, 3.3vw, 54px); line-height: 1.04; letter-spacing: -.045em; }
 h1 span { display: block; color: var(--grey); }
 .hero-cta { display: flex; gap: 10px; margin-top: 36px; flex-wrap: wrap; }
 .platforms { display: flex; gap: 18px; margin-top: 36px; font: 13px var(--mono); color: var(--grey); }
 
 /* desktop demo */
 .desk {
-  container-type: inline-size; background: #dcdfd8;
+  container-type: inline-size; background: #e6e2d8;
   display: grid; place-items: center; min-height: 520px;
 }
 .desk::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 1px 1px, rgba(0,0,0,.07) 1px, transparent 0) 0 0 / 22px 22px; }
@@ -151,7 +155,7 @@ h1 span { display: block; color: var(--grey); }
 .sheet small { display: block; color: #8a8c86; font-size: 1.2cqw; margin-top: .4cqw; }
 .sheet div { display: flex; justify-content: center; gap: .8cqw; margin-top: 1.6cqw; }
 .sheet span { padding: .4cqw 1.4cqw; border-radius: .6cqw; background: #ececea; font-size: 1.25cqw; }
-.sheet span.pri { background: var(--agent); color: #fff; }
+.sheet span.pri { background: #2f6bf2; color: #fff; }
 .sheet span.pressed { filter: brightness(.85); }
 
 .you { right: 5%; top: 18%; width: 34%; height: 46%; }
@@ -175,7 +179,7 @@ h1 span { display: block; color: var(--grey); }
   position: absolute; left: 0; top: 0; width: 2.2cqw; z-index: 5; pointer-events: none;
   transition: transform .7s cubic-bezier(.45,.05,.2,1); transform: translate(70cqw, 60cqw);
 }
-.agent-cursor svg { width: 100%; display: block; filter: drop-shadow(0 .3cqw .4cqw rgba(0,0,0,.25)); }
+.agent-cursor svg { width: 100%; display: block; overflow: visible; filter: drop-shadow(0 .3cqw .4cqw rgba(30,20,60,.3)); }
 .agent-cursor em { position: absolute; left: 1.8cqw; top: 2cqw; font: normal 500 1.1cqw var(--sans); background: var(--agent); color: #fff; padding: .2cqw .7cqw; border-radius: 99px; white-space: nowrap; }
 .agent-cursor.click svg { transform: scale(.85); transition: transform .1s; }
 .desk-note {
@@ -250,7 +254,7 @@ h1 span { display: block; color: var(--grey); }
 .app span { display: flex; align-items: center; gap: 6px; font: 11px var(--mono); color: var(--grey); }
 .app span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #c9cac5; transition: background .2s; }
 .app.busy span::before { background: var(--agent); }
-.app.busy { box-shadow: 0 0 0 1px #c9d7fb; }
+.app.busy { box-shadow: 0 0 0 1px rgba(109,74,255,.35); }
 .app.done span::before { background: #5aa45a; }
 .fleet-stats { display: flex; gap: 28px; margin-top: 28px; justify-content: center; font: 13px var(--mono); color: var(--grey); flex-wrap: wrap; }
 .fleet-stats b { color: var(--ink); font-weight: 500; }
@@ -358,8 +362,8 @@ main, footer, .nav { transition: filter .6s; }
 
 <header class="nav" id="nav">
   <a class="brand" href="#" id="brand" aria-label="Hush">
-    <svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75"/><rect x="2" y="16" width="8" height="5.5" rx="2.75"/></svg>
-    Hush
+    <svg class="mark" viewBox="-20 -20 1581 1734" aria-hidden="true"><path fill="currentColor" d="M298.90,175.80A160.00,160.00 0 0 0 60.22,341.50L219.04,1242.24A180.00,180.00 0 0 0 532.45,1328.73L579.64,1274.16A80.00,80.00 0 0 1 706.12,1281.25L905.43,1571.85A150.00,150.00 0 0 0 1112.37,1611.80L1232.61,1531.60A150.00,150.00 0 0 0 1271.28,1319.41L1112.60,1098.10A80.00,80.00 0 0 1 1163.73,972.70L1113.23,981.60A160.00,160.00 0 0 0 1166.56,686.12Z"/><g class="eyes" fill="var(--eye)"><ellipse cx="481.3" cy="829.0" rx="95.0" ry="135.0" transform="rotate(-10 481.3 829.0)"/><ellipse cx="806.3" cy="771.7" rx="95.0" ry="135.0" transform="rotate(-10 806.3 771.7)"/></g></svg>
+    hush
   </a>
   <nav class="nav-links">
     <a href="https://github.com/OgnjenAdzic28/hush/releases" class="ext">Releases</a>
@@ -374,9 +378,9 @@ main, footer, .nav { transition: filter .6s; }
   <section class="row hero">
     <div class="tile hero-intro">
       <div class="appicon" id="appicon" role="img" aria-label="Hush icon">
-        <svg viewBox="0 0 24 24" fill="#fff"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75" opacity=".75"/><rect x="2" y="16" width="8" height="5.5" rx="2.75" opacity=".5"/></svg>
+        <svg class="mascot" viewBox="-20 -20 1581 1734" aria-hidden="true"><path fill="currentColor" d="M298.90,175.80A160.00,160.00 0 0 0 60.22,341.50L219.04,1242.24A180.00,180.00 0 0 0 532.45,1328.73L579.64,1274.16A80.00,80.00 0 0 1 706.12,1281.25L905.43,1571.85A150.00,150.00 0 0 0 1112.37,1611.80L1232.61,1531.60A150.00,150.00 0 0 0 1271.28,1319.41L1112.60,1098.10A80.00,80.00 0 0 1 1163.73,972.70L1113.23,981.60A160.00,160.00 0 0 0 1166.56,686.12Z"/><g class="eyes" fill="var(--eye)"><ellipse cx="481.3" cy="829.0" rx="95.0" ry="135.0" transform="rotate(-10 481.3 829.0)"/><ellipse cx="806.3" cy="771.7" rx="95.0" ry="135.0" transform="rotate(-10 806.3 771.7)"/></g></svg>
       </div>
-      <h1>Meet Hush. <span>Computer use for AI agents.</span></h1>
+      <h1>Meet Hush. <span>Computer use for any agent. In the background.</span></h1>
       <div class="hero-cta">
         <a class="btn btn-dark" href="#install"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14M6 12l6 6 6-6"/></svg>Install</a>
         <a class="btn btn-soft" href="https://github.com/OgnjenAdzic28/hush">GitHub</a>
@@ -398,7 +402,7 @@ main, footer, .nav { transition: filter .6s; }
           <div class="you-body"><div class="ln w8"></div><div class="ln w6"></div><div class="ln w8"></div><div class="ln w4"></div><div class="ln w6"></div></div>
         </div>
         <pre class="log" id="log"></pre>
-        <div class="agent-cursor" id="acur"><svg viewBox="0 0 20 24"><path d="M2 2l15 11.5-6.6.9 3.8 7.4-3 1.5-3.8-7.5L2 20.5z" fill="#2f6bf2" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><em>agent</em></div>
+        <div class="agent-cursor" id="acur"><svg viewBox="-1 -1 12 21"><defs><linearGradient id="agv" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#8569ff"/><stop offset="1" stop-color="#5a37f4"/></linearGradient></defs><path d="M6.15,5.95L2.20,2.13A1.3,1.3 0 0 0 0.00,3.07L0.00,13.23A1.5,1.5 0 0 0 2.50,14.34L3.38,13.55A0.7,0.7 0 0 1 4.49,13.79L6.31,17.99A1,1 0 0 0 7.61,18.51L8.38,18.19A1,1 0 0 0 8.91,16.88L7.21,12.87A0.7,0.7 0 0 1 7.86,11.90L8.59,11.90A1.5,1.5 0 0 0 9.64,9.32Z" fill="url(#agv)" stroke="#fff" stroke-width=".9" stroke-linejoin="round" paint-order="stroke"/></svg><em>agent</em></div>
       </div>
       <div class="desk-note">Your pointer stays yours. The agent has its own.</div>
     </div>
@@ -497,7 +501,7 @@ main, footer, .nav { transition: filter .6s; }
   <!-- closing -->
   <section id="install">
     <div class="closing">
-      <div class="appicon" role="img" aria-label="Hush icon"><svg viewBox="0 0 24 24" fill="#fff"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75" opacity=".75"/><rect x="2" y="16" width="8" height="5.5" rx="2.75" opacity=".5"/></svg></div>
+      <div class="appicon" role="img" aria-label="Hush icon"><svg class="mascot" viewBox="-20 -20 1581 1734" aria-hidden="true"><path fill="currentColor" d="M298.90,175.80A160.00,160.00 0 0 0 60.22,341.50L219.04,1242.24A180.00,180.00 0 0 0 532.45,1328.73L579.64,1274.16A80.00,80.00 0 0 1 706.12,1281.25L905.43,1571.85A150.00,150.00 0 0 0 1112.37,1611.80L1232.61,1531.60A150.00,150.00 0 0 0 1271.28,1319.41L1112.60,1098.10A80.00,80.00 0 0 1 1163.73,972.70L1113.23,981.60A160.00,160.00 0 0 0 1166.56,686.12Z"/><g class="eyes" fill="var(--eye)"><ellipse cx="481.3" cy="829.0" rx="95.0" ry="135.0" transform="rotate(-10 481.3 829.0)"/><ellipse cx="806.3" cy="771.7" rx="95.0" ry="135.0" transform="rotate(-10 806.3 771.7)"/></g></svg></div>
       <h2>Give your agent a computer</h2>
       <div class="btns">
         <a class="btn btn-soft btn-lg" href="https://github.com/OgnjenAdzic28/hush#install">Docs</a>
@@ -514,8 +518,8 @@ main, footer, .nav { transition: filter .6s; }
 
 <footer>
   <a class="brand" href="#">
-    <svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75"/><rect x="2" y="16" width="8" height="5.5" rx="2.75"/></svg>
-    Hush
+    <svg class="mark" viewBox="-20 -20 1581 1734" aria-hidden="true"><path fill="currentColor" d="M298.90,175.80A160.00,160.00 0 0 0 60.22,341.50L219.04,1242.24A180.00,180.00 0 0 0 532.45,1328.73L579.64,1274.16A80.00,80.00 0 0 1 706.12,1281.25L905.43,1571.85A150.00,150.00 0 0 0 1112.37,1611.80L1232.61,1531.60A150.00,150.00 0 0 0 1271.28,1319.41L1112.60,1098.10A80.00,80.00 0 0 1 1163.73,972.70L1113.23,981.60A160.00,160.00 0 0 0 1166.56,686.12Z"/><g class="eyes" fill="var(--eye)"><ellipse cx="481.3" cy="829.0" rx="95.0" ry="135.0" transform="rotate(-10 481.3 829.0)"/><ellipse cx="806.3" cy="771.7" rx="95.0" ry="135.0" transform="rotate(-10 806.3 771.7)"/></g></svg>
+    hush
   </a>
   <div class="rule"></div>
   <nav>
@@ -688,16 +692,33 @@ addEventListener('keydown', e => {
   }
 });
 
-// Click the icon five times and the bars start to hum.
+// Click the icon five times and Hush wiggles.
 let taps = 0, tapT;
 $('#appicon').addEventListener('click', () => {
   taps++; clearTimeout(tapT); tapT = setTimeout(() => taps = 0, 900);
   if (taps === 5) {
-    taps = 0; $('#brand').classList.add('eq');
-    toast('Hmm hmm hmm.');
-    setTimeout(() => $('#brand').classList.remove('eq'), 2600);
+    taps = 0; $('#appicon').classList.add('wiggle');
+    toast('Hey, that tickles.');
+    setTimeout(() => $('#appicon').classList.remove('wiggle'), 1900);
   }
 });
+
+// Hush keeps an eye on you: the icons blink now and then, and the big ones look at your pointer.
+const icons = document.querySelectorAll('.appicon');
+function blinkLoop() {
+  setTimeout(() => {
+    document.querySelectorAll('.mark, .appicon').forEach(el => { el.classList.add('blink'); setTimeout(() => el.classList.remove('blink'), 200); });
+    blinkLoop();
+  }, 2800 + Math.random() * 4200);
+}
+if (!reduced) {
+  blinkLoop();
+  addEventListener('pointermove', e => icons.forEach(ic => {
+    const r = ic.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy) || 1, k = Math.min(d / 300, 1) * 70;
+    ic.querySelector('.eyes').style.transform = `translate(${dx / d * k}px, ${dy / d * k}px)`;
+  }), { passive: true });
+}
 
 console.log('%cHi.%c Try typing "hush" on the page.', 'font-weight:600', '');
 </script>
