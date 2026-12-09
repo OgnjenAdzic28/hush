@@ -69,7 +69,10 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
             if user_switched_here(pid) {
                 guard(&AGENTS).retain(|&p| p != pid);
                 users_switched_to(pid);
-            } else {
+            } else if crate::private::front_pid() == Some(pid) {
+                // Unless the app's own Accessibility event gave it back already
+                // (`agents_app_activated`): a second round would hand the keys
+                // to the user's earlier apps again, 20 to 80 ms later.
                 give_back();
             }
             return;
