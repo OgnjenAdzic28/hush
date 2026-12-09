@@ -27,6 +27,9 @@ use objc2_vision::{
 };
 
 use crate::capture;
+use hush_core::glyphs::Atlas;
+use hush_core::pixels::{self, Gray};
+use objc2_core_graphics::CGImage;
 
 /// One label seen in the window.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,27 +54,24 @@ impl Seen {
 /// Labels this short are mostly icons misread as letters.
 const MIN_CHARS: usize = 2;
 
-/// The text in the window, in reading order (rows top to bottom, then left
-/// to right).
-pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Vec<Seen>> {
+/// What the window's pixels show: its labels, in reading order (rows top to
+/// bottom, then left to right), and its tables, whose cells hold the labels
+/// inside them.
+pub(crate) struct Read {
+    pub(crate) labels: Vec<Seen>,
+    pub(crate) tables: Vec<SeenTable>,
+}
+
+/// A table drawn in the window: its rows top to bottom, the first being its
+/// header when it has one, each with its cells left to right.
+pub(crate) struct SeenTable {
+    pub(crate) frame: Rect,
+    pub(crate) rows: Vec<Vec<Seen>>,
+}
+
+pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Read> {
     let (width, height) = ((frame.w * 2.0) as usize, (frame.h * 2.0) as usize);
-    let found = capture::with_picture(window_id, width, height, |image| {
-        let request = VNRecognizeTextRequest::new();
-        request.setRecognitionLevel(VNRequestTextRecognitionLevel::Fast);
-        request.setUsesLanguageCorrection(false);
-        // SAFETY: a live image and an empty options dictionary.
-        let handler = unsafe {
-            VNImageRequestHandler::initWithCGImage_options(
-                VNImageRequestHandler::alloc(),
-                image,
-                &NSDictionary::new(),
-            )
-        };
-        let as_request: Retained<VNRequest> =
-            Retained::into_super(Retained::into_super(request.clone()));
-        handler
-            .performRequests_error(&NSArray::from_retained_slice(&[as_request]))
-            .map_err(|e| Error::Failed(format!("text recognition failed: {e}")))?;
+    let found = capture::with_picture(window_id, width, height, |image, gray| {
         let to_points = |b: CGRect| Rect {
             // Normalized, with the origin at the bottom left.
             x: b.origin.x * frame.w,
@@ -79,26 +79,169 @@ pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Vec<Seen>> {
             w: b.size.width * frame.w,
             h: b.size.height * frame.h,
         };
-        let mut seen = Vec::new();
-        for observation in request.results().into_iter().flatten() {
+        let mut labels = Vec::new();
+        // Kept for table cells only: alone, they're mostly icons.
+        let mut singles = Vec::new();
+        // Each word read, in the picture's pixels: the window's own letters.
+        let full = Gray::new(width, height, gray);
+        let mut atlas = Atlas::default();
+        for observation in recognize(image, VNRequestTextRecognitionLevel::Fast)? {
             let Some(best) = observation.topCandidates(1).firstObject() else {
                 continue;
             };
             // SAFETY: a plain getter on a live observation.
             let line = to_points(unsafe { observation.boundingBox() });
-            let words: Vec<(String, Rect)> = words(&best)
+            let raw = words(&best);
+            if let Some(full) = &full {
+                for (word, b) in &raw {
+                    let px = |v: f64, size: usize| (v * size as f64).round().max(0.0) as usize;
+                    let (x, w) = (px(b.origin.x, width), px(b.size.width, width));
+                    let (y, h) = (
+                        px(1.0 - b.origin.y - b.size.height, height),
+                        px(b.size.height, height),
+                    );
+                    // A little wider than the word's box, which can clip its first and last letter.
+                    let columns = pixels::Span {
+                        start: x.saturating_sub(3),
+                        end: x + w + 3,
+                    };
+                    let rows = pixels::Span {
+                        start: y.saturating_sub(2),
+                        end: y + h + 2,
+                    };
+                    atlas.learn(full, columns, rows, word);
+                }
+            }
+            let words: Vec<(String, Rect)> = raw
                 .into_iter()
                 .map(|(word, b)| (word, to_points(b)))
                 .collect();
             for (text, frame) in split_at_gaps(words, line) {
-                if text.chars().filter(|c| c.is_alphanumeric()).count() >= MIN_CHARS {
-                    seen.push(Seen { text, frame });
+                match text.chars().filter(|c| c.is_alphanumeric()).count() {
+                    n if n >= MIN_CHARS => labels.push(Seen { text, frame }),
+                    1 => singles.push(Seen { text, frame }),
+                    _ => {}
                 }
             }
         }
-        Ok(seen)
+        let tables = match &full {
+            Some(full) => tables(full, &atlas, &mut labels, &singles),
+            None => Vec::new(),
+        };
+        Ok::<_, Error>((labels, tables))
     })??;
-    Ok(in_reading_order(found))
+    Ok(Read {
+        labels: in_reading_order(found.0),
+        tables: found.1,
+    })
+}
+
+/// The tables in the picture (`gray`, at twice the window's size), each cell
+/// holding the labels whose middle is inside it, which leave `labels`. A cell
+/// with something drawn in it and no label (a single character) is read on
+/// its own.
+fn tables(
+    full: &Gray<'_>,
+    atlas: &Atlas,
+    labels: &mut Vec<Seen>,
+    singles: &[Seen],
+) -> Vec<SeenTable> {
+    let (width, height) = (full.width(), full.height());
+    let gray = full.pixels();
+    // At the window's own size the search is four times as quick. Each pixel
+    // keeps the darkest of its four: averaged, GnuCash's one-pixel column
+    // lines faded below what counts as a line, and two columns went missing.
+    let (half_w, half_h) = (width / 2, height / 2);
+    let mut half = vec![0u8; half_w * half_h];
+    for y in 0..half_h {
+        for x in 0..half_w {
+            let at = |dx: usize, dy: usize| gray[(2 * y + dy) * width + 2 * x + dx];
+            half[y * half_w + x] = at(0, 0).min(at(1, 0)).min(at(0, 1)).min(at(1, 1));
+        }
+    }
+    let Some(picture) = Gray::new(half_w, half_h, &half) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for table in pixels::tables(&picture, 1.0) {
+        let span = |s: &pixels::Span| (s.start as f64, s.len() as f64);
+        let mut rows = Vec::new();
+        for row in &table.rows {
+            let mut cells = Vec::new();
+            for column in &table.columns {
+                let ((x, w), (y, h)) = (span(column), span(row));
+                let cell = Rect { x, y, w, h };
+                let inside = |seen: &Seen| {
+                    let (cx, cy) = (
+                        seen.frame.x + seen.frame.w / 2.0,
+                        seen.frame.y + seen.frame.h / 2.0,
+                    );
+                    cx >= cell.x && cx < cell.x + cell.w && cy >= cell.y && cy < cell.y + cell.h
+                };
+                let mut text: Vec<String> = Vec::new();
+                labels.retain(|label| {
+                    let keep = !inside(label);
+                    if !keep {
+                        text.push(label.text.clone());
+                    }
+                    keep
+                });
+                if text.is_empty() {
+                    text.extend(singles.iter().filter(|s| inside(s)).map(|s| s.text.clone()));
+                }
+                if text.is_empty() && pixels::has_ink(&picture, *column, *row) {
+                    // Inside the grid lines, in the full picture.
+                    let twice = |s: &pixels::Span| pixels::Span {
+                        start: 2 * s.start + 4,
+                        end: (2 * s.end).saturating_sub(4),
+                    };
+                    text.extend(atlas.read(full, twice(column), twice(row)));
+                }
+                cells.push(Seen {
+                    text: text.join(" "),
+                    frame: cell,
+                });
+            }
+            rows.push(cells);
+        }
+        let (first, last) = (table.columns[0], table.columns[table.columns.len() - 1]);
+        let (top, bottom) = (table.rows[0], table.rows[table.rows.len() - 1]);
+        found.push(SeenTable {
+            frame: Rect {
+                x: first.start as f64,
+                y: top.start as f64,
+                w: (last.end - first.start) as f64,
+                h: (bottom.end - top.start) as f64,
+            },
+            rows,
+        });
+    }
+    found
+}
+
+/// Text recognition on `image`, without language correction (interface text
+/// is codes and numbers as much as words).
+fn recognize(
+    image: &CGImage,
+    level: VNRequestTextRecognitionLevel,
+) -> Result<Vec<Retained<objc2_vision::VNRecognizedTextObservation>>> {
+    let request = VNRecognizeTextRequest::new();
+    request.setRecognitionLevel(level);
+    request.setUsesLanguageCorrection(false);
+    // SAFETY: a live image and an empty options dictionary.
+    let handler = unsafe {
+        VNImageRequestHandler::initWithCGImage_options(
+            VNImageRequestHandler::alloc(),
+            image,
+            &NSDictionary::new(),
+        )
+    };
+    let as_request: Retained<VNRequest> =
+        Retained::into_super(Retained::into_super(request.clone()));
+    handler
+        .performRequests_error(&NSArray::from_retained_slice(&[as_request]))
+        .map_err(|e| Error::Failed(format!("text recognition failed: {e}")))?;
+    Ok(request.results().map(|r| r.to_vec()).unwrap_or_default())
 }
 
 /// Each word of a recognized line with its normalized box. Vision returns
