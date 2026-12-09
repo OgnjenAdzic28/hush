@@ -305,6 +305,8 @@ unsafe extern "C-unwind" fn callback(
                 return;
             }
             let found = if notification == "AXApplicationActivated" {
+                // First: everything after it may wait on the app.
+                crate::workspace::agents_app_activated(*pid);
                 crate::lane::user_switched_to(*pid);
                 // The element is the app; its windows are on screen now.
                 Element::from_raw(element).elements("AXWindows")

@@ -74,7 +74,7 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
             }
             return;
         }
-        *guard(&USER_FRONT) = Some(pid);
+        set_user_front(pid);
         // An app can activate itself (LibreOffice and some Electron apps do as they open); only
         // a switch the user made makes it theirs or calls its windows back from the lane.
         if user_was_active() {
@@ -114,7 +114,7 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
 }
 
 fn users_switched_to(pid: i32) {
-    *guard(&USER_FRONT) = Some(pid);
+    set_user_front(pid);
     let mut users = lock();
     if !users.contains(&pid) {
         users.push(pid);
@@ -132,6 +132,28 @@ static AGENTS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
 /// The app the user last had in front, which gets it back when an agent's app takes it.
 static USER_FRONT: Mutex<Option<i32>> = Mutex::new(None);
+
+/// The user's apps before that one, most recent first: where Cmd-Tab should
+/// take them next.
+static USER_BEFORE: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+
+/// How many of the user's earlier apps keep their place ahead of an agent's
+/// app in the app order.
+const KEPT_AHEAD: usize = 3;
+
+fn set_user_front(pid: i32) {
+    let mut front = guard(&USER_FRONT);
+    if *front != Some(pid) {
+        let mut before = guard(&USER_BEFORE);
+        before.retain(|&p| p != pid);
+        if let Some(old) = *front {
+            before.retain(|&p| p != old);
+            before.insert(0, old);
+        }
+        before.truncate(KEPT_AHEAD);
+        *front = Some(pid);
+    }
+}
 
 /// How long an app Hush opened may take to start its process.
 const EXPECT_LIMIT: Duration = Duration::from_secs(60);
@@ -179,12 +201,53 @@ fn same_path(a: &str, b: &str) -> bool {
     real(a.trim_end_matches('/')) == real(b.trim_end_matches('/'))
 }
 
+/// An agent's app `pid` says it became active (its own Accessibility event,
+/// on the observer thread). Unless the user just switched to it, the user's
+/// app goes back in front at once. NSWorkspace reports the same switch later,
+/// on the main run loop: GnuCash held the front for 20 to 80 ms that way each
+/// time it opened a dialog (GTK activates its app to show one).
+pub(crate) fn agents_app_activated(pid: i32) {
+    if is_agents(pid) && !user_switched_here(pid) {
+        give_back();
+    }
+}
+
 /// Puts the user's app back in front after an agent's app took it.
+///
+/// Taking the front, even for a few milliseconds, put the agent's app right
+/// behind the user's in the app order, where Cmd-Tab goes: the user's next
+/// Cmd-Tab landed on it, Hush gave the front back, and the user couldn't
+/// reach their previous app (GnuCash and LibreOffice in the bench, while the
+/// user switched between Aside and Discord). So the user's earlier apps are
+/// made active first, oldest first and without bringing their windows
+/// forward, which puts them back ahead of it. About 2 ms each.
 fn give_back() {
-    let Some(pid) = *guard(&USER_FRONT) else {
+    let Some(front) = *guard(&USER_FRONT) else {
         return;
     };
-    if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+    let mut before = guard(&USER_BEFORE).clone();
+    // The user may not have switched apps since Hush started: the apps of the
+    // frontmost windows on their screens fill in.
+    if before.len() < KEPT_AHEAD {
+        for window in crate::server::windows(crate::server::Which::OnScreen) {
+            if before.len() >= KEPT_AHEAD {
+                break;
+            }
+            if window.is_document_sized() && window.pid != front && !before.contains(&window.pid) {
+                before.push(window.pid);
+            }
+        }
+    }
+    for &pid in before.iter().rev() {
+        if pid != front
+            && !is_agents(pid)
+            && is_users(pid)
+            && NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some()
+        {
+            crate::private::activate_without_windows(pid);
+        }
+    }
+    if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(front) {
         app.activateWithOptions(NSApplicationActivationOptions::empty());
     }
 }
