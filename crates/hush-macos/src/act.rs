@@ -315,7 +315,15 @@ fn type_into_field(
     let pid = target.pid()?;
     with_keys(target, app_element, || {
         keys::post_combo(pid, KeyCombo::parse("cmd+a").expect("a key combo"), 1);
-        keys::post_text(pid, value);
+        if value.is_empty() {
+            keys::post_combo(
+                pid,
+                KeyCombo::parse("forwarddelete").expect("a key name"),
+                1,
+            );
+        } else {
+            keys::post_text(pid, value);
+        }
     })?;
     if reads_back(element, value) || reads_back(&text, value) {
         Ok(())
