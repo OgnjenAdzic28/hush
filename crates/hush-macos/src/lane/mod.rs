@@ -331,7 +331,15 @@ fn keep_out_of_sight(pid: i32) {
             .iter()
             .filter(|w| w.pid == pid && w.is_document_sized())
             .map(|w| {
-                !lane.is_some_and(|bounds| within(CGPoint { x: w.x + 1.0, y: w.y + 1.0 }, bounds))
+                !lane.is_some_and(|bounds| {
+                    within(
+                        CGPoint {
+                            x: w.x + 1.0,
+                            y: w.y + 1.0,
+                        },
+                        bounds,
+                    )
+                })
             })
             .collect();
         if shown.contains(&true) {
