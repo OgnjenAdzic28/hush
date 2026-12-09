@@ -110,7 +110,9 @@ pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Read> {
         let (labels, singles, atlas) = match cached {
             // The same picture: the same text.
             Some(c) if c.tiles == tiles => (c.labels, c.singles, c.atlas),
-            Some(c) => match changed_band(&c.tiles, &tiles, width, height) {
+            Some(c) => match changed_band(&c.tiles, &tiles, width, height)
+                .and_then(|band| whole_lines(band, &c.labels, &c.singles, height))
+            {
                 Some((top, bottom)) => {
                     // Points, as labels are.
                     let (band_top, band_bottom) = (top as f64 / 2.0, bottom as f64 / 2.0);
@@ -178,6 +180,37 @@ fn changed_band(
     let (first, last) = (*rows.iter().min()?, *rows.iter().max()?);
     let top = first.saturating_sub(1) * pixels::TILE;
     let bottom = ((last + 2) * pixels::TILE).min(height);
+    ((bottom - top) as f64 <= height as f64 * BAND_LIMIT).then_some((top, bottom))
+}
+
+/// The band widened until no known label crosses its edges: a tile line can
+/// cut through a line of text in an unchanged row next to the change, and
+/// that line, dropped from the cache, would be read again cut in half.
+/// `None` when it grows past `BAND_LIMIT`.
+fn whole_lines(
+    (mut top, mut bottom): (usize, usize),
+    labels: &[Seen],
+    singles: &[Seen],
+    height: usize,
+) -> Option<(usize, usize)> {
+    loop {
+        let (mut grew_top, mut grew_bottom) = (top, bottom);
+        for seen in labels.iter().chain(singles) {
+            // Pixels at twice the window's size, a pixel more each side.
+            let first = (seen.frame.y * 2.0).floor().max(0.0) as usize;
+            let last = ((seen.frame.y + seen.frame.h) * 2.0).ceil() as usize + 1;
+            if first < top && last > top {
+                grew_top = grew_top.min(first.saturating_sub(1));
+            }
+            if first < bottom && last > bottom {
+                grew_bottom = grew_bottom.max(last.min(height));
+            }
+        }
+        if (grew_top, grew_bottom) == (top, bottom) {
+            break;
+        }
+        (top, bottom) = (grew_top, grew_bottom);
+    }
     ((bottom - top) as f64 <= height as f64 * BAND_LIMIT).then_some((top, bottom))
 }
 
@@ -474,6 +507,27 @@ fn in_reading_order(mut seen: Vec<Seen>) -> Vec<Seen> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_band_grows_to_take_whole_lines_of_text() {
+        // A label from y 30 to 44 points is 60 to 88 pixels: the band 64..128
+        // cuts it, so it grows to start above it.
+        let label = Seen {
+            text: "Orchard".into(),
+            frame: Rect {
+                x: 0.0,
+                y: 30.0,
+                w: 50.0,
+                h: 14.0,
+            },
+        };
+        assert_eq!(
+            whole_lines((64, 128), std::slice::from_ref(&label), &[], 1000),
+            Some((59, 128))
+        );
+        // One entirely outside the band changes nothing.
+        assert_eq!(whole_lines((96, 128), &[label], &[], 1000), Some((96, 128)));
+    }
 
     fn at(text: &str, x: f64, y: f64) -> Seen {
         Seen {
