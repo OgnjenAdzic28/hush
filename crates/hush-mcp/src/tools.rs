@@ -58,7 +58,8 @@ pub(crate) fn list() -> Value {
                 "properties": {
                     "app": {"type": "string"},
                     "steps": {"type": "array", "items": {"type": "string"}},
-                    "window": {"type": "string"}
+                    "window": {"type": "string"},
+                    "see": {"type": "boolean", "description": "Also return a screenshot of the window after the steps, instead of calling see"}
                 },
                 "required": ["app", "steps"]
             }
@@ -159,11 +160,21 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
         }
         "act" => {
             let steps = strings(args, "steps")?;
-            text(
-                engine
-                    .act(app()?, string("window"), &steps)
-                    .map_err(|e| e.to_string())?,
-            )
+            let report = engine
+                .act(app()?, string("window"), &steps)
+                .map_err(|e| e.to_string())?;
+            if args.get("see").and_then(Value::as_bool) != Some(true) {
+                return text(report);
+            }
+            // One call instead of two for an app the outline can't read
+            // (a canvas, GTK): agents look after nearly every step there.
+            match engine.see(app()?, string("window"), None, 960) {
+                Ok(image) => Ok(json!([
+                    {"type": "text", "text": report},
+                    {"type": "image", "data": base64::encode(&image.jpeg), "mimeType": "image/jpeg"}
+                ])),
+                Err(error) => text(format!("{report}# no screenshot: {error}\n")),
+            }
         }
         "timeline" => {
             let events = strings(args, "events")?;

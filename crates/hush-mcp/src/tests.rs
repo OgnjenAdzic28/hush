@@ -123,8 +123,17 @@ fn a_session_initializes_lists_tools_and_calls_them() {
             "timeline",
             json!({"app": "Notes", "events": ["0 tap a", "x up a"]}),
         ),
+        call(
+            8,
+            "act",
+            json!({"app": "Notes", "steps": ["click b1"], "see": true}),
+        ),
     ]);
-    assert_eq!(replies.len(), 7, "the notification gets no reply");
+    assert_eq!(replies.len(), 8, "the notification gets no reply");
+    let seen = &replies[7]["result"]["content"];
+    assert!(seen[0]["text"].as_str().unwrap().starts_with("# 1/1 steps"));
+    assert_eq!(seen[1]["type"], "image");
+    assert_eq!(seen[1]["data"], "/9j/");
     assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
     let names: Vec<&str> = replies[1]["result"]["tools"]
         .as_array()
