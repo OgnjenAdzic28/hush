@@ -300,14 +300,24 @@ pub(crate) fn agents_app_started(pid: i32) {
 /// bench trial). If no window has come by the time one should have, the
 /// display closes again.
 pub(crate) fn prepare() {
+    *lock(&STARTING) += 1;
     thread::spawn(|| {
-        let Ok(bounds) = bounds() else { return };
+        let made = bounds();
         // A deadline, not a settle wait: the app's windows are parked by
         // `agents_app_started` as they come, and an empty lane must not stay.
         thread::sleep(FIRST_WINDOW);
-        close_if_empty(bounds, &[]);
+        *lock(&STARTING) -= 1;
+        if let Ok(bounds) = made {
+            close_if_empty(bounds, &[]);
+        }
     });
 }
+
+/// Apps starting for an agent whose windows the lane is waiting for. While
+/// there are any, an empty lane stays: closed when some other app quit, it
+/// had to be made again as their windows showed, and they stayed on the
+/// user's screen for that second.
+static STARTING: Mutex<usize> = Mutex::new(0);
 
 /// Hides an agent's starting app whenever a window of it is on the user's
 /// screens, until its windows are in the lane.
@@ -681,8 +691,10 @@ static RECOVERING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// waits until the server has them elsewhere too.
 fn close_if_empty(bounds: Rect, left: &[u32]) {
     let empty = |lane: &Option<Lane>| {
-        lane.as_ref()
-            .is_some_and(|lane| lane.parked.is_empty() && lane.hidden.is_empty())
+        *lock(&STARTING) == 0
+            && lane
+                .as_ref()
+                .is_some_and(|lane| lane.parked.is_empty() && lane.hidden.is_empty())
     };
     if !state().is_ok_and(|lane| empty(&lane)) {
         return;
