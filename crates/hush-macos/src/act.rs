@@ -410,7 +410,11 @@ fn type_text(
     // macOS 27.2), so it always gets keys.
     // Some accept it and do nothing (LibreOffice), so the insert counts only
     // once the field's value changes.
+    // Tab and newline are keys a person presses, which move to the next cell
+    // or field; inserted, they land in the field as characters (an agent's
+    // whole spreadsheet row went into one LibreOffice cell).
     if !apps::is_chromium(target.app)
+        && !text.contains(['\t', '\n', '\r'])
         && let Some(field) = &field
     {
         let before = field.string("AXValue");
