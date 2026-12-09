@@ -145,6 +145,13 @@ impl<H: Clone + Eq + Hash> RefTable<H> {
             }
             let parent = nearest_included_ref(snapshot, &refs, index);
             let name = names[index].as_deref().unwrap_or(&node.name);
+            // A field named after its own text (LibreOffice's Name Box is
+            // named "C2" while it holds C2) is the same field whatever it
+            // holds: rebuilt with a new value, it keeps its ref.
+            let name = match node.value.as_deref() {
+                Some(value) if value == name && holds_text(node.role) => "",
+                _ => name,
+            };
             let ordinal = ordinals.entry((parent, node.role, name)).or_insert(0);
             *ordinal += 1;
             let signature = Signature {
@@ -210,6 +217,13 @@ impl<H: Clone + Eq + Hash> RefTable<H> {
     }
 }
 
+fn holds_text(role: Role) -> bool {
+    matches!(
+        role,
+        Role::TextField | Role::TextArea | Role::SearchField | Role::ComboBox
+    )
+}
+
 fn nearest_included_ref<H>(
     snapshot: &Snapshot<H>,
     refs: &[Option<Ref>],
@@ -265,6 +279,22 @@ mod tests {
             node(2, Role::Button, "Save", Some(0)),
         ]);
         assert_eq!(refs_of(&mut table, &second), ["e1", "b2", "b1"]);
+    }
+
+    #[test]
+    fn a_field_named_after_its_text_keeps_its_ref_when_rebuilt_with_new_text() {
+        let field = |handle, text: &str| {
+            let mut field = node(handle, Role::TextArea, text, Some(0));
+            field.value = Some(text.to_owned());
+            field
+        };
+        let mut table = RefTable::default();
+        let first = snapshot(vec![node(1, Role::Window, "W", None), field(2, "A1")]);
+        assert_eq!(refs_of(&mut table, &first), ["e1", "t1"]);
+
+        // The app replaced the field when it moved to another cell.
+        let moved = snapshot(vec![node(1, Role::Window, "W", None), field(3, "C2")]);
+        assert_eq!(refs_of(&mut table, &moved), ["e1", "t1"]);
     }
 
     #[test]
