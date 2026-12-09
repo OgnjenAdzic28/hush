@@ -146,6 +146,7 @@ pub(crate) fn park(
     if hidden {
         // `AXHidden` false would call `-[NSApplication unhide:]`, which
         // activates; ordering a window in calls `unhideWithoutActivation`.
+        let _showing = Showing::start(pid);
         act::perform_action(target, "AXRaise")?;
         if !wait(LIMIT, || !apps::is_hidden(pid)) {
             return Err(Error::Failed(
@@ -159,6 +160,37 @@ pub(crate) fn park(
         ));
     }
     Ok(())
+}
+
+/// Held while `take_agents` runs, so only one runs at a time.
+static TAKING: Mutex<()> = Mutex::new(());
+
+/// Apps the lane is unhiding to show their windows there, which
+/// `keep_out_of_sight` doesn't hide again.
+static SHOWING: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+
+/// Marks `pid` as shown by the lane until dropped.
+struct Showing(i32);
+
+impl Showing {
+    fn start(pid: i32) -> Self {
+        lock(&SHOWING).push(pid);
+        Self(pid)
+    }
+}
+
+impl Drop for Showing {
+    fn drop(&mut self) {
+        let mut showing = lock(&SHOWING);
+        if let Some(at) = showing.iter().position(|&p| p == self.0) {
+            showing.remove(at);
+        }
+    }
+}
+
+/// Whether the lane is showing `pid`'s windows right now (it unhides the app to).
+pub(crate) fn showing(pid: i32) -> bool {
+    lock(&SHOWING).contains(&pid)
 }
 
 /// Sends `window` back to where it was, with the rest of its app when the
@@ -249,6 +281,7 @@ pub(crate) fn window_opened(pid: i32, window: &Element) {
 /// as soon as it has them (later ones come through `window_opened`, once
 /// Hush watches the app).
 pub(crate) fn agents_app_started(pid: i32) {
+    thread::spawn(move || keep_out_of_sight(pid));
     thread::spawn(move || {
         let app = Element::application(pid);
         let mut windows = Vec::new();
@@ -259,6 +292,99 @@ pub(crate) fn agents_app_started(pid: i32) {
         take_agents(pid, &windows);
     });
 }
+
+/// An app is starting for an agent: makes the display now, while the app
+/// launches, so its first windows go there as soon as they appear. Made once
+/// the first window showed, the display took about a second to come up, and
+/// the window stayed on the user's screen that long (0.4 to 0.8 s in every
+/// bench trial). If no window has come by the time one should have, the
+/// display closes again.
+pub(crate) fn prepare() {
+    *lock(&STARTING) += 1;
+    thread::spawn(|| {
+        let made = bounds();
+        // A deadline, not a settle wait: the app's windows are parked by
+        // `agents_app_started` as they come, and an empty lane must not stay.
+        thread::sleep(FIRST_WINDOW);
+        *lock(&STARTING) -= 1;
+        if let Ok(bounds) = made {
+            close_if_empty(bounds, &[]);
+        }
+    });
+}
+
+/// Apps starting for an agent whose windows the lane is waiting for. While
+/// there are any, an empty lane stays: closed when some other app quit, it
+/// had to be made again as their windows showed, and they stayed on the
+/// user's screen for that second.
+static STARTING: Mutex<usize> = Mutex::new(0);
+
+/// Hides an agent's starting app whenever a window of it is on the user's
+/// screens, until its windows are in the lane.
+///
+/// Hiding it once as it launches isn't enough: it can show itself again
+/// (LibreOffice did, before it had finished launching, when a hide doesn't
+/// stick), and Accessibility, which parks its windows, answers a starting
+/// app late (LibreOffice: 0.7 s after its window showed). The window
+/// server's list answers at once.
+fn keep_out_of_sight(pid: i32) {
+    let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) else {
+        return;
+    };
+    let started = Instant::now();
+    let mut settled: Option<Instant> = None;
+    let mut asked: Option<Instant> = None;
+    // Until the user switches to it: then it's theirs, and shown where they are.
+    while started.elapsed() < FIRST_WINDOW
+        && !app.isTerminated()
+        && crate::workspace::is_agents(pid)
+    {
+        // Any Hush process's lane: a window there is out of the user's sight.
+        let lane = display::existing().map(display::frame);
+        let shown: Vec<bool> = server::windows(Which::OnScreen)
+            .iter()
+            .filter(|w| w.pid == pid && w.is_document_sized())
+            .map(|w| {
+                !lane.is_some_and(|bounds| {
+                    within(
+                        CGPoint {
+                            x: w.x + 1.0,
+                            y: w.y + 1.0,
+                        },
+                        bounds,
+                    )
+                })
+            })
+            .collect();
+        if shown.contains(&true) {
+            settled = None;
+            if !showing(pid) && !app.isHidden() {
+                app.hide();
+                // In case nothing else is about to park it; not on every
+                // hide, for an app that keeps showing itself (BenchLab).
+                if asked.is_none_or(|at| at.elapsed() >= Duration::from_millis(500)) {
+                    asked = Some(Instant::now());
+                    agents_windows_opened(pid);
+                }
+            }
+        } else if !shown.is_empty() {
+            // In the lane, and staying there for a while: done.
+            let since = *settled.get_or_insert_with(Instant::now);
+            if since.elapsed() >= SETTLED {
+                return;
+            }
+        }
+        // The polling interval. A window shows for at most about this long;
+        // each look at the list costs 0.3 ms, so this uses about 3% of a core
+        // for the few seconds an app takes to start.
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// How long an agent's starting app's windows stay in the lane before
+/// `keep_out_of_sight` stops watching (LibreOffice opens its document a
+/// second after its first window).
+const SETTLED: Duration = Duration::from_secs(2);
 
 /// Takes the windows an agent's app has now, which it may have opened before
 /// Hush started watching it.
@@ -275,11 +401,26 @@ const FIRST_WINDOW: Duration = Duration::from_secs(15);
 /// the lane display can take a second to come up; parking a hidden app's
 /// windows shows them again there, without activating it.
 fn take_agents(pid: i32, windows: &[Element]) {
+    // One at a time: the launch, each new window and each time the app shows
+    // itself start one, and one hiding the app while another shows it in the
+    // lane kept its window flickering on the user's screen.
+    let _taking = lock(&TAKING);
     let outside: Vec<&Element> = windows
         .iter()
         .filter(|window| !in_use().is_some_and(|bounds| inside(window, bounds)))
         .collect();
-    let Some(first) = outside.first() else { return };
+    let Some(first) = outside.first() else {
+        // Hidden again after it showed itself, with its windows already here:
+        // parking shows them again (see `park`).
+        if apps::is_hidden(pid)
+            && let Some(window) = windows.first()
+        {
+            let _ = park(pid, window, || {
+                Ok(Element::application(pid).elements("AXWindows"))
+            });
+        }
+        return;
+    };
     // Hiding never activates anything. Through the app, not Accessibility, so
     // an app slow to answer it is hidden too.
     if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
@@ -554,8 +695,10 @@ static RECOVERING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// waits until the server has them elsewhere too.
 fn close_if_empty(bounds: Rect, left: &[u32]) {
     let empty = |lane: &Option<Lane>| {
-        lane.as_ref()
-            .is_some_and(|lane| lane.parked.is_empty() && lane.hidden.is_empty())
+        *lock(&STARTING) == 0
+            && lane
+                .as_ref()
+                .is_some_and(|lane| lane.parked.is_empty() && lane.hidden.is_empty())
     };
     if !state().is_ok_and(|lane| empty(&lane)) {
         return;
