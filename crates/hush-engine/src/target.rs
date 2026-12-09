@@ -87,8 +87,16 @@ impl<P: Platform> Engine<P> {
                 ),
             }));
         };
+        // Not when another session is working in the main window: naming
+        // it would only be refused.
+        let pid = app.pid.unwrap_or(0);
+        let others = |main: &WindowInfo| {
+            self.lease
+                .as_ref()
+                .is_some_and(|lease| lease.taken((pid, main.id), std::time::Instant::now()))
+        };
         let note = match windows.iter().find(|w| w.main && !w.minimized) {
-            Some(main) if window.is_none() && main.id != chosen.id => format!(
+            Some(main) if window.is_none() && main.id != chosen.id && !others(main) => format!(
                 "# staying in window \"{}\"; {}'s front window is now \"{}\" (name it with window to work there)\n",
                 chosen.title, app.name, main.title
             ),
