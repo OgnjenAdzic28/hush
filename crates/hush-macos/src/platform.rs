@@ -358,6 +358,7 @@ impl Platform for MacPlatform {
         }
         if starting {
             crate::workspace::expect_agents(app);
+            crate::lane::prepare();
         }
         let output = open
             .output()
