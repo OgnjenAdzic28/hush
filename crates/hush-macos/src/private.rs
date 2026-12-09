@@ -76,6 +76,36 @@ pub(crate) fn front_pid() -> Option<i32> {
     (found && pid > 0).then_some(pid)
 }
 
+type ProcessForPid = unsafe extern "C" fn(i32, *mut u8) -> i32;
+type SetFrontProcess = unsafe extern "C" fn(*const u8, u32, u32) -> i32;
+
+/// Makes `pid` the active app without bringing any of its windows forward
+/// (yabai's `kCPSNoWindows`), which puts it at the front of the app order
+/// that Cmd-Tab follows. False when the symbols are missing or the window
+/// server refuses.
+pub(crate) fn activate_without_windows(pid: i32) -> bool {
+    static FUNCTIONS: OnceLock<Option<(ProcessForPid, SetFrontProcess)>> = OnceLock::new();
+    let Some((psn_for, set_front)) = *FUNCTIONS.get_or_init(|| {
+        let psn_for = symbol(APPLICATION_SERVICES, c"GetProcessForPID")?;
+        let set_front = symbol(SKYLIGHT, c"_SLPSSetFrontProcessWithOptions")?;
+        // SAFETY: GetProcessForPID fills a ProcessSerialNumber (8 bytes);
+        // _SLPSSetFrontProcessWithOptions takes one, a window id (0: none)
+        // and option bits, as yabai declares them.
+        unsafe {
+            Some((
+                std::mem::transmute::<*mut c_void, ProcessForPid>(psn_for),
+                std::mem::transmute::<*mut c_void, SetFrontProcess>(set_front),
+            ))
+        }
+    }) else {
+        return false;
+    };
+    const NO_WINDOWS: u32 = 0x400;
+    let mut psn = [0u8; 8];
+    // SAFETY: `psn` has room for a ProcessSerialNumber and lives for both calls.
+    unsafe { psn_for(pid, psn.as_mut_ptr()) == 0 && set_front(psn.as_ptr(), 0, NO_WINDOWS) == 0 }
+}
+
 // ---------------------------------------------------------------------------
 // SkyLight: background clicks, synthetic key window, window capture.
 
