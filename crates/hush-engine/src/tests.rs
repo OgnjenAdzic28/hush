@@ -766,6 +766,20 @@ fn a_step_that_closes_the_window_still_gets_its_report() {
 }
 
 #[test]
+fn a_closed_window_names_the_windows_the_app_still_has() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().second = Some(String::new());
+    engine.platform().world.borrow_mut().closes_on_save = true;
+    let report = engine.act("Editor", None, &steps(&["click b1"])).unwrap();
+    assert!(
+        report.contains("window \"Doc\" is gone")
+            && report.contains("Editor still has window \"Doc 2\"; observe it"),
+        "{report}"
+    );
+}
+
+#[test]
 fn pick_chooses_from_the_menu_it_opened_not_another_one() {
     let mut engine = Engine::new(Fake::new());
     engine.platform().world.borrow_mut().stray_item = true;

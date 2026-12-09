@@ -386,9 +386,29 @@ impl<P: Platform> Engine<P> {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 self.mirrors.remove(&key);
+                // Name what is left: an agent that closed LibreOffice's
+                // Welcome dialog didn't know its workbook was still open,
+                // and later opened it again through File > Open.
+                let left: Vec<String> = self
+                    .platform
+                    .windows(&app)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|w| w.id != window.id && !w.minimized)
+                    .map(|w| format!("\"{}\"", w.title))
+                    .collect();
+                let next = if left.is_empty() {
+                    "observe the app again".to_owned()
+                } else {
+                    format!(
+                        "{} still has window {}; observe it",
+                        app.name,
+                        left.join(", ")
+                    )
+                };
                 let _ = writeln!(
                     out,
-                    "# window \"{}\" is gone ({error}); observe the app again",
+                    "# window \"{}\" is gone ({error}); {next}",
                     window.title
                 );
                 return Ok(Batch {
