@@ -104,8 +104,12 @@ fn parse_key(name: &str) -> Option<Key> {
         "tab" => Tab,
         "space" => Space,
         "esc" | "escape" => Escape,
-        "backspace" | "delete" => Backspace,
-        "forwarddelete" | "del" => ForwardDelete,
+        "backspace" => Backspace,
+        // Delete is Forward Delete, as Playwright, pyautogui and X11 name it
+        // and agents mean it: `key delete` on selected cells should clear
+        // them, and Backspace (the Mac's Delete key) opened LibreOffice's
+        // Delete Contents dialog instead.
+        "delete" | "forwarddelete" | "del" => ForwardDelete,
         "up" | "arrowup" => Up,
         "down" | "arrowdown" => Down,
         "left" | "arrowleft" => Left,
@@ -212,5 +216,14 @@ mod tests {
         );
         assert_eq!(KeyCombo::parse("cmd+-").unwrap().key, Key::Char('-'));
         assert_eq!(KeyCombo::parse("_").unwrap().key, Key::Char('_'));
+    }
+
+    #[test]
+    fn delete_deletes_forward_and_backspace_backward() {
+        let key = |name: &str| KeyCombo::parse(name).unwrap().key;
+        assert_eq!(key("delete"), Key::Named(NamedKey::ForwardDelete));
+        assert_eq!(key("Delete"), Key::Named(NamedKey::ForwardDelete));
+        assert_eq!(key("backspace"), Key::Named(NamedKey::Backspace));
+        assert_eq!(key("BackSpace"), Key::Named(NamedKey::Backspace));
     }
 }
