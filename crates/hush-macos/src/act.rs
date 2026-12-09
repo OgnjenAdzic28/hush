@@ -290,8 +290,8 @@ fn is_text(element: &Element) -> bool {
     )
 }
 
-/// Fills a text field the way a person does: a click into its text, select
-/// all, then the value typed in. Committing it (Return) is the agent's next
+/// Fills a text field the way a person does: into its text, select all,
+/// then the value typed in. Committing it (Return) is the agent's next
 /// step, as it would be after typing.
 fn type_into_field(
     target: &Target<'_>,
@@ -299,8 +299,8 @@ fn type_into_field(
     element: &Element,
     value: &str,
 ) -> Result<()> {
-    // A combo box's text is its child; a click on the box itself didn't
-    // give LibreOffice's Name Box the keyboard.
+    // A combo box's text is its child: LibreOffice's Name Box ignored
+    // AXFocused on the box but took it on the text inside.
     let text = element
         .elements("AXChildren")
         .into_iter()
@@ -311,7 +311,7 @@ fn type_into_field(
             )
         })
         .unwrap_or_else(|| element.clone());
-    click_into(target, &text)?;
+    set(&text, "AXFocused", CFBoolean::new(true))?;
     let pid = target.pid()?;
     with_keys(target, app_element, || {
         keys::post_combo(pid, KeyCombo::parse("cmd+a").expect("a key combo"), 1);
@@ -324,24 +324,6 @@ fn type_into_field(
             "the field didn't take the typed value".into(),
         ))
     }
-}
-
-/// A click on the middle of `element`, which gives it the keyboard in apps
-/// that ignore AXFocused.
-fn click_into(target: &Target<'_>, element: &Element) -> Result<()> {
-    let at = element.value("AXPosition").ok().and_then(|v| cf::point(&v));
-    let size = element.value("AXSize").ok().and_then(|v| cf::size(&v));
-    let (Some(at), Some(size)) = (at, size) else {
-        return Err(Error::Failed("the field has no frame".into()));
-    };
-    let window = target.window.frame;
-    pointer::click(
-        &target.pointer()?,
-        at.x + size.width / 2.0 - window.x,
-        at.y + size.height / 2.0 - window.y,
-        hush_core::Button::Left,
-        1,
-    )
 }
 
 /// Whether the element is an editable cell of a spreadsheet: a text field
