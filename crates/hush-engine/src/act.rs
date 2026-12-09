@@ -21,6 +21,10 @@ use crate::{Engine, OUTLINE_BUDGET, key, wait};
 /// The longest `pick` waits for the popup's menu to close after a choice.
 const MENU_CLOSE: Duration = Duration::from_millis(1500);
 
+/// How long the batch waits for a menu to close after a click on one of its
+/// items: the closing animation takes about 200 ms on macOS.
+const CLICKED_MENU_CLOSE: Duration = Duration::from_millis(500);
+
 /// How long a popup's menu may take to come up after it's pressed.
 const MENU_OPEN: Duration = Duration::from_millis(1000);
 
@@ -260,11 +264,18 @@ impl<P: Platform> Engine<P> {
                     Step::Click {
                         target: hush_core::Target::Ref(r),
                         ..
-                    } => self
-                        .mirror(&app, &window)
-                        .node(*r)
-                        .is_some_and(|n| n.role == hush_core::Role::MenuItem)
-                        .then_some(*r),
+                    } => {
+                        // Only an item of a menu that pops up closes it; one
+                        // in a menu that stays (or a list drawn as menu items)
+                        // would hold the batch for nothing.
+                        let snapshot = self.mirror(&app, &window).snapshot();
+                        self.mirror(&app, &window)
+                            .node(*r)
+                            .filter(|n| n.role == hush_core::Role::MenuItem)
+                            .and_then(|n| n.parent)
+                            .is_some_and(|p| snapshot.nodes[p].role == hush_core::Role::Menu)
+                            .then_some(*r)
+                    }
                     _ => None,
                 };
                 let settled = self.run(&app, &window, &step, &mut dirty);
@@ -273,7 +284,7 @@ impl<P: Platform> Engine<P> {
                         &app,
                         &window,
                         &Condition::Gone(Element::Ref(item)),
-                        MENU_CLOSE,
+                        CLICKED_MENU_CLOSE,
                         &mut dirty,
                     );
                 }
