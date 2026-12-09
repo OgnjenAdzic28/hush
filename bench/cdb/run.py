@@ -324,6 +324,29 @@ tell application "System Events" to tell (first process whose unix id is {pid})
 end tell"""], capture_output=True, timeout=30)
 
 
+def app_pids(bundles: list[str]) -> set[int]:
+    """Processes running from any of these .app bundles."""
+    listed = subprocess.run(["/bin/ps", "-axo", "pid=,comm="], capture_output=True, text=True).stdout
+    found = set()
+    for line in listed.splitlines():
+        pid, _, path = line.strip().partition(" ")
+        if any(path.strip().startswith(bundle.rstrip("/") + "/") for bundle in bundles):
+            found.add(int(pid))
+    return found
+
+
+def stop(pids: set[int]) -> None:
+    """Asks each process to quit, then kills what is left after 10 s."""
+    for signal in ("-TERM", "-KILL"):
+        for pid in pids:
+            subprocess.run(["/bin/kill", signal, str(pid)], capture_output=True)
+        deadline = time.monotonic() + 10
+        while pids and time.monotonic() < deadline:
+            pids = {pid for pid in pids
+                    if subprocess.run(["/bin/kill", "-0", str(pid)], capture_output=True).returncode == 0}
+            time.sleep(0.2)
+
+
 def multi_app_setup(args, task: str, seed: int, bench: Path, d: Path):
     """Resets the pack task, opens its apps in the background and lanes them. Returns what
     `benchlab_setup` does."""
@@ -335,7 +358,16 @@ def multi_app_setup(args, task: str, seed: int, bench: Path, d: Path):
     if subprocess.run(["/usr/bin/pgrep", "-f", str(run.workspace)], capture_output=True).returncode == 0:
         raise SystemExit(f"apps from an earlier trial still use {run.workspace}; quit them first")
     run.reset()
-    names, services, lanes = [], [], []
+    names, services, lanes, bundles = [], [], [], []
+    # Every process of a task app that starts from here on is this trial's, even one with no
+    # file argument for the workspace check to match: an agent closed GnuCash's last window
+    # (which quits it), and Hush started it again by name. That GnuCash outlived the trial,
+    # and later trials' agents saw its unsaved edits instead of the reset book.
+    for app in run.apps():
+        command = [run.sub(part) for part in app["command"]]
+        if ".app/" in command[0]:
+            bundles.append(command[0].split(".app/")[0] + ".app")
+    before = app_pids(bundles)
     launched = time.monotonic()
     for app in run.apps():
         env = {k: run.sub(v) for k, v in (app.get("env") or {}).items()}
@@ -377,6 +409,7 @@ def multi_app_setup(args, task: str, seed: int, bench: Path, d: Path):
         while time.monotonic() < deadline and subprocess.run(
                 ["/usr/bin/pgrep", "-f", "--", str(run.workspace)], capture_output=True).returncode == 0:
             time.sleep(0.2)
+        stop(app_pids(bundles) - before)
         for service in services:
             service.terminate()
             service.wait(timeout=5)
