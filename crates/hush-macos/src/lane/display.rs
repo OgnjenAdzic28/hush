@@ -149,7 +149,6 @@ pub(super) fn online(id: u32) -> bool {
     active().contains(&id)
 }
 
-/// A lane display some Hush process made, to tell a window that is on one.
 /// The lowest serial number no lane display online has. macOS keeps every
 /// display it has seen, by vendor, product and serial, for good: with a new
 /// serial each time (the process id, until this), a day of agent work left
@@ -170,6 +169,7 @@ fn free_serial() -> u32 {
     (1..).find(|serial| !taken.contains(serial)).unwrap_or(1)
 }
 
+/// A lane display some Hush process made, to tell a window that is on one.
 pub(super) fn existing() -> Option<u32> {
     active().into_iter().find(|&id| {
         // SAFETY: reading a display's identity has no preconditions.
