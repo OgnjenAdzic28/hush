@@ -21,6 +21,9 @@ use crate::{Engine, OUTLINE_BUDGET, key, wait};
 /// The longest `pick` waits for the popup's menu to close after a choice.
 const MENU_CLOSE: Duration = Duration::from_millis(1500);
 
+/// How long a popup's menu may take to come up after it's pressed.
+const MENU_OPEN: Duration = Duration::from_millis(1000);
+
 fn escape() -> KeyCombo {
     KeyCombo {
         modifiers: Default::default(),
@@ -250,7 +253,30 @@ impl<P: Platform> Engine<P> {
                     let text = caption(&steps[i], filled[i], &step, self.mirror(&app, &window));
                     crate::record::caption(&mut self.recording, key, step_started, text);
                 }
+                // A menu item takes effect when its menu finishes closing
+                // (about 200 ms on macOS): a click on Apply right after
+                // choosing Medium applied the value from before.
+                let chosen_item = match &step {
+                    Step::Click {
+                        target: hush_core::Target::Ref(r),
+                        ..
+                    } => self
+                        .mirror(&app, &window)
+                        .node(*r)
+                        .is_some_and(|n| n.role == hush_core::Role::MenuItem)
+                        .then_some(*r),
+                    _ => None,
+                };
                 let settled = self.run(&app, &window, &step, &mut dirty);
+                if let (Some(item), Ok(_)) = (chosen_item, &settled) {
+                    let _ = self.wait_for(
+                        &app,
+                        &window,
+                        &Condition::Gone(Element::Ref(item)),
+                        MENU_CLOSE,
+                        &mut dirty,
+                    );
+                }
                 self.gate = None;
                 Ok((step, settled?))
             });
@@ -536,7 +562,19 @@ impl<P: Platform> Engine<P> {
                     .map(|(r, _)| r)
                     .collect();
                 self.run(app, window, &opened, dirty)?;
-                self.refresh(app, window, dirty)?;
+                // The menu comes up a moment after the press, while the app
+                // starts tracking it: read once, it wasn't there yet, and
+                // pick said the popup had no options.
+                let deadline = Instant::now() + MENU_OPEN;
+                loop {
+                    self.refresh(app, window, dirty)?;
+                    if self.menu_items(app, window, &before).next().is_some()
+                        || Instant::now() >= deadline
+                    {
+                        break;
+                    }
+                    thread::sleep(CONDITION_POLL / 2);
+                }
                 let mut exclude = before;
                 if self.menu_items(app, window, &exclude).next().is_none() {
                     exclude.clear();
