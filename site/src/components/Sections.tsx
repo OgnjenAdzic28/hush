@@ -13,7 +13,6 @@ export function Nav() {
   const { scrollY } = useScroll()
   const [scrolled, setScrolled] = useState(false)
   useMotionValueEvent(scrollY, 'change', v => setScrolled(v > 4))
-  const ext = "after:ml-[3px] after:text-[11px] after:opacity-60 after:content-['↗']"
   return (
     <header className={`sticky top-0 z-40 flex h-16 items-center justify-between border-b bg-white/80 px-[clamp(20px,5.6vw,100px)] backdrop-blur-md backdrop-saturate-150 transition-colors ${scrolled ? 'border-line' : 'border-transparent'}`}>
       <a href="#" className="group flex items-center gap-2 text-[22px] font-semibold tracking-[-0.045em]">
@@ -21,9 +20,9 @@ export function Nav() {
         hush
       </a>
       <nav className="flex items-center gap-7 text-[15px]">
-        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden ${ext}`} href={`${REPO}/releases`}>Releases</a>
-        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden ${ext}`} href={`${REPO}#readme`}>Docs</a>
-        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden ${ext}`} href={REPO}>GitHub</a>
+        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
+        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
+        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub</a>
         <ButtonLink href="#install" size="sm">Install</ButtonLink>
       </nav>
     </header>

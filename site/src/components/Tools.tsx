@@ -109,8 +109,8 @@ export function Tools() {
         </ul>
         <p className="mt-9 max-w-[460px] text-[19px] tracking-[-0.015em] text-dark-mute">Use it as a CLI, an MCP server or a skill, from Claude Code, Codex, Cursor, Gemini CLI or your own loop.</p>
         <div className="mt-6 flex flex-wrap gap-2.5">
-          <ButtonLink variant="soft-dark" href={`${REPO}#tools`}>All tools →</ButtonLink>
-          <ButtonLink variant="soft-dark" href={`${REPO}/blob/main/docs/hush-bench.md`}>Hush Bench →</ButtonLink>
+          <ButtonLink variant="soft-dark" href={`${REPO}#tools`}>All tools</ButtonLink>
+          <ButtonLink variant="soft-dark" href={`${REPO}/blob/main/docs/hush-bench.md`}>Hush Bench</ButtonLink>
         </div>
       </Reveal>
       <Reveal delay={0.1}><Terminal /></Reveal>
