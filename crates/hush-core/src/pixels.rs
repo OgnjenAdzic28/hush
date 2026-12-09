@@ -12,13 +12,36 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 /// A grayscale picture, one byte per pixel, rows top to bottom.
 #[derive(Clone, Copy, Debug)]
 pub struct Gray<'a> {
-    pub width: usize,
-    pub height: usize,
-    pub pixels: &'a [u8],
+    width: usize,
+    height: usize,
+    pixels: &'a [u8],
+}
+
+impl<'a> Gray<'a> {
+    /// `None` unless `pixels` holds `width` times `height` bytes.
+    pub fn new(width: usize, height: usize, pixels: &'a [u8]) -> Option<Gray<'a>> {
+        (width > 0 && height > 0 && pixels.len() >= width * height).then_some(Gray {
+            width,
+            height,
+            pixels,
+        })
+    }
+
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    pub fn pixels(&self) -> &'a [u8] {
+        self.pixels
+    }
 }
 
 impl Gray<'_> {
-    fn at(&self, x: usize, y: usize) -> i32 {
+    pub(crate) fn at(&self, x: usize, y: usize) -> i32 {
         i32::from(self.pixels[y * self.width + x])
     }
 }
@@ -249,9 +272,13 @@ fn table_from(picture: &Gray<'_>, lines: &[Line], min_row: usize) -> Option<Tabl
 /// Whether the cell holds something drawn on its background: text, a mark.
 /// A single character counts.
 pub fn has_ink(picture: &Gray<'_>, column: Span, row: Span) -> bool {
-    // Inset past the grid lines; the background is the most common shade.
-    let (x0, x1) = (column.start + 2, column.end.saturating_sub(2));
-    let (y0, y1) = (row.start + 2, row.end.saturating_sub(2));
+    // Inset past the grid lines, inside the picture; the background is the
+    // most common shade.
+    let (x0, x1) = (
+        column.start + 2,
+        column.end.min(picture.width).saturating_sub(2),
+    );
+    let (y0, y1) = (row.start + 2, row.end.min(picture.height).saturating_sub(2));
     if x1 <= x0 || y1 <= y0 {
         return false;
     }
@@ -333,14 +360,7 @@ mod tests {
                 pixels[y * w + x] = 120;
             }
         }
-        let found = tables(
-            &Gray {
-                width: w,
-                height: h,
-                pixels: &pixels,
-            },
-            1.0,
-        );
+        let found = tables(&Gray::new(w, h, &pixels).unwrap(), 1.0);
         assert_eq!(found.len(), 1, "{found:?}");
         let table = &found[0];
         assert_eq!(table.columns.len(), 3, "{table:?}");
@@ -360,28 +380,14 @@ mod tests {
                 pixels[y * w + x] = 0;
             }
         }
-        assert!(
-            tables(
-                &Gray {
-                    width: w,
-                    height: h,
-                    pixels: &pixels
-                },
-                1.0
-            )
-            .is_empty()
-        );
+        assert!(tables(&Gray::new(w, h, &pixels).unwrap(), 1.0).is_empty());
     }
 
     #[test]
     fn a_single_character_counts_as_ink() {
         let (w, h) = (300, 200);
         let pixels = drawn(w, h, &[20, 100, 180, 260], 30, 150, 20);
-        let picture = Gray {
-            width: w,
-            height: h,
-            pixels: &pixels,
-        };
+        let picture = Gray::new(w, h, &pixels).unwrap();
         let table = &tables(&picture, 1.0)[0];
         assert!(has_ink(&picture, table.columns[0], table.rows[1]));
         assert!(!has_ink(&picture, table.columns[1], table.rows[1]));
@@ -394,16 +400,8 @@ mod tests {
         let mut after = before.clone();
         after[40 * w + 70] = 0;
         let (a, b) = (
-            tiles(&Gray {
-                width: w,
-                height: h,
-                pixels: &before,
-            }),
-            tiles(&Gray {
-                width: w,
-                height: h,
-                pixels: &after,
-            }),
+            tiles(&Gray::new(w, h, &before).unwrap()),
+            tiles(&Gray::new(w, h, &after).unwrap()),
         );
         let changed: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
         // 4 tiles across, 3 down: (70, 40) is in tile (2, 1).
@@ -423,11 +421,7 @@ mod tests {
             .skip(1)
             .map(|f| f.parse().unwrap())
             .collect();
-        let picture = Gray {
-            width: fields[0],
-            height: fields[1],
-            pixels: &data[header_end + 1..],
-        };
+        let picture = Gray::new(fields[0], fields[1], &data[header_end + 1..]).unwrap();
         let started = std::time::Instant::now();
         let found = tables(&picture, 1.0);
         let took = started.elapsed();

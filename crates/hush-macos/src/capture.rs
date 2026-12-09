@@ -156,7 +156,7 @@ pub(crate) fn with_picture<T>(
     window_id: u32,
     width: usize,
     height: usize,
-    read: impl FnOnce(&objc2_core_graphics::CGImage) -> T,
+    read: impl FnOnce(&objc2_core_graphics::CGImage, &[u8]) -> T,
 ) -> Result<T> {
     // SAFETY: no preconditions.
     if !unsafe { CGPreflightScreenCaptureAccess() } {
@@ -168,8 +168,11 @@ pub(crate) fn with_picture<T>(
     let image = Owned(picture(window_id)?);
     // SAFETY: `image` is a live CGImage; the gray copy lives until the end.
     unsafe {
-        let gray = gray_with_contrast(image.0, width, height)?;
-        Ok(read(&*gray.0.cast::<objc2_core_graphics::CGImage>()))
+        let (gray, pixels) = gray_with_contrast(image.0, width, height)?;
+        Ok(read(
+            &*gray.0.cast::<objc2_core_graphics::CGImage>(),
+            &pixels,
+        ))
     }
 }
 
@@ -239,7 +242,8 @@ fn others_running_this_file() -> Vec<i32> {
 /// Contrast factor around mid-gray (1.4 measured best of 1.0 to 2.0).
 const CONTRAST: f32 = 1.4;
 
-unsafe fn gray_with_contrast(image: Ref, width: usize, height: usize) -> Result<Owned> {
+/// Also returns the gray pixels, one byte each, rows top to bottom.
+unsafe fn gray_with_contrast(image: Ref, width: usize, height: usize) -> Result<(Owned, Vec<u8>)> {
     // SAFETY: an 8-bit gray context CG allocates; its pixels are edited in
     // place before an image is made from them.
     unsafe {
@@ -265,16 +269,19 @@ unsafe fn gray_with_contrast(image: Ref, width: usize, height: usize) -> Result<
         };
         CGContextDrawImage(context.0, rect, image);
         let pixels = CGBitmapContextGetData(context.0).cast::<u8>();
+        let mut copy = Vec::new();
         if !pixels.is_null() {
-            for p in std::slice::from_raw_parts_mut(pixels, width * height) {
+            let all = std::slice::from_raw_parts_mut(pixels, width * height);
+            for p in all.iter_mut() {
                 *p = ((f32::from(*p) - 128.0) * CONTRAST + 128.0).clamp(0.0, 255.0) as u8;
             }
+            copy.extend_from_slice(all);
         }
         let gray = CGBitmapContextCreateImage(context.0);
         if gray.is_null() {
             return Err(Error::Failed("couldn't make the gray picture".into()));
         }
-        Ok(Owned(gray))
+        Ok((Owned(gray), copy))
     }
 }
 

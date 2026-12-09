@@ -5,6 +5,7 @@
 pub mod caption;
 pub mod cursor;
 pub mod diff;
+pub mod glyphs;
 pub mod key;
 pub mod limits;
 pub mod locator;

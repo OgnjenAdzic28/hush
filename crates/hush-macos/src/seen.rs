@@ -73,8 +73,9 @@ pub(crate) fn with_pixels(snapshot: Snapshot<Element>, window: &WindowInfo) -> S
                 unread: 0,
             });
         }
-        if let Ok(Ok(labels)) = result {
-            for label in labels {
+        if let Ok(Ok(read)) = result {
+            add_tables(&mut nodes, &read.tables);
+            for label in read.labels {
                 let duplicate = nodes.iter().any(|n| {
                     n.name.eq_ignore_ascii_case(&label.text)
                         && n.frame.is_some_and(|f| f.intersects(&label.frame))
@@ -97,6 +98,75 @@ pub(crate) fn with_pixels(snapshot: Snapshot<Element>, window: &WindowInfo) -> S
         }
     }
     Snapshot::new(app, info, nodes, menus)
+}
+
+/// Each table read from the pixels, as a table of rows of cells. A cell is
+/// named after its column (the header row's text) and holds its own text, so
+/// GnuCash's reconcile column reads `cell "R" = "n"`. Refs follow a cell's
+/// place, so a cell whose text changes keeps its ref and the diff shows the
+/// new text.
+fn add_tables(nodes: &mut Vec<Node<Handle>>, tables: &[vision::SeenTable]) {
+    let id = |kind: &str, table: usize, row: usize, column: usize| {
+        let mut hasher = std::hash::DefaultHasher::new();
+        std::hash::Hash::hash(&(kind, table, row, column), &mut hasher);
+        std::hash::Hasher::finish(&hasher)
+    };
+    let node = |handle, role, name: String, value, frame, parent| Node {
+        handle: Handle::Seen(handle),
+        role,
+        name,
+        value,
+        frame: Some(frame),
+        states: States::default(),
+        actions: Actions::default(),
+        parent: Some(parent),
+        unread: 0,
+    };
+    for (t, table) in tables.iter().enumerate() {
+        let Some(header) = table.rows.first() else {
+            continue;
+        };
+        let table_at = nodes.len();
+        nodes.push(node(
+            id("table", t, 0, 0),
+            Role::Table,
+            String::new(),
+            None,
+            table.frame,
+            0,
+        ));
+        for (r, row) in table.rows.iter().enumerate() {
+            let Some(first) = row.first() else { continue };
+            let row_frame = hush_core::Rect {
+                w: table.frame.w,
+                ..first.frame
+            };
+            let row_at = nodes.len();
+            nodes.push(node(
+                id("row", t, r, 0),
+                Role::Row,
+                String::new(),
+                None,
+                row_frame,
+                table_at,
+            ));
+            for (c, cell) in row.iter().enumerate() {
+                let (name, value) = if r == 0 {
+                    (cell.text.clone(), None)
+                } else {
+                    (header[c].text.clone(), Some(cell.text.clone()))
+                };
+                nodes.push(node(
+                    id("cell", t, r, c),
+                    Role::Cell,
+                    name,
+                    value,
+                    cell.frame,
+                    row_at,
+                ));
+            }
+        }
+    }
 }
 
 /// The accessibility element behind a handle.
