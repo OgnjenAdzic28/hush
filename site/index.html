@@ -3,313 +3,353 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hush · The fastest computer use for AI agents</title>
+<title>Hush. Computer use for AI agents.</title>
 <meta name="description" content="Hush lets any agent see and drive the apps on your computer, in the background, while you keep working. Read, click, type, read again: 178 ms.">
-<meta property="og:title" content="Hush · The fastest computer use for AI agents">
-<meta property="og:description" content="Any agent can see and drive the apps on your Mac or Linux box, in the background. One round in 178 ms.">
+<meta property="og:title" content="Hush. Computer use for AI agents.">
+<meta property="og:description" content="Any agent can see and drive the apps on your Mac or Linux box, in the background, while you keep working.">
 <meta property="og:image" content="share.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#09090b">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg: #09090b;
-  --bg-2: #0f0f12;
-  --panel: #131317;
-  --line: #222228;
-  --line-2: #2c2c34;
-  --text: #ededef;
-  --muted: #9a9aa3;
-  --dim: #6b6b74;
-  --accent: #a3e635;
-  --accent-ink: #0b1400;
-  --blue: #7dd3fc;
-  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --wrap: 1120px;
-  --r: 12px;
+  --ink: #171a16;
+  --grey: #7b7d78;
+  --soft: #a3a5a0;
+  --tile: #f3f3f1;
+  --tile-2: #ebebe8;
+  --line: #e2e2de;
+  --dark: #141513;
+  --dark-2: #1d1e1c;
+  --dark-line: #2b2c29;
+  --agent: #2f6bf2;
+  --sans: "Inter", -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --gap: 10px;
+  --r: 22px;
+  --pad: clamp(24px, 5.6vw, 100px);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+html { scroll-behavior: smooth; }
 body {
-  background: var(--bg);
-  color: var(--text);
-  font: 400 16px/1.6 var(--sans);
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  background: #fff; color: var(--ink);
+  font: 400 16px/1.5 var(--sans); letter-spacing: -.011em;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 a { color: inherit; text-decoration: none; }
-code, pre { font-family: var(--mono); }
-.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
-::selection { background: var(--accent); color: var(--accent-ink); }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+code, pre, kbd { font-family: var(--mono); letter-spacing: 0; }
+::selection { background: var(--ink); color: #fff; }
 
 /* nav */
 .nav {
-  position: sticky; top: 0; z-index: 50;
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
-  backdrop-filter: saturate(1.4) blur(12px);
-  -webkit-backdrop-filter: saturate(1.4) blur(12px);
-  border-bottom: 1px solid transparent;
-  transition: border-color .2s;
+  position: sticky; top: 0; z-index: 40; height: 64px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--pad);
+  background: rgba(255,255,255,.82);
+  backdrop-filter: blur(14px) saturate(1.5); -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  border-bottom: 1px solid transparent; transition: border-color .2s;
 }
 .nav.scrolled { border-bottom-color: var(--line); }
-.nav .wrap { display: flex; align-items: center; height: 60px; gap: 32px; }
-.logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
-.logo svg { width: 20px; height: 20px; }
-.nav-links { display: flex; gap: 24px; font-size: 14px; color: var(--muted); }
-.nav-links a { transition: color .15s; }
-.nav-links a:hover { color: var(--text); }
-.nav-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -.02em; user-select: none; }
+.mark { width: 22px; height: 22px; display: block; }
+.mark rect { transform-box: fill-box; transform-origin: left center; transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
+.brand:hover .mark rect:nth-child(2) { transform: scaleX(1.25); }
+.brand:hover .mark rect:nth-child(3) { transform: scaleX(1.6); }
+.brand.eq .mark rect { animation: eq .5s ease-in-out infinite alternate; }
+.brand.eq .mark rect:nth-child(2) { animation-delay: -.2s; }
+.brand.eq .mark rect:nth-child(3) { animation-delay: -.35s; }
+@keyframes eq { from { transform: scaleX(.3); } to { transform: scaleX(1.5); } }
+.nav-links { display: flex; align-items: center; gap: 28px; font-size: 15px; }
+.nav-links a:not(.btn) { color: var(--ink); opacity: .85; transition: opacity .15s; }
+.nav-links a:not(.btn):hover { opacity: 1; }
+.ext::after { content: "\2197"; font-size: 11px; margin-left: 3px; opacity: .6; }
 
 .btn {
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 40px; padding: 0 16px; border-radius: 9px;
-  font: 500 14px/1 var(--sans);
-  border: 1px solid var(--line-2); background: var(--panel); color: var(--text);
-  cursor: pointer; transition: background .15s, border-color .15s, transform .15s;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 44px; padding: 0 22px; border-radius: 999px;
+  font-size: 16px; letter-spacing: -.01em; white-space: nowrap;
+  transition: background .15s, transform .12s;
 }
-.btn:hover { background: #1b1b21; border-color: #3a3a44; }
-.btn:active { transform: scale(.98); }
-.btn svg { width: 16px; height: 16px; }
-.btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
-.btn-primary:hover { background: #fff; border-color: #fff; }
-.btn-sm { height: 34px; padding: 0 12px; font-size: 13px; }
+.btn:active { transform: scale(.97); }
+.btn-dark { background: var(--ink); color: #fff; }
+.btn-dark:hover { background: #000; }
+.btn-soft { background: var(--tile-2); color: var(--ink); }
+.btn-soft:hover { background: #e2e2de; }
+.btn-sm { height: 36px; padding: 0 16px; font-size: 14px; }
+.btn-lg { height: 56px; padding: 0 28px; font-size: 19px; }
+.btn svg { width: 1em; height: 1em; }
+.on-dark .btn-soft { background: #2a2b28; color: #ecece9; }
+.on-dark .btn-soft:hover { background: #333431; }
+
+/* tiles */
+main { padding: 0 var(--gap); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+.tile { background: var(--tile); border-radius: var(--r); position: relative; overflow: hidden; }
+.tile.dark { background: var(--dark); color: #ecece9; }
+.row { display: grid; gap: var(--gap); }
+.row-2 { grid-template-columns: 1fr 1fr; }
+
+/* type */
+h1, h2, h3 { font-weight: 400; }
+.lede { font-size: clamp(22px, 2.05vw, 30px); line-height: 1.3; letter-spacing: -.02em; text-wrap: pretty; }
+.lede .g { color: var(--grey); }
+.dark .lede .g { color: #8c8e89; }
+.small-h { font-size: 16px; letter-spacing: -.01em; }
+.small-p { font-size: 15px; color: var(--grey); line-height: 1.5; }
+.dark .small-p { color: #8c8e89; }
 
 /* hero */
-.hero { position: relative; padding: 96px 0 72px; text-align: center; isolation: isolate; }
-.hero::before {
-  content: ""; position: absolute; inset: -60px 0 0; z-index: -1;
-  background:
-    radial-gradient(600px 300px at 50% 0%, rgba(163,230,53,.13), transparent 70%),
-    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 56px 56px,
-    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 56px 56px;
-  mask-image: radial-gradient(ellipse 70% 80% at 50% 10%, #000 30%, transparent 75%);
-  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 10%, #000 30%, transparent 75%);
-  opacity: .7;
+.hero { grid-template-columns: minmax(340px, 4fr) 9fr; min-height: calc(100svh - 64px - var(--gap)); }
+.hero-intro { padding: var(--pad) clamp(28px, 4vw, 56px); display: flex; flex-direction: column; justify-content: flex-end; }
+.appicon {
+  width: 76px; height: 76px; border-radius: 18px; background: var(--ink); display: grid; place-items: center;
+  box-shadow: 0 1px 0 rgba(255,255,255,.12) inset, 0 12px 28px -10px rgba(0,0,0,.45);
+  margin-bottom: 40px; cursor: pointer; transition: transform .2s;
 }
-.pill {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 5px 12px 5px 6px; border: 1px solid var(--line-2); border-radius: 999px;
-  font-size: 13px; color: var(--muted); background: rgba(19,19,23,.7);
-  transition: border-color .15s, color .15s;
-}
-.pill:hover { border-color: #3a3a44; color: var(--text); }
-.pill b { font-weight: 500; color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
-h1 {
-  margin: 28px auto 20px; max-width: 1000px;
-  font-size: clamp(42px, 7.4vw, 84px); line-height: 1.02; font-weight: 600; letter-spacing: -.045em;
-  text-wrap: balance;
-}
-h1 em { font-style: normal; color: var(--accent); }
-.lead { max-width: 620px; margin: 0 auto; font-size: clamp(17px, 2vw, 20px); color: var(--muted); text-wrap: pretty; }
-.lead strong { color: var(--text); font-weight: 500; }
+.appicon:hover { transform: rotate(-4deg) scale(1.03); }
+.appicon svg { width: 40px; height: 40px; }
+h1 { font-size: clamp(40px, 3.6vw, 58px); line-height: 1.04; letter-spacing: -.045em; }
+h1 span { display: block; color: var(--grey); }
+.hero-cta { display: flex; gap: 10px; margin-top: 36px; flex-wrap: wrap; }
+.platforms { display: flex; gap: 18px; margin-top: 36px; font: 13px var(--mono); color: var(--grey); }
 
-.cmd {
-  display: flex; align-items: center; gap: 12px;
-  max-width: 720px; margin: 40px auto 0; padding: 6px 6px 6px 18px;
-  background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r);
-  font: 14px/1.5 var(--mono); text-align: left;
-  box-shadow: 0 0 0 6px rgba(255,255,255,.02), 0 24px 60px -24px rgba(0,0,0,.8);
+/* desktop demo */
+.desk {
+  container-type: inline-size; background: #dcdfd8;
+  display: grid; place-items: center; min-height: 520px;
 }
-.p { color: var(--accent); user-select: none; font-family: var(--mono); }
-.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; padding: 8px 0; }
-.cmd code::-webkit-scrollbar { display: none; }
-.copy {
-  flex: none; display: grid; place-items: center; width: 38px; height: 38px;
-  border-radius: 8px; border: 1px solid var(--line-2); background: #1a1a20; color: var(--muted); cursor: pointer;
-  transition: color .15s, background .15s;
+.desk::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 1px 1px, rgba(0,0,0,.07) 1px, transparent 0) 0 0 / 22px 22px; }
+.screen { position: relative; width: 100%; aspect-ratio: 16 / 11; max-height: 100%; }
+.win {
+  position: absolute; background: #fbfbfa; border-radius: 1.3cqw; overflow: hidden;
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 2cqw 5cqw -1cqw rgba(0,0,0,.25);
+  font-size: 1.45cqw;
 }
-.copy:hover { color: var(--text); background: #22222a; }
-.copy svg { width: 16px; height: 16px; }
-.copy .ok { display: none; color: var(--accent); }
-.copy.done .ok { display: block; }
-.copy.done .cp { display: none; }
-.hero-actions { display: flex; gap: 12px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
-.hero-note { margin-top: 18px; font-size: 13px; color: var(--dim); }
-
-/* sections */
-section { padding: 96px 0; }
-.eyebrow { font: 500 13px/1 var(--mono); color: var(--accent); letter-spacing: .02em; text-transform: uppercase; }
-h2 { margin-top: 14px; font-size: clamp(32px, 4.4vw, 48px); line-height: 1.08; font-weight: 600; letter-spacing: -.035em; text-wrap: balance; }
-.sub { margin-top: 14px; max-width: 580px; color: var(--muted); font-size: 17px; text-wrap: pretty; }
-.sub code { font-size: 15px; color: var(--text); }
-.head-center { text-align: center; }
-.head-center .sub { margin-left: auto; margin-right: auto; }
-
-/* benchmark */
-.bench { padding-top: 24px; }
-.chart {
-  padding: 32px; border: 1px solid var(--line); border-radius: 16px;
-  background: linear-gradient(180deg, var(--bg-2), var(--bg));
-}
-.chart-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 28px; flex-wrap: wrap; }
-.chart-top h3 { font-size: 15px; font-weight: 500; }
-.chart-top span { font-size: 13px; color: var(--dim); }
-.row { display: grid; grid-template-columns: 170px 1fr 84px; align-items: center; gap: 16px; padding: 9px 0; }
-.row .name { font: 14px var(--mono); color: var(--muted); }
-.row .ms { font: 14px var(--mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-.track { height: 30px; border-radius: 6px; background: rgba(255,255,255,.025); overflow: hidden; }
-.bar {
-  height: 100%; width: calc(var(--v) / 4297 * 100%); min-width: 4px; border-radius: 6px;
-  background: #34343d; transform-origin: left; transform: scaleX(0);
-  transition: transform 1.1s cubic-bezier(.2,.8,.2,1);
-}
-.chart.in .bar { transform: scaleX(1); }
-.row.hush .name, .row.hush .ms { color: var(--text); font-weight: 500; }
-.row.hush .bar { background: var(--accent); box-shadow: 0 0 24px rgba(163,230,53,.35); }
-.chart-foot { display: flex; justify-content: space-between; gap: 16px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); flex-wrap: wrap; }
-.chart-foot a { color: var(--muted); border-bottom: 1px solid var(--line-2); }
-.chart-foot a:hover { color: var(--text); }
-
-/* stats */
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 24px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.stat { padding: 28px; border-right: 1px solid var(--line); }
-.stat:last-child { border-right: 0; }
-.stat .n { font-size: 36px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
-.stat .n small { font-size: 18px; color: var(--muted); font-weight: 500; letter-spacing: -.01em; margin-left: 2px; }
-.stat p { margin-top: 10px; font-size: 14px; color: var(--muted); line-height: 1.5; }
-
-/* demo */
-.demo { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; }
-.steps { margin-top: 32px; display: grid; gap: 4px; }
-.step { display: grid; grid-template-columns: 28px 1fr; gap: 14px; padding: 14px 16px; border-radius: 10px; border: 1px solid transparent; transition: background .2s, border-color .2s; }
-.step.on { background: var(--panel); border-color: var(--line); }
-.step i { font: normal 500 12px/24px var(--mono); width: 26px; height: 26px; text-align: center; border-radius: 7px; border: 1px solid var(--line-2); color: var(--dim); transition: all .2s; }
-.step.on i { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.step h4 { font-size: 15px; font-weight: 500; }
-.step p { font-size: 14px; color: var(--muted); margin-top: 2px; }
-
-.term {
-  border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden;
-  background: #0c0c0f; box-shadow: 0 40px 100px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.02);
-}
-.term-bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
-.term-bar span { width: 11px; height: 11px; border-radius: 50%; background: #2a2a31; }
-.term-bar em { margin: 0 auto; font: normal 12px var(--mono); color: var(--dim); transform: translateX(-24px); }
-.term pre { padding: 20px 22px; min-height: 384px; font-size: 13px; line-height: 1.7; color: #c9c9d1; white-space: pre-wrap; word-break: break-word; }
-.term .c { color: var(--dim); }
-.term .k { color: var(--accent); }
-.term .r { color: var(--blue); }
-.term .s { color: #fcd34d; }
-.term .add { color: var(--accent); }
-.term .chg { color: #fbbf24; }
-.term .cursor { display: inline-block; width: 8px; height: 15px; background: var(--text); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+.titlebar { height: 3.6cqw; display: flex; align-items: center; gap: .7cqw; padding: 0 1.2cqw; background: #f2f2f0; border-bottom: 1px solid #e3e3df; position: relative; }
+.titlebar i { width: 1cqw; height: 1cqw; border-radius: 50%; background: #d4d4cf; }
+.titlebar b { position: absolute; left: 0; right: 0; text-align: center; font-weight: 500; font-size: 1.3cqw; color: #55574f; pointer-events: none; }
+.te { left: 6%; top: 9%; width: 58%; height: 70%; }
+.te-tools { display: flex; gap: .8cqw; padding: .9cqw 1.2cqw; border-bottom: 1px solid #ecece8; }
+.te-tools span { padding: .3cqw .9cqw; border-radius: .5cqw; background: #ececea; font-size: 1.2cqw; color: #55574f; }
+.te-tools span:first-child { font-weight: 600; }
+.te-body { padding: 2cqw 2.4cqw; font-size: 1.55cqw; line-height: 1.6; color: #2b2d28; }
+.te-body .typed { white-space: pre; }
+.caret { display: inline-block; width: 1.5px; height: 1.1em; background: #2b2d28; vertical-align: -.15em; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-
-/* features */
-.grid { display: grid; grid-template-columns: repeat(2, 1fr); margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.feat { padding: 36px; border-bottom: 1px solid var(--line); transition: background .25s; }
-.feat:nth-child(odd) { border-right: 1px solid var(--line); }
-.feat:nth-last-child(-n+2) { border-bottom: 0; }
-.feat:hover { background: var(--bg-2); }
-.feat .ic { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--line-2); background: var(--panel); color: var(--accent); }
-.feat .ic svg { width: 18px; height: 18px; }
-.feat h3 { margin-top: 20px; font-size: 18px; font-weight: 500; letter-spacing: -.01em; }
-.feat p { margin-top: 8px; color: var(--muted); font-size: 15px; max-width: 440px; }
-.feat code { font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; }
-
-/* fast enough */
-.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 48px; }
-.card { padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); display: flex; flex-direction: column; min-height: 240px; transition: border-color .2s, transform .2s; }
-.card:hover { border-color: var(--line-2); transform: translateY(-2px); }
-.card .tag { font: 12px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
-.card .big { margin-top: auto; font-size: 44px; font-weight: 600; letter-spacing: -.045em; line-height: 1; }
-.card h3 { margin-top: 14px; font-size: 16px; font-weight: 500; }
-.card p { margin-top: 6px; font-size: 14px; color: var(--muted); }
-
-/* compare table */
-.table-wrap { margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px; }
-th, td { padding: 16px 22px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th { font: 500 12px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .04em; background: var(--bg-2); }
-td { color: var(--muted); font-variant-numeric: tabular-nums; }
-td:first-child { font-family: var(--mono); }
-tr:last-child td { border-bottom: 0; }
-tr.hush td { color: var(--text); background: rgba(163,230,53,.05); }
-tr.hush td:first-child { color: var(--accent); font-weight: 500; }
-td.y, tr.hush td.y { color: var(--accent); }
-td.no { color: var(--dim); }
-
-/* install */
-.install { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: start; }
-.tabs { border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; background: #0c0c0f; }
-.tab-list { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); background: var(--bg-2); overflow-x: auto; }
-.tab-list button {
-  flex: none; height: 32px; padding: 0 14px; border-radius: 7px; border: 0; background: none;
-  font: 500 13px var(--sans); color: var(--muted); cursor: pointer; transition: background .15s, color .15s;
+.sheet {
+  position: absolute; left: 50%; top: 3.6cqw; width: 64%; transform: translate(-50%, -110%);
+  background: #fff; border-radius: 0 0 1cqw 1cqw; padding: 2cqw; text-align: center;
+  box-shadow: 0 1.5cqw 3cqw -1cqw rgba(0,0,0,.3); opacity: 0; visibility: hidden;
+  transition: transform .35s cubic-bezier(.2,.9,.3,1), opacity .2s, visibility 0s .35s;
 }
-.tab-list button:hover { color: var(--text); }
-.tab-list button[aria-selected="true"] { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
-.panel { display: none; padding: 22px; }
-.panel.on { display: block; }
-.panel .line { display: flex; align-items: flex-start; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
-.panel .line code { flex: 1; min-width: 0; font-size: 13px; line-height: 1.6; padding-top: 8px; white-space: pre-wrap; word-break: break-all; }
-.panel .line .p { padding-top: 8px; font-size: 13px; line-height: 1.6; }
-.panel > p { margin-top: 16px; font-size: 14px; color: var(--muted); }
-.panel > p code { font-size: 13px; color: var(--text); }
-.agents { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
-.agents span { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); background: var(--bg-2); }
-.reqs { margin-top: 28px; display: grid; gap: 10px; font-size: 14px; color: var(--muted); }
-.reqs div { display: flex; gap: 10px; }
-.reqs svg { flex: none; width: 18px; height: 18px; color: var(--accent); margin-top: 2px; }
-.reqs code { font-size: 13px; color: var(--text); }
+.sheet.open { transform: translate(-50%, 0); opacity: 1; visibility: visible; transition: transform .35s cubic-bezier(.2,.9,.3,1), opacity .15s; }
+.sheet p { font-weight: 500; font-size: 1.45cqw; }
+.sheet small { display: block; color: #8a8c86; font-size: 1.2cqw; margin-top: .4cqw; }
+.sheet div { display: flex; justify-content: center; gap: .8cqw; margin-top: 1.6cqw; }
+.sheet span { padding: .4cqw 1.4cqw; border-radius: .6cqw; background: #ececea; font-size: 1.25cqw; }
+.sheet span.pri { background: var(--agent); color: #fff; }
+.sheet span.pressed { filter: brightness(.85); }
 
-/* cta */
-.cta { text-align: center; padding: 120px 0; position: relative; isolation: isolate; border-top: 1px solid var(--line); }
-.cta::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(500px 260px at 50% 100%, rgba(163,230,53,.12), transparent 70%); }
-.cta h2 { font-size: clamp(36px, 6vw, 64px); margin: 0 auto; max-width: 800px; }
-.cta .hero-actions { margin-top: 32px; }
+.you { right: 5%; top: 18%; width: 34%; height: 46%; }
+.you .titlebar b { font-size: 1.2cqw; }
+.you-body { padding: 1.6cqw; font-size: 1.3cqw; color: #55574f; line-height: 1.55; }
+.you-body .ln { height: .9cqw; border-radius: .45cqw; background: #e6e6e2; margin: .9cqw 0; }
+.you-body .ln.w6 { width: 60%; } .you-body .ln.w8 { width: 85%; } .you-body .ln.w4 { width: 40%; }
+.front { position: absolute; top: 4.4cqw; right: 1.2cqw; font: 500 1.05cqw var(--mono); color: #3f8f3f; background: #e7f2e4; padding: .2cqw .7cqw; border-radius: 99px; }
+
+.log {
+  position: absolute; left: 30%; bottom: 5%; width: 64%; background: #161714; color: #cfd0cb;
+  border-radius: 1.2cqw; padding: 1.4cqw 1.8cqw; font: 1.3cqw/1.65 var(--mono);
+  box-shadow: 0 2cqw 5cqw -1cqw rgba(0,0,0,.4); min-height: 15cqw;
+}
+.log .p { color: #6f716b; }
+.log .ok { color: #9fd48f; }
+.log .ref { color: #8fb5ff; }
+.log .dim { color: #6f716b; }
+
+.agent-cursor {
+  position: absolute; left: 0; top: 0; width: 2.2cqw; z-index: 5; pointer-events: none;
+  transition: transform .7s cubic-bezier(.45,.05,.2,1); transform: translate(70cqw, 60cqw);
+}
+.agent-cursor svg { width: 100%; display: block; filter: drop-shadow(0 .3cqw .4cqw rgba(0,0,0,.25)); }
+.agent-cursor em { position: absolute; left: 1.8cqw; top: 2cqw; font: normal 500 1.1cqw var(--sans); background: var(--agent); color: #fff; padding: .2cqw .7cqw; border-radius: 99px; white-space: nowrap; }
+.agent-cursor.click svg { transform: scale(.85); transition: transform .1s; }
+.desk-note {
+  position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 8px); opacity: 0;
+  font-size: 13px; background: rgba(23,26,22,.88); color: #fff; padding: 6px 12px; border-radius: 99px;
+  transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; z-index: 6;
+}
+.desk:hover .desk-note { opacity: 1; transform: translate(-50%, 0); }
+
+/* statement + bars */
+.statement { padding: clamp(56px, 8vw, 120px) var(--pad); }
+.statement .lede { max-width: 1000px; }
+.bars { margin-top: clamp(48px, 6vw, 88px); display: grid; gap: 14px; max-width: 1100px; }
+.bar-row { display: grid; grid-template-columns: 180px 1fr 90px; align-items: center; gap: 20px; font-size: 15px; }
+.bar-row .n { color: var(--grey); }
+.bar-row .v { text-align: right; font: 14px var(--mono); color: var(--grey); }
+.bar-row .t { height: 10px; border-radius: 99px; background: rgba(0,0,0,.05); }
+.bar-row .b { height: 100%; width: calc(var(--v) / 4297 * 100%); min-width: 10px; border-radius: 99px; background: #c9cac5; transform: scaleX(0); transform-origin: left; transition: transform 1.2s cubic-bezier(.2,.8,.2,1); }
+.bars.in .b { transform: scaleX(1); }
+.bar-row.me .n, .bar-row.me .v { color: var(--ink); }
+.bar-row.me .b { background: var(--ink); }
+.bars-foot { margin-top: 28px; font-size: 14px; color: var(--grey); }
+.bars-foot a { color: var(--ink); border-bottom: 1px solid #c9cac5; }
+
+/* tools (dark) */
+.tools { padding: clamp(56px, 8vw, 120px) var(--pad); display: grid; grid-template-columns: 5fr 6fr; gap: clamp(32px, 5vw, 80px); align-items: start; }
+.tools::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 1px 1px, rgba(255,255,255,.06) 1px, transparent 0) 0 0 / 22px 22px; mask-image: linear-gradient(90deg, transparent 35%, #000); -webkit-mask-image: linear-gradient(90deg, transparent 35%, #000); pointer-events: none; }
+.tools h2 { font-size: clamp(30px, 2.9vw, 44px); line-height: 1.12; letter-spacing: -.035em; }
+.acc { margin-top: 40px; list-style: none; }
+.acc li + li { margin-top: 2px; }
+.acc button { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 12px 0; font-size: 19px; letter-spacing: -.015em; color: #8c8e89; transition: color .15s; }
+.acc button:hover, .acc li.open button { color: #ecece9; }
+.acc button::before { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .2s; flex: none; margin: 0 4px; }
+.acc li.open button::before { transform: rotate(45deg) translate(-2px, -2px); }
+.acc .cmd { display: none; margin: 4px 0 10px; padding: 14px 18px; border-radius: 12px; background: var(--dark-2); border: 1px solid var(--dark-line); font: 14px/1.6 var(--mono); color: #d8d9d4; overflow-x: auto; white-space: pre; }
+.acc li.open .cmd { display: block; }
+.cmd .d { color: #6f716b; } .cmd .h { color: #f0a46b; } .cmd .f { color: #a9a4ff; } .cmd .s { color: #b7d99d; }
+.tools-foot { margin-top: 36px; }
+.tools-foot p { font-size: 19px; color: #8c8e89; max-width: 460px; letter-spacing: -.015em; }
+.tools-foot .btns { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+
+.term { border-radius: 16px; background: #0f100e; border: 1px solid var(--dark-line); overflow: hidden; position: relative; z-index: 1; }
+.term-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; font-size: 14px; color: #d8d9d4; border-bottom: 1px solid var(--dark-line); }
+.term-head span { font: 12px var(--mono); color: #6f716b; }
+.term pre { padding: 18px 20px 22px; font-size: 13px; line-height: 1.7; color: #c9cac5; min-height: 420px; white-space: pre-wrap; word-break: break-word; }
+.term .p { color: #6f716b; } .term .c { color: #6f716b; } .term .r { color: #8fb5ff; } .term .s { color: #e6c98a; } .term .a { color: #9fd48f; } .term .m { color: #f0a46b; }
+.term .caret { background: #d8d9d4; width: 8px; height: 1.05em; }
+
+/* split tiles */
+.split { padding: clamp(40px, 5vw, 80px) clamp(28px, 4.2vw, 80px); display: flex; flex-direction: column; min-height: 640px; }
+.split .stage { flex: 1; display: grid; place-items: center; padding: 24px 0 48px; }
+.split .lede { max-width: 620px; }
+
+.piano { display: flex; position: relative; height: 210px; user-select: none; touch-action: manipulation; }
+.piano .w {
+  width: 54px; height: 100%; background: #fff; border-radius: 0 0 10px 10px; margin: 0 2px;
+  box-shadow: 0 0 0 1px #dcdcd7, 0 6px 0 #dcdcd7; transition: transform .06s, box-shadow .06s; position: relative;
+}
+.piano .w.down { transform: translateY(4px); box-shadow: 0 0 0 1px #d0d0ca, 0 2px 0 #d0d0ca; background: #fafaf8; }
+.piano .k {
+  position: absolute; top: 0; width: 34px; height: 60%; background: var(--ink); border-radius: 0 0 7px 7px; z-index: 2;
+  box-shadow: 0 4px 0 #000; transition: transform .06s, box-shadow .06s;
+}
+.piano .k.down { transform: translateY(3px); box-shadow: 0 1px 0 #000; }
+.piano .w kbd { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--soft); }
+.piano-hint { margin-top: 26px; text-align: center; font-size: 13px; color: var(--grey); }
+.piano-hint kbd { font-size: 12px; padding: 1px 6px; border-radius: 5px; background: #fff; box-shadow: 0 0 0 1px #dcdcd7; }
+
+.fleet { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; width: 100%; max-width: 560px; }
+.app { background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 0 0 1px #e6e6e2; aspect-ratio: 1 / .95; display: flex; flex-direction: column; justify-content: space-between; transition: box-shadow .2s; }
+.app b { font-weight: 500; font-size: 13px; }
+.app span { display: flex; align-items: center; gap: 6px; font: 11px var(--mono); color: var(--grey); }
+.app span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #c9cac5; transition: background .2s; }
+.app.busy span::before { background: var(--agent); }
+.app.busy { box-shadow: 0 0 0 1px #c9d7fb; }
+.app.done span::before { background: #5aa45a; }
+.fleet-stats { display: flex; gap: 28px; margin-top: 28px; justify-content: center; font: 13px var(--mono); color: var(--grey); flex-wrap: wrap; }
+.fleet-stats b { color: var(--ink); font-weight: 500; }
+
+/* compare */
+.compare { padding: clamp(56px, 7vw, 110px) var(--pad); }
+.table { margin-top: 48px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 680px; font-size: 16px; }
+th { text-align: left; font-weight: 400; font-size: 14px; color: var(--grey); padding: 0 16px 16px 0; }
+td { padding: 18px 16px 18px 0; border-top: 1px solid var(--line); color: var(--grey); font-variant-numeric: tabular-nums; }
+tr.me td { color: var(--ink); }
+td.yes::before, td.no::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+td.yes::before { background: var(--ink); } td.no::before { box-shadow: inset 0 0 0 1.5px #c9cac5; }
+td.part::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; background: linear-gradient(90deg, var(--ink) 50%, transparent 0); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+/* features grid */
+.feats { padding: clamp(56px, 7vw, 110px) var(--pad); display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(48px, 5vw, 80px) 32px; text-align: center; }
+.feat svg { width: 52px; height: 52px; stroke: var(--ink); fill: none; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 18px; transition: transform .3s cubic-bezier(.3,1.6,.5,1); }
+.feat:hover svg { transform: translateY(-3px); }
+.feat h3 { font-size: 20px; letter-spacing: -.02em; }
+.feat p { font-size: 18px; color: var(--grey); line-height: 1.38; max-width: 260px; margin: 4px auto 0; letter-spacing: -.015em; }
+
+/* closing */
+.closing { display: flex; align-items: center; gap: 28px; padding: clamp(64px, 9vw, 140px) calc(var(--pad) + var(--gap)); flex-wrap: wrap; }
+.closing .appicon { margin: 0; width: 84px; height: 84px; border-radius: 20px; }
+.closing h2 { font-size: clamp(30px, 3.4vw, 50px); letter-spacing: -.045em; line-height: 1.05; flex: 1; min-width: 280px; }
+.closing .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.install-line { margin: -40px calc(var(--pad) + var(--gap)) 0; display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 20px; border-radius: 14px; background: var(--tile); font: 14px var(--mono); }
+.install-line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.install-line code::-webkit-scrollbar { display: none; }
+.install-line .d { color: var(--soft); user-select: none; }
+.install-line button { flex: none; font: 13px var(--sans); padding: 7px 14px; border-radius: 99px; background: #fff; box-shadow: 0 0 0 1px var(--line); transition: background .15s; }
+.install-line button:hover { background: #fafaf8; }
+.install-note { margin: 12px calc(var(--pad) + var(--gap)) 0; font-size: 14px; color: var(--grey); }
+.install-note code { font-size: 13px; color: var(--ink); }
 
 /* footer */
-footer { border-top: 1px solid var(--line); padding: 40px 0 48px; font-size: 14px; color: var(--dim); }
-footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
-footer nav { display: flex; gap: 24px; flex-wrap: wrap; }
-footer a { transition: color .15s; }
-footer a:hover { color: var(--text); }
-footer .logo { color: var(--muted); font-size: 15px; }
-footer .logo svg { width: 16px; height: 16px; }
+footer { display: flex; align-items: center; gap: 24px; padding: 72px calc(var(--pad) + var(--gap)) 56px; }
+footer .brand { font-size: 18px; }
+footer .rule { flex: 1; height: 1px; background: var(--line); }
+footer nav { display: flex; gap: 26px; font: 14px var(--mono); flex-wrap: wrap; }
+footer nav a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.made { position: relative; cursor: default; }
+.made::after { content: "0 focus steals"; position: absolute; right: 0; bottom: 150%; font-size: 12px; white-space: nowrap; background: var(--ink); color: #fff; padding: 4px 10px; border-radius: 99px; opacity: 0; transform: translateY(4px); transition: .2s; pointer-events: none; }
+.made:hover::after { opacity: 1; transform: none; }
+
+/* quiet mode easter egg */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); opacity: 0; z-index: 60;
+  background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 99px; font-size: 14px;
+  transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+body.quiet main, body.quiet footer, body.quiet .nav { filter: grayscale(1) opacity(.18) blur(1px); transition: filter .6s; }
+body.quiet .desk { filter: none; }
+main, footer, .nav { transition: filter .6s; }
 
 /* reveal */
-.js .rv { opacity: 0; transform: translateY(16px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+.js .rv { opacity: 0; transform: translateY(18px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.8,.2,1); }
 .js .rv.in { opacity: 1; transform: none; }
 
-@media (max-width: 900px) {
-  .nav-links { display: none; }
-  .demo, .install { grid-template-columns: 1fr; gap: 40px; }
-  .stats { grid-template-columns: repeat(2, 1fr); }
-  .stat:nth-child(2) { border-right: 0; }
-  .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
-  .cards { grid-template-columns: 1fr; }
-  .card { min-height: 0; }
-  .card .big { margin-top: 28px; }
+@media (max-width: 1080px) {
+  .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .hero-intro { padding-top: 64px; }
+  .desk { min-height: 0; padding: 24px 0; }
+  .tools { grid-template-columns: 1fr; }
+  .row-2 { grid-template-columns: minmax(0, 1fr); }
+  .split { min-height: 0; }
+  .feats { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
-  .wrap { padding: 0 16px; }
-  .hero { padding: 64px 0 48px; }
-  section { padding: 72px 0; }
-  .btn-gh-text { display: none; }
-  .grid { grid-template-columns: 1fr; }
-  .feat { padding: 28px 24px; }
-  .feat:nth-child(odd) { border-right: 0; }
-  .feat:nth-last-child(2) { border-bottom: 1px solid var(--line); }
-  .chart { padding: 22px 18px; }
-  .row { grid-template-columns: 1fr 72px; gap: 6px 12px; }
-  .row .name { grid-column: 1 / -1; font-size: 13px; }
-  .row .track { height: 22px; }
-  .stat { padding: 22px 18px; }
-  .stat .n { font-size: 30px; }
-  .term pre { font-size: 12px; min-height: 440px; padding: 16px; }
-  .cmd { font-size: 13px; padding-left: 14px; }
-  .cta { padding: 88px 0; }
+  :root { --gap: 8px; --r: 18px; }
+  .nav { padding: 0 20px; }
+  .nav-links a:not(.btn) { display: none; }
+  .hero-intro { padding: 48px 24px 36px; }
+  .appicon { width: 64px; height: 64px; border-radius: 15px; margin-bottom: 28px; }
+  .statement, .compare, .tools, .feats { padding-left: 24px; padding-right: 24px; }
+  .bar-row { grid-template-columns: 1fr auto; gap: 6px 12px; }
+  .bar-row .t { grid-column: 1 / -1; grid-row: 2; }
+  .acc button { font-size: 17px; }
+  .acc .cmd { font-size: 12px; }
+  .term pre { font-size: 12px; min-height: 380px; }
+  .piano .w { width: 36px; } .piano .k { width: 24px; }
+  .piano { height: 170px; }
+  .fleet { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .app { aspect-ratio: auto; flex-direction: row; align-items: center; padding: 10px 12px; }
+  .feats { grid-template-columns: 1fr 1fr; gap: 44px 16px; }
+  .feat p { font-size: 15px; }
+  .feat h3 { font-size: 17px; }
+  .closing { padding: 72px 28px 64px; }
+  .install-line, .install-note { margin-left: 16px; margin-right: 16px; }
+  .install-line { margin-top: -24px; }
+  footer { flex-wrap: wrap; padding: 56px 28px 40px; }
+  footer .rule { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .js .rv, .bar { transition: none; opacity: 1; transform: none; }
-  .term .cursor { animation: none; }
+  .js .rv, .bar-row .b { transition: none; opacity: 1; transform: none; }
+  .caret { animation: none; }
 }
 </style>
 <script>document.documentElement.classList.add('js')</script>
@@ -317,322 +357,349 @@ footer .logo svg { width: 16px; height: 16px; }
 <body>
 
 <header class="nav" id="nav">
-  <div class="wrap">
-    <a class="logo" href="#" aria-label="Hush home">
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75" opacity=".7"/><rect x="2" y="16" width="8" height="5.5" rx="2.75" opacity=".45"/></svg>
-      hush
-    </a>
-    <nav class="nav-links">
-      <a href="#benchmarks">Benchmarks</a>
-      <a href="#how">How it works</a>
-      <a href="#compare">Compare</a>
-      <a href="#install">Install</a>
-    </nav>
-    <div class="nav-right">
-      <a class="btn btn-sm" href="https://github.com/OgnjenAdzic28/hush" aria-label="Hush on GitHub">
-        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        <span class="btn-gh-text">GitHub</span>
-      </a>
-      <a class="btn btn-sm btn-primary" href="#install">Install</a>
-    </div>
-  </div>
+  <a class="brand" href="#" id="brand" aria-label="Hush">
+    <svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75"/><rect x="2" y="16" width="8" height="5.5" rx="2.75"/></svg>
+    Hush
+  </a>
+  <nav class="nav-links">
+    <a href="https://github.com/OgnjenAdzic28/hush/releases" class="ext">Releases</a>
+    <a href="https://github.com/OgnjenAdzic28/hush#readme" class="ext">Docs</a>
+    <a href="https://github.com/OgnjenAdzic28/hush" class="ext">GitHub</a>
+    <a href="#install" class="btn btn-dark btn-sm">Install</a>
+  </nav>
 </header>
 
 <main>
-  <section class="hero">
-    <div class="wrap">
-      <a class="pill" href="https://github.com/OgnjenAdzic28/hush/releases"><b>New</b> Now on macOS and Linux &rarr;</a>
-      <h1>The <em>fastest</em> computer use for AI agents</h1>
-      <p class="lead">Hush lets any agent see and drive the apps on your computer, in the background, while you keep working. Read, click, type, read again: <strong>178&nbsp;ms</strong>.</p>
+  <!-- hero -->
+  <section class="row hero">
+    <div class="tile hero-intro">
+      <div class="appicon" id="appicon" role="img" aria-label="Hush icon">
+        <svg viewBox="0 0 24 24" fill="#fff"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75" opacity=".75"/><rect x="2" y="16" width="8" height="5.5" rx="2.75" opacity=".5"/></svg>
+      </div>
+      <h1>Meet Hush. <span>Computer use for AI agents.</span></h1>
+      <div class="hero-cta">
+        <a class="btn btn-dark" href="#install"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14M6 12l6 6 6-6"/></svg>Install</a>
+        <a class="btn btn-soft" href="https://github.com/OgnjenAdzic28/hush">GitHub</a>
+      </div>
+      <div class="platforms"><span>macOS 15+</span><span>Linux</span><span>MIT</span></div>
+    </div>
 
-      <div class="cmd">
-        <span class="p">$</span>
-        <code id="curl">curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh</code>
-        <button class="copy" data-copy="curl" aria-label="Copy install command"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button>
+    <div class="tile desk" id="desk" aria-label="An agent edits a TextEdit window in the background while the user keeps working in another app">
+      <div class="screen">
+        <div class="win te">
+          <div class="titlebar"><i></i><i></i><i></i><b>Notes.rtf</b></div>
+          <div class="te-tools"><span>B</span><span>Helvetica</span><span>12</span></div>
+          <div class="te-body">Meeting notes, 13 Nov.<br>Ship the release on Friday.<span class="typed" id="typed"></span><span class="caret" id="caret" hidden></span></div>
+          <div class="sheet" id="sheet"><p>Do you want to save changes?</p><small>Notes.rtf</small><div><span>Don't Save</span><span class="pri" id="save">Save</span></div></div>
+        </div>
+        <div class="win you">
+          <div class="titlebar"><i></i><i></i><i></i><b>Your app</b></div>
+          <span class="front">in front</span>
+          <div class="you-body"><div class="ln w8"></div><div class="ln w6"></div><div class="ln w8"></div><div class="ln w4"></div><div class="ln w6"></div></div>
+        </div>
+        <pre class="log" id="log"></pre>
+        <div class="agent-cursor" id="acur"><svg viewBox="0 0 20 24"><path d="M2 2l15 11.5-6.6.9 3.8 7.4-3 1.5-3.8-7.5L2 20.5z" fill="#2f6bf2" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><em>agent</em></div>
       </div>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="#install">Get started</a>
-        <a class="btn" href="https://github.com/OgnjenAdzic28/hush">Star on GitHub</a>
-      </div>
-      <p class="hero-note">Free and open source · MIT · Works with Claude Code, Codex, Cursor and any MCP client</p>
+      <div class="desk-note">Your pointer stays yours. The agent has its own.</div>
     </div>
   </section>
 
-  <section class="bench" id="benchmarks">
-    <div class="wrap">
-      <div class="chart rv" id="chart">
-        <div class="chart-top">
-          <h3>One round: read a window, click, type, read it again</h3>
-          <span>Lower is better</span>
-        </div>
-        <div class="row hush"><span class="name">Hush</span><div class="track"><div class="bar" style="--v:178"></div></div><span class="ms">178 ms</span></div>
-        <div class="row"><span class="name">agent-desktop</span><div class="track"><div class="bar" style="--v:653"></div></div><span class="ms">653 ms</span></div>
-        <div class="row"><span class="name">cua-driver</span><div class="track"><div class="bar" style="--v:1134"></div></div><span class="ms">1,134 ms</span></div>
-        <div class="row"><span class="name">Peekaboo</span><div class="track"><div class="bar" style="--v:3506"></div></div><span class="ms">3,506 ms</span></div>
-        <div class="row"><span class="name">open-computer-use</span><div class="track"><div class="bar" style="--v:4297"></div></div><span class="ms">4,297 ms</span></div>
-        <div class="chart-foot">
-          <span>Same window, same machine, same steps.</span>
-          <a href="https://github.com/OgnjenAdzic28/hush/blob/main/docs/comparison.md">How we measured</a>
-        </div>
-      </div>
-
-      <div class="stats rv">
-        <div class="stat"><div class="n">3.7<small>&times;</small></div><p>faster than the next tool on the same round</p></div>
-        <div class="stat"><div class="n">972</div><p>tokens for the whole MCP tool list</p></div>
-        <div class="stat"><div class="n">12</div><p>tokens to read an unchanged window again</p></div>
-        <div class="stat"><div class="n">&lt;1<small>ms</small></div><p>off schedule for timed keys, at the median</p></div>
-      </div>
+  <!-- statement -->
+  <section class="tile statement">
+    <p class="lede rv">Hush lets any agent see and drive the apps on your computer while you keep working. <span class="g">Read a window, click, type and read it again in 178 ms. Nothing comes to the front, your pointer stays put and your clipboard is left alone.</span></p>
+    <div class="bars rv" id="bars">
+      <div class="bar-row me"><span class="n">Hush</span><div class="t"><div class="b" style="--v:178"></div></div><span class="v">178 ms</span></div>
+      <div class="bar-row"><span class="n">agent-desktop</span><div class="t"><div class="b" style="--v:653"></div></div><span class="v">653 ms</span></div>
+      <div class="bar-row"><span class="n">cua-driver</span><div class="t"><div class="b" style="--v:1134"></div></div><span class="v">1,134 ms</span></div>
+      <div class="bar-row"><span class="n">Peekaboo</span><div class="t"><div class="b" style="--v:3506"></div></div><span class="v">3,506 ms</span></div>
+      <div class="bar-row"><span class="n">open-computer-use</span><div class="t"><div class="b" style="--v:4297"></div></div><span class="v">4,297 ms</span></div>
     </div>
+    <p class="bars-foot rv">One round of read, click, type, read. Same window, same machine. <a href="https://github.com/OgnjenAdzic28/hush/blob/main/docs/comparison.md">How it was measured</a></p>
   </section>
 
-  <section id="how">
-    <div class="wrap demo">
-      <div class="rv">
-        <p class="eyebrow">How it works</p>
-        <h2>Read the window. Act. Get back only what changed.</h2>
-        <div class="steps">
-          <div class="step on"><i>1</i><div><h4>Observe</h4><p>The window comes back as a short outline with stable refs.</p></div></div>
-          <div class="step"><i>2</i><div><h4>Act</h4><p>The agent sends a batch of steps in one call.</p></div></div>
-          <div class="step"><i>3</i><div><h4>Diff</h4><p>Hush waits for the app to settle and returns the change.</p></div></div>
-        </div>
-      </div>
-      <div class="term rv" aria-label="Example Hush session">
-        <div class="term-bar"><span></span><span></span><span></span><em>agent ~ hush</em></div>
-        <pre id="term"></pre>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <div class="head-center rv">
-        <p class="eyebrow">Why it's fast</p>
-        <h2>Built for models, not for screenshots</h2>
-        <p class="sub">Hush never calls a model. It answers each tool call as fast as the app allows, in as few tokens as it can.</p>
-      </div>
-      <div class="grid rv">
-        <div class="feat">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-          <h3>Never waits for nothing</h3>
-          <p>Hush listens to the app's accessibility events and answers the moment they stop. It learns each app's pace, so a fast native app never waits like a web view.</p>
-        </div>
-        <div class="feat">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h6"/></svg></div>
-          <h3>Tiny on tokens</h3>
-          <p>Short refs that survive re-renders, then only the diffs. Your agent spends its context on the task, not on pixels.</p>
-        </div>
-        <div class="feat">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div>
-          <h3>Stays in the background</h3>
-          <p>Events go to the target app only. Your front app keeps focus, your pointer stays put and your clipboard is untouched. Works on hidden windows and other Spaces.</p>
-        </div>
-        <div class="feat">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg></div>
-          <h3>Any agent harness</h3>
-          <p>Claude Code, Codex, OpenCode, Gemini CLI or your own loop. Use it as a CLI, an MCP server with <code>hush mcp</code>, or a skill.</p>
+  <!-- tools -->
+  <section class="tile dark tools on-dark">
+    <div class="rv">
+      <h2>A few small tools,<br>made for models</h2>
+      <ul class="acc" id="acc">
+        <li class="open"><button>Read a window as a short outline.</button><div class="cmd"><span class="d">$</span> <span class="h">hush</span> observe TextEdit</div></li>
+        <li><button>Run a batch of steps, get back what changed.</button><div class="cmd"><span class="d">$</span> <span class="h">hush</span> act TextEdit <span class="s">'type t1 " Done."'</span> <span class="s">'key cmd+s'</span></div></li>
+        <li><button>Wait for the app, never for a timer.</button><div class="cmd"><span class="d">$</span> <span class="h">hush</span> act Mail <span class="s">'click b3'</span> <span class="s">'wait text "Sent"'</span></div></li>
+        <li><button>Play keys on a millisecond schedule.</button><div class="cmd"><span class="d">$</span> printf <span class="s">'0 tap a\n120 tap s\n'</span> | <span class="h">hush</span> timeline Piano -</div></li>
+        <li><button>Look at pixels only when you need to.</button><div class="cmd"><span class="d">$</span> <span class="h">hush</span> see Preview <span class="f">--out</span> shot.jpg</div></li>
+        <li><button>Hand the window to you for a sign-in.</button><div class="cmd"><span class="d">$</span> <span class="h">hush</span> act Safari <span class="s">'ask until gone sheet "Sign In" within 5m'</span></div></li>
+      </ul>
+      <div class="tools-foot">
+        <p>Use it as a CLI, an MCP server or a skill, from Claude Code, Codex, Cursor, Gemini CLI or your own loop.</p>
+        <div class="btns">
+          <a class="btn btn-soft" href="https://github.com/OgnjenAdzic28/hush#tools">All tools &rarr;</a>
+          <a class="btn btn-soft" href="https://github.com/OgnjenAdzic28/hush/blob/main/docs/hush-bench.md">Hush Bench &rarr;</a>
         </div>
       </div>
     </div>
+    <div class="term rv">
+      <div class="term-head">What the agent sees <span>12 tokens on a repeat read</span></div>
+      <pre id="term"></pre>
+    </div>
   </section>
 
-  <section>
-    <div class="wrap">
-      <div class="rv">
-        <p class="eyebrow">Fast enough to</p>
-        <h2>Play, not just click</h2>
+  <!-- piano + fleet -->
+  <section class="row row-2">
+    <div class="tile split rv">
+      <p class="lede">Fast enough to play. <span class="g">Hush plays the third movement of the Moonlight Sonata at full tempo with every note on time, and wins one-minute bullet against a 2200 chess bot.</span></p>
+      <div class="stage">
+        <div>
+          <div class="piano" id="piano" aria-label="A small piano you can play"></div>
+          <p class="piano-hint">Your turn. Click the keys or type <kbd>A</kbd> to <kbd>K</kbd>.</p>
+        </div>
       </div>
-      <div class="cards">
-        <div class="card rv">
-          <span class="tag">Chess</span>
-          <div class="big">2200</div>
-          <h3>Win one-minute bullet</h3>
-          <p>Against a 2200 chess.com bot, with the clock running.</p>
-        </div>
-        <div class="card rv">
-          <span class="tag">Music</span>
-          <div class="big">Presto</div>
-          <h3>Play the Moonlight Sonata</h3>
-          <p>The third movement at full tempo, every note on time.</p>
-        </div>
-        <div class="card rv">
-          <span class="tag">Scale</span>
-          <div class="big">10 &times; 10</div>
-          <h3>Ten agents, ten apps</h3>
-          <p>All on one machine at once, with nothing coming to the front.</p>
+    </div>
+    <div class="tile split rv">
+      <p class="lede">Ten agents, ten apps, one machine. <span class="g">Every session runs in the background at once, and the app you're using stays in front the whole time.</span></p>
+      <div class="stage">
+        <div style="width:100%">
+          <div class="fleet" id="fleet"></div>
+          <div class="fleet-stats"><span><b>500</b> calls</span><span><b>2.2 s</b></span><span><b>0</b> errors</span><span><b>101 MB</b> on one core</span></div>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="compare">
-    <div class="wrap">
-      <div class="rv">
-        <p class="eyebrow">Compare</p>
-        <h2>How Hush stacks up</h2>
-        <p class="sub">Same window, same machine, one round of read, click, type, read.</p>
-      </div>
-      <div class="table-wrap rv">
-        <table>
-          <thead><tr><th>Tool</th><th>Round</th><th>Works hidden</th><th>Other Space</th><th>Tool list (MCP)</th></tr></thead>
-          <tbody>
-            <tr class="hush"><td>Hush</td><td>178 ms</td><td class="y">yes</td><td class="y">yes</td><td>972 tokens</td></tr>
-            <tr><td>agent-desktop</td><td>653 ms</td><td class="y">yes</td><td class="no">no</td><td>10,514 tokens</td></tr>
-            <tr><td>cua-driver</td><td>1,134 ms</td><td class="y">yes</td><td>mostly</td><td>50,397 tokens</td></tr>
-            <tr><td>Peekaboo</td><td>3,506 ms</td><td class="no">no</td><td class="no">no</td><td>13,847 tokens</td></tr>
-            <tr><td>open-computer-use</td><td>4,297 ms</td><td class="y">yes</td><td class="y">yes</td><td>2,654 tokens</td></tr>
-          </tbody>
-        </table>
-      </div>
+  <!-- compare -->
+  <section class="tile compare">
+    <p class="lede rv">How it compares. <span class="g">Same window, same machine, one round each.</span></p>
+    <div class="table rv">
+      <table>
+        <thead><tr><th>Tool</th><th>One round</th><th>Hidden windows</th><th>Other Spaces</th><th>MCP tool list</th></tr></thead>
+        <tbody>
+          <tr class="me"><td>Hush</td><td>178 ms</td><td class="yes">Yes</td><td class="yes">Yes</td><td>972 tokens</td></tr>
+          <tr><td>agent-desktop</td><td>653 ms</td><td class="yes">Yes</td><td class="no">No</td><td>10,514 tokens</td></tr>
+          <tr><td>cua-driver</td><td>1,134 ms</td><td class="yes">Yes</td><td class="part">Mostly</td><td>50,397 tokens</td></tr>
+          <tr><td>Peekaboo</td><td>3,506 ms</td><td class="no">No</td><td class="no">No</td><td>13,847 tokens</td></tr>
+          <tr><td>open-computer-use</td><td>4,297 ms</td><td class="yes">Yes</td><td class="yes">Yes</td><td>2,654 tokens</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
+  <!-- features -->
+  <section class="tile feats">
+    <div class="feat rv"><svg viewBox="0 0 52 52"><rect x="6" y="12" width="30" height="22" rx="3"/><rect x="16" y="20" width="30" height="22" rx="3" fill="#f3f3f1"/></svg><h3>Background</h3><p>Works on hidden windows and other Spaces.</p></div>
+    <div class="feat rv"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="18"/><path d="M26 15v11l7 5"/></svg><h3>Settles, then answers</h3><p>Hush learns each app's pace.</p></div>
+    <div class="feat rv"><svg viewBox="0 0 52 52"><path d="M10 16h32M10 26h20M10 36h12"/><path d="M36 32l4 4 6-8"/></svg><h3>Only the diff</h3><p>Short refs that survive re-renders.</p></div>
+    <div class="feat rv"><svg viewBox="0 0 52 52"><rect x="8" y="14" width="36" height="24" rx="4"/><path d="M16 22h2M23 22h2M30 22h2M37 22h-1M16 30h20"/></svg><h3>Exact typing</h3><p>Emoji, right-to-left and combining marks.</p></div>
+    <div class="feat rv"><svg viewBox="0 0 52 52"><path d="M8 38V20M17 38V12M26 38V24M35 38V16M44 38V28"/></svg><h3>Timeline</h3><p>Keys under a millisecond off schedule.</p></div>
+    <div class="feat rv"><svg viewBox="0 0 52 52"><path d="M14 18l-7 8 7 8M38 18l7 8-7 8M30 12l-8 28"/></svg><h3>Any harness</h3><p>CLI, MCP server or skill.</p></div>
+    <div class="feat rv"><svg viewBox="0 0 52 52"><circle cx="26" cy="19" r="7"/><path d="M12 42c2-8 8-12 14-12s12 4 14 12"/></svg><h3>Asks when it must</h3><p>You do the sign-in, then it carries on.</p></div>
+    <div class="feat rv"><svg viewBox="0 0 52 52"><path d="M12 30a14 14 0 0 1 28 0"/><path d="M26 30l8-9"/><circle cx="26" cy="30" r="2"/><path d="M8 38h36"/></svg><h3>Hush Bench</h3><p>0 disturbances, every ref kept.</p></div>
+  </section>
+
+  <!-- closing -->
   <section id="install">
-    <div class="wrap install">
-      <div class="rv">
-        <p class="eyebrow">Install</p>
-        <h2>One command, then ask your agent</h2>
-        <p class="sub">The installer puts <code>hush</code> in <code>~/.local/bin</code>, asks for the permissions it needs and installs the Hush skill for your agents.</p>
-        <div class="reqs">
-          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>macOS 15 or later</div>
-          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Linux on x86_64 or arm64</div>
-          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Run <code>hush setup</code> any time to check</span></div>
-        </div>
-      </div>
-      <div class="rv">
-        <div class="tabs">
-          <div class="tab-list" role="tablist">
-            <button role="tab" aria-selected="true" data-tab="t-curl">Installer</button>
-            <button role="tab" aria-selected="false" data-tab="t-skills">Skills CLI</button>
-            <button role="tab" aria-selected="false" data-tab="t-mcp">MCP</button>
-          </div>
-          <div class="panel on" id="t-curl" role="tabpanel">
-            <div class="line"><span class="p">$</span><code id="c1">curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh</code><button class="copy" data-copy="c1" aria-label="Copy"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button></div>
-            <p>Installs the skill for Claude Code and in <code>~/.agents/skills</code>, which Codex, Cursor, Amp, Cline and most other agents read.</p>
-          </div>
-          <div class="panel" id="t-skills" role="tabpanel">
-            <div class="line"><span class="p">$</span><code id="c2">npx skills add OgnjenAdzic28/hush --skill hush</code><button class="copy" data-copy="c2" aria-label="Copy"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button></div>
-            <p>Pick from 70+ agents with the skills CLI.</p>
-          </div>
-          <div class="panel" id="t-mcp" role="tabpanel">
-            <div class="line"><span class="p">$</span><code id="c3">claude mcp add hush -- hush mcp</code><button class="copy" data-copy="c3" aria-label="Copy"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button></div>
-            <p>Any MCP client works: point it at the command <code>hush mcp</code>.</p>
-          </div>
-        </div>
-        <div class="agents">
-          <span>Claude Code</span><span>Codex</span><span>Cursor</span><span>Gemini CLI</span><span>OpenCode</span><span>Amp</span><span>Cline</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="cta">
-    <div class="wrap rv">
+    <div class="closing">
+      <div class="appicon" role="img" aria-label="Hush icon"><svg viewBox="0 0 24 24" fill="#fff"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75" opacity=".75"/><rect x="2" y="16" width="8" height="5.5" rx="2.75" opacity=".5"/></svg></div>
       <h2>Give your agent a computer</h2>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="#install">Install Hush</a>
-        <a class="btn" href="https://github.com/OgnjenAdzic28/hush">Read the docs</a>
+      <div class="btns">
+        <a class="btn btn-soft btn-lg" href="https://github.com/OgnjenAdzic28/hush#install">Docs</a>
+        <button class="btn btn-dark btn-lg" data-copy="curl" id="copy-big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14M6 12l6 6 6-6"/></svg><span>Copy install</span></button>
       </div>
     </div>
+    <div class="install-line">
+      <span class="d">$</span><code id="curl">curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh</code>
+      <button data-copy="curl">Copy</button>
+    </div>
+    <p class="install-note">Then ask your agent to do something in an app. Prefer to pick your agents? <code>npx skills add OgnjenAdzic28/hush --skill hush</code></p>
   </section>
 </main>
 
 <footer>
-  <div class="wrap">
-    <a class="logo" href="#">
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75" opacity=".7"/><rect x="2" y="16" width="8" height="5.5" rx="2.75" opacity=".45"/></svg>
-      hush
-    </a>
-    <nav>
-      <a href="https://github.com/OgnjenAdzic28/hush">GitHub</a>
-      <a href="https://github.com/OgnjenAdzic28/hush/releases">Releases</a>
-      <a href="https://github.com/OgnjenAdzic28/hush/blob/main/docs/hush-bench.md">Hush Bench</a>
-      <a href="https://github.com/OgnjenAdzic28/hush/blob/main/LICENSE">MIT License</a>
-    </nav>
-    <span>&copy; 2026 Hush contributors</span>
-  </div>
+  <a class="brand" href="#">
+    <svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75"/><rect x="2" y="16" width="8" height="5.5" rx="2.75"/></svg>
+    Hush
+  </a>
+  <div class="rule"></div>
+  <nav>
+    <a href="https://github.com/OgnjenAdzic28/hush">GitHub</a>
+    <a href="https://github.com/OgnjenAdzic28/hush/releases">Releases</a>
+    <a href="https://github.com/OgnjenAdzic28/hush/blob/main/LICENSE">MIT</a>
+    <span class="made">&copy; 2026</span>
+  </nav>
 </footer>
 
+<div class="toast" id="toast"></div>
+
 <script>
-const nav = document.getElementById('nav');
-addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 8), { passive: true });
-
-document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); } catch { return; }
-  b.classList.add('done');
-  setTimeout(() => b.classList.remove('done'), 1600);
-}));
-
-document.querySelectorAll('[role=tab]').forEach(t => t.addEventListener('click', () => {
-  document.querySelectorAll('[role=tab]').forEach(x => x.setAttribute('aria-selected', x === t));
-  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === t.dataset.tab));
-}));
-
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const io = new IntersectionObserver(es => es.forEach(e => {
-  if (!e.isIntersecting) return;
-  e.target.classList.add('in');
-  io.unobserve(e.target);
-}), { threshold: .15 });
-document.querySelectorAll('.rv, .chart').forEach(el => reduced ? el.classList.add('in') : io.observe(el));
-
-// The terminal plays the README's observe/act example, one step at a time.
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const script = [
-  { step: 0, cmd: 'hush observe TextEdit', out: [
-    '<span class="c"># TextEdit · window "Notes.rtf" 800x600 · focus t1</span>',
-    '<span class="r">e1</span> window <span class="s">"Notes.rtf"</span>',
-    '  <span class="r">e2</span> toolbar',
-    '    <span class="r">b1</span> button <span class="s">"Bold"</span>',
-    '    <span class="r">p1</span> popup <span class="s">"Font"</span> = <span class="s">"Helvetica"</span>',
-    '  <span class="r">t1</span> textarea = <span class="s">"Meeting notes, 13 Nov. Ship the…"</span> (412 chars)',
-  ]},
-  { step: 1, cmd: `hush act TextEdit 'type t1 " Done."' 'key cmd+s'`, out: [] },
-  { step: 2, cmd: null, out: [
-    '<span class="c"># 2/2 steps · 0.09 s · settled in 31 ms</span>',
-    '<span class="chg">~</span> <span class="r">t1</span> textarea: (412 chars) → (418 chars)',
-    '<span class="add">+</span> <span class="r">e3</span> sheet <span class="s">"Do you want to save changes?"</span>',
-    '<span class="add">+</span>   <span class="r">b2</span> button <span class="s">"Save"</span>',
-  ]},
-];
-const term = document.getElementById('term');
-const steps = document.querySelectorAll('.step');
+const $ = s => document.querySelector(s);
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const setStep = i => steps.forEach((s, j) => s.classList.toggle('on', i === j));
-const prompt = '<span class="k">$</span> ';
-const cursor = '<span class="cursor"></span>';
-function renderAll() {
-  let h = '';
-  for (const s of script) {
-    if (s.cmd) h += prompt + esc(s.cmd) + '\n';
-    for (const l of s.out) h += l + '\n';
-    if (s.out.length) h += '\n';
-  }
-  term.innerHTML = h + prompt + cursor;
-  setStep(2);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 4), { passive: true });
+
+const toastEl = $('#toast'); let toastT;
+function toast(msg, ms = 2200) {
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), ms);
 }
-async function play() {
+
+// reveal on scroll
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+}), { threshold: .15 });
+document.querySelectorAll('.rv, #bars').forEach(el => reduced ? el.classList.add('in') : io.observe(el));
+
+// copy
+document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#' + b.dataset.copy).textContent); } catch { return; }
+  toast('Copied. Paste it in your terminal.');
+}));
+
+// accordion
+document.querySelectorAll('#acc li').forEach(li => li.querySelector('button').addEventListener('click', () => {
+  document.querySelectorAll('#acc li').forEach(x => x.classList.toggle('open', x === li));
+}));
+
+/* ---------- hero: an agent drives TextEdit in the background ---------- */
+const cur = $('#acur'), typed = $('#typed'), caret = $('#caret'), sheet = $('#sheet'), log = $('#log'), saveBtn = $('#save');
+const screen = $('.screen');
+function moveTo(el, dx = .5, dy = .5) {
+  const s = screen.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const cq = s.width / 100;
+  cur.style.transform = `translate(${(r.left - s.left + r.width * dx) / cq}cqw, ${(r.top - s.top + r.height * dy) / cq}cqw)`;
+}
+async function click() { cur.classList.add('click'); await wait(120); cur.classList.remove('click'); }
+const L = {
+  p: '<span class="p">$</span> ',
+  obs: 'hush observe TextEdit',
+  obsOut: '<span class="dim"># window "Notes.rtf" · focus t1</span>\n<span class="ref">t1</span> textarea = "Meeting notes, 13 Nov…"',
+  act: `hush act TextEdit 'type t1 " Done."' 'key cmd+s'`,
+  actOut: '<span class="dim"># 2/2 steps · settled in 31 ms</span>\n<span class="ok">+</span> <span class="ref">e3</span> sheet "Do you want to save changes?"',
+  save: `hush act TextEdit 'click b2'`,
+  saveOut: '<span class="dim"># 1/1 steps · settled</span>\n<span class="ok">-</span> <span class="ref">e3</span> sheet',
+};
+async function typeLog(prefix, cmd) {
+  for (let i = 1; i <= cmd.length; i += 2) { log.innerHTML = prefix + L.p + esc(cmd.slice(0, i)); await wait(16); }
+  log.innerHTML = prefix + L.p + esc(cmd);
+}
+function heroStatic() {
+  typed.textContent = ' Done.';
+  log.innerHTML = L.p + esc(L.act) + '\n' + L.actOut;
+  cur.style.transform = 'translate(48cqw, 40cqw)';
+}
+async function heroLoop() {
+  const area = $('.te-body');
+  for (;;) {
+    typed.textContent = ''; sheet.classList.remove('open'); log.innerHTML = '';
+    moveTo(area, .7, .9); await wait(900);
+    await typeLog('', L.obs); await wait(250);
+    log.innerHTML = L.p + esc(L.obs) + '\n' + L.obsOut; await wait(1300);
+    await typeLog('', L.act); await wait(200);
+    moveTo(area, .62, .55); await wait(700); await click();
+    caret.hidden = false;
+    for (const ch of ' Done.') { typed.textContent += ch; await wait(70); }
+    await wait(250); sheet.classList.add('open');
+    log.innerHTML = L.p + esc(L.act) + '\n' + L.actOut; await wait(1500);
+    caret.hidden = true;
+    await typeLog('', L.save);
+    moveTo(saveBtn); await wait(800); await click();
+    saveBtn.classList.add('pressed'); await wait(160); saveBtn.classList.remove('pressed');
+    sheet.classList.remove('open');
+    log.innerHTML = L.p + esc(L.save) + '\n' + L.saveOut; await wait(2600);
+  }
+}
+if (reduced) heroStatic(); else heroLoop();
+
+/* ---------- tools terminal: the README's observe/act example ---------- */
+const T = [
+  ['cmd', 'hush observe TextEdit'],
+  ['out', '<span class="c"># TextEdit · window "Notes.rtf" 800x600 · focus t1</span>\n<span class="r">e1</span> window <span class="s">"Notes.rtf"</span>\n  <span class="r">e2</span> toolbar\n    <span class="r">b1</span> button <span class="s">"Bold"</span>\n    <span class="r">p1</span> popup <span class="s">"Font"</span> = <span class="s">"Helvetica"</span>\n  <span class="r">t1</span> textarea = <span class="s">"Meeting notes, 13 Nov. Ship the…"</span> (412 chars)\n'],
+  ['cmd', `hush act TextEdit 'type t1 " Done."' 'key cmd+s'`],
+  ['out', '<span class="c"># 2/2 steps · 0.09 s · settled in 31 ms</span>\n<span class="m">~</span> <span class="r">t1</span> textarea: (412 chars) → (418 chars)\n<span class="a">+</span> <span class="r">e3</span> sheet <span class="s">"Do you want to save changes?"</span>\n<span class="a">+</span>   <span class="r">b2</span> button <span class="s">"Save"</span>\n'],
+];
+const term = $('#term'), tp = '<span class="p">$</span> ', tc = '<span class="caret"></span>';
+function termAll() { term.innerHTML = T.map(([k, v]) => k === 'cmd' ? tp + esc(v) + '\n' : v + '\n').join('') + tp + tc; }
+async function termLoop() {
   for (;;) {
     let h = '';
-    for (const s of script) {
-      setStep(s.step);
-      if (s.cmd) {
-        for (let i = 1; i <= s.cmd.length; i++) {
-          term.innerHTML = h + prompt + esc(s.cmd.slice(0, i)) + cursor;
-          await wait(22 + Math.random() * 30);
-        }
-        h += prompt + esc(s.cmd) + '\n';
-        await wait(350);
-      }
-      for (const l of s.out) { h += l + '\n'; term.innerHTML = h; await wait(70); }
-      if (s.out.length) h += '\n';
-      term.innerHTML = h + (s.step === 1 ? '' : prompt + cursor);
-      await wait(s.step === 1 ? 260 : 1800);
+    for (const [k, v] of T) {
+      if (k === 'cmd') {
+        for (let i = 1; i <= v.length; i++) { term.innerHTML = h + tp + esc(v.slice(0, i)) + tc; await wait(24 + Math.random() * 28); }
+        h += tp + esc(v) + '\n'; await wait(380);
+      } else { h += v + '\n'; term.innerHTML = h + tp + tc; await wait(2200); }
     }
-    await wait(3200);
+    await wait(3000);
   }
 }
-if (reduced) renderAll();
-else new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); play(); } }, { threshold: .3 }).observe(term);
+if (reduced) termAll();
+else new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); termLoop(); } }, { threshold: .3 }).observe(term);
+
+/* ---------- piano easter egg ---------- */
+const piano = $('#piano');
+const whites = [['C', 'a', 261.63], ['D', 's', 293.66], ['E', 'd', 329.63], ['F', 'f', 349.23], ['G', 'g', 392.0], ['A', 'h', 440.0], ['B', 'j', 493.88], ['C', 'k', 523.25]];
+const blacks = { 0: ['w', 277.18], 1: ['e', 311.13], 3: ['t', 369.99], 4: ['y', 415.3], 5: ['u', 466.16] };
+let ac;
+function tone(f) {
+  ac ||= new (window.AudioContext || window.webkitAudioContext)();
+  const t = ac.currentTime, o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+  o.type = 'triangle'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + 1.3);
+  o.connect(g); o2.connect(g); g.connect(ac.destination);
+  o.start(t); o2.start(t); o.stop(t + 1.4); o2.stop(t + 1.4);
+}
+const keyEls = {};
+whites.forEach(([n, k, f], i) => {
+  const w = document.createElement('div'); w.className = 'w'; w.innerHTML = `<kbd>${k.toUpperCase()}</kbd>`;
+  w.dataset.f = f; keyEls[k] = w; piano.appendChild(w);
+  if (blacks[i]) {
+    const [bk, bf] = blacks[i], b = document.createElement('div'); b.className = 'k'; b.dataset.f = bf; keyEls[bk] = b;
+    b.style.left = `calc(${(i + 1)} * (var(--ww, 58px)) - 17px)`; piano.appendChild(b);
+  }
+});
+function sizePiano() { const w = piano.querySelector('.w'); piano.style.setProperty('--ww', (w.offsetWidth + 4) + 'px'); piano.querySelectorAll('.k').forEach(b => b.style.marginLeft = (17 - b.offsetWidth / 2) + 'px'); }
+sizePiano(); addEventListener('resize', sizePiano);
+function press(el) { tone(+el.dataset.f); el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 160); }
+piano.addEventListener('pointerdown', e => { const el = e.target.closest('.w, .k'); if (el) press(el); });
+
+/* ---------- ten agents fleet ---------- */
+const apps = ['TextEdit', 'Notes', 'Mail', 'Calculator', 'Finder', 'Preview', 'Numbers', 'Safari', 'Music', 'Terminal'];
+const fleet = $('#fleet');
+const cards = apps.map(a => { const d = document.createElement('div'); d.className = 'app'; d.innerHTML = `<b>${a}</b><span>idle</span>`; fleet.appendChild(d); return d; });
+function tick(c) {
+  const s = c.querySelector('span'), r = Math.random();
+  c.className = 'app ' + (r < .55 ? 'busy' : 'done');
+  s.textContent = c.classList.contains('busy') ? (Math.random() < .5 ? 'observe' : 'act') : 'settled';
+}
+if (reduced) cards.forEach(tick);
+else cards.forEach((c, i) => { const loop = () => { tick(c); setTimeout(loop, 500 + Math.random() * 1600); }; setTimeout(loop, i * 120); });
+
+/* ---------- easter eggs ---------- */
+// Type "hush" (or "shh") anywhere: the page goes quiet while the agent keeps working.
+let buf = '';
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || /input|textarea/i.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (keyEls[k] && piano.getBoundingClientRect().top < innerHeight && piano.getBoundingClientRect().bottom > 0) press(keyEls[k]);
+  if (k === 'escape' && document.body.classList.contains('quiet')) { document.body.classList.remove('quiet'); return; }
+  buf = (buf + k).slice(-4);
+  if (buf.endsWith('hush') || buf.endsWith('shh')) {
+    buf = '';
+    const q = document.body.classList.toggle('quiet');
+    toast(q ? 'Shh. The agent is still working. Type it again to come back.' : 'Welcome back.', 3000);
+  }
+});
+
+// Click the icon five times and the bars start to hum.
+let taps = 0, tapT;
+$('#appicon').addEventListener('click', () => {
+  taps++; clearTimeout(tapT); tapT = setTimeout(() => taps = 0, 900);
+  if (taps === 5) {
+    taps = 0; $('#brand').classList.add('eq');
+    toast('Hmm hmm hmm.');
+    setTimeout(() => $('#brand').classList.remove('eq'), 2600);
+  }
+});
+
+console.log('%cHi.%c Try typing "hush" on the page.', 'font-weight:600', '');
 </script>
 </body>
 </html>
