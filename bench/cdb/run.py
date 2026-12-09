@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -425,6 +426,85 @@ def multi_app_setup(args, task: str, seed: int, bench: Path, d: Path):
     return run.brief(), meta, lanes, finish
 
 
+DISPLAYS_PLIST = Path("/Library/Preferences/com.apple.windowserver.displays.plist")
+
+
+def remembered_displays() -> int | None:
+    """How many displays macOS remembers. Each new one stays for good, and a lane display with a
+    new identity every time once left 742 of them and ColorSync at 200% CPU."""
+    done = subprocess.run(["/usr/bin/plutil", "-convert", "json", "-o", "-", str(DISPLAYS_PLIST)],
+                          capture_output=True, text=True)
+    try:
+        return len(json.loads(done.stdout)["DisplayUUIDMappings_v3"]["UsedUUIDs"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+class Watchdog:
+    """Samples the Mac's resources every few seconds while a trial runs, and ends the trial when
+    Hush or the system it leans on stays past a limit: a trial must never make the owner's Mac
+    slow or hot. Records the peaks for the row."""
+
+    EVERY = 5.0
+    # Over the limit for this many samples in a row (15 s) trips it: a launch spikes briefly.
+    SUSTAINED = 3
+    LIMITS = {"hush_cpu": 150.0, "colorsync_cpu": 150.0, "hush_rss_mb": 2048.0}
+
+    def __init__(self, hush: Path):
+        self.hush = str(hush)
+        self.peaks = {"hush_cpu": 0.0, "hush_rss_mb": 0.0, "colorsync_cpu": 0.0,
+                      "windowserver_cpu": 0.0, "load": 0.0}
+        self.over = {name: 0 for name in self.LIMITS}
+        self.tripped: str | None = None
+        self.proc: subprocess.Popen | None = None
+        self.displays_before = remembered_displays()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def sample(self) -> dict:
+        listed = subprocess.run(["/bin/ps", "-Ao", "pcpu=,rss=,command="], capture_output=True,
+                                text=True).stdout
+        now = {"hush_cpu": 0.0, "hush_rss_mb": 0.0, "colorsync_cpu": 0.0, "windowserver_cpu": 0.0}
+        for line in listed.splitlines():
+            parts = line.split(None, 2)
+            if len(parts) < 3:
+                continue
+            cpu, rss, command = float(parts[0]), float(parts[1]) / 1024, parts[2]
+            if command.startswith(self.hush):
+                now["hush_cpu"] += cpu
+                now["hush_rss_mb"] += rss
+            elif "colorsync" in command:
+                now["colorsync_cpu"] += cpu
+            elif "/WindowServer" in command.split(" ", 1)[0]:
+                now["windowserver_cpu"] += cpu
+        now["load"] = os.getloadavg()[0]
+        return now
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.EVERY):
+            now = self.sample()
+            for name, value in now.items():
+                self.peaks[name] = max(self.peaks[name], round(value, 1))
+            for name, limit in self.LIMITS.items():
+                self.over[name] = self.over[name] + 1 if now[name] > limit else 0
+                if self.over[name] >= self.SUSTAINED and not self.tripped:
+                    self.tripped = f"{name} stayed above {limit:g} ({now[name]:.0f}) for {self.SUSTAINED} samples"
+                    if self.proc and self.proc.poll() is None:
+                        self.proc.kill()
+
+    def stop(self) -> dict:
+        self._stop.set()
+        self._thread.join(timeout=self.EVERY + 2)
+        after = remembered_displays()
+        added = (after - self.displays_before) if None not in (after, self.displays_before) else None
+        if added and not self.tripped:
+            self.tripped = f"macOS now remembers {added} more display(s)"
+        return {**self.peaks, "displays_added": added, "tripped": self.tripped}
+
+
 def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
     seed = seed_for(task, run_index)
     d = out / f"{task}-{run_index}-{args.model}"
@@ -435,12 +515,15 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
     watch_log = d / "watch.jsonl"
     apps = watched_apps(task, bench)
     watcher = subprocess.Popen([str(args.watch), ",".join(apps), str(watch_log)])
+    watchdog = Watchdog(args.hush)
+    watchdog.start()
     try:
         start_host(args.hush)
         setup = multi_app_setup if task in MULTI_APP else benchlab_setup
         brief, meta, lanes, finish = setup(args, task, seed, bench, d)
     except BaseException:
         watcher.terminate()
+        watchdog.stop()
         raise
     prompt = (
         brief.rstrip()
@@ -476,15 +559,20 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
     agent_started = time.time()
     exit_code = 124
     with open(d / "stream.jsonl", "w") as stream:
+        # On stdin: `--allowedTools` takes a list and would swallow a prompt argument.
+        agent = subprocess.Popen(command, stdin=subprocess.PIPE, text=True, stdout=stream,
+                                 stderr=subprocess.STDOUT, env=env, cwd=work)
+        watchdog.proc = agent
         try:
-            # On stdin: `--allowedTools` takes a list and would swallow a prompt argument.
-            exit_code = subprocess.run(command, input=prompt, text=True, stdout=stream,
-                                       stderr=subprocess.STDOUT, env=env, cwd=work,
-                                       timeout=meta["timeout_s"] + 30).returncode
+            agent.communicate(prompt, timeout=meta["timeout_s"] + 30)
+            exit_code = agent.returncode
             timed_out = False
         except subprocess.TimeoutExpired:
+            agent.kill()
+            agent.communicate()
             timed_out = True
     wall = round(time.monotonic() - started, 1)
+    resources = watchdog.stop()
     watcher.terminate()
     watcher.wait()
     shutil.rmtree(work, ignore_errors=True)
@@ -501,12 +589,16 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
         # simulated user's window comes forward). Launch flashes are in the `launch_` fields.
         "undisturbed": not (seen["task_app_activated"] or seen["task_app_in_sight"]),
         "wall_seconds": wall,
+        # Peaks while the trial ran (see `Watchdog`).
+        "resources": resources,
         "timed_out": timed_out,
         "lanes": [" | ".join(said.strip().splitlines()[:3]) for said in lanes],
         **summarize_stream(d / "stream.jsonl"),
         **seen,
     }
     (d / "row.json").write_text(json.dumps(row, indent=2))
+    if resources["tripped"]:
+        raise SystemExit(f"{task} run {run_index}: stopped to spare the Mac: {resources['tripped']}")
     return row
 
 
