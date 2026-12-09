@@ -418,6 +418,32 @@ fn text_the_agent_typed_is_not_echoed_in_full() {
 }
 
 #[test]
+fn a_window_that_becomes_main_later_doesnt_take_the_agents_refs() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    // A dialog or second window becomes the app's main window on its own.
+    engine.platform().world.borrow_mut().second = Some(String::new());
+    let report = engine.act("Editor", None, &steps(&["click b1"])).unwrap();
+    assert!(
+        report.contains("# staying in window \"Doc\"; Editor's front window is now \"Doc 2\""),
+        "{report}"
+    );
+    assert_eq!(engine.platform().ops(), ["Press(Save)"]);
+    // Named, the new window is used, and from then on it is the one.
+    engine
+        .observe(
+            "Editor",
+            ObserveOptions {
+                window: Some("Doc 2"),
+                ..ObserveOptions::default()
+            },
+        )
+        .unwrap();
+    let again = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(!again.contains("staying in"), "{again}");
+}
+
+#[test]
 fn a_refused_press_falls_back_to_a_pointer_click_on_the_element() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();

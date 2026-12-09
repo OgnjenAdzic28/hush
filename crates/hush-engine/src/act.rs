@@ -168,7 +168,7 @@ impl<P: Platform> Engine<P> {
             }
         }
         let window_title = window;
-        let (app, mut window) = self.target(app, window)?;
+        let (app, mut window, front) = self.target_noting(app, window)?;
         self.limits.check(&app, Access::Act)?;
         self.claim(&app, &window)?;
         let mut key = key(&app, &window);
@@ -361,6 +361,7 @@ impl<P: Platform> Engine<P> {
             let _ = write!(out, " · {settle}");
         }
         out.push('\n');
+        out.push_str(&front);
         if !kept.is_empty() {
             let _ = writeln!(out, "# kept {}", kept.join(", "));
         }
@@ -396,6 +397,7 @@ impl<P: Platform> Engine<P> {
                 });
             }
         };
+        self.worked_in.insert(app.pid.unwrap_or(0), window.id);
         let mirror = self.mirrors.get_mut(&key).expect("mirror created above");
         mirror.update(snapshot, &self.options);
         let diff = Diff::between(&mirror.seen, &mirror.current);

@@ -64,6 +64,9 @@ pub struct Engine<P: Platform> {
     claimed: Vec<(u32, u64)>,
     /// Windows this session moved to the lane, which `ask` gives back.
     laned: std::collections::HashSet<(u32, u64)>,
+    /// The window this session last looked at or acted in, by app pid: a
+    /// call that names no window stays there (see `target`).
+    worked_in: HashMap<u32, u64>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -89,6 +92,7 @@ impl<P: Platform> Engine<P> {
             lease: None,
             claimed: Vec::new(),
             laned: std::collections::HashSet::new(),
+            worked_in: HashMap::new(),
         }
     }
 
@@ -158,7 +162,7 @@ impl<P: Platform> Engine<P> {
     pub fn observe(&mut self, app: &str, options: ObserveOptions<'_>) -> Result<String> {
         let started = self.start_if_needed(app)?;
         let note = started.map(|app| format!("# started {} in the background\n", app.name));
-        let (app, window) = match (self.target(app, options.window), &note) {
+        let (app, window, front) = match (self.target_noting(app, options.window), &note) {
             // Started, but no window yet (some apps open none): say so, so
             // the agent can open one (menu File > New).
             (Err(Error::NotFound(message)), Some(note)) => {
@@ -166,6 +170,7 @@ impl<P: Platform> Engine<P> {
             }
             (target, _) => target?,
         };
+        self.worked_in.insert(app.pid.unwrap_or(0), window.id);
         let snapshot = self.platform.read(&app, &window)?;
         let (mirror, first_look) = match self.mirrors.entry(key(&app, &window)) {
             Entry::Occupied(entry) => {
@@ -199,7 +204,7 @@ impl<P: Platform> Engine<P> {
         if options.focus.is_none() {
             mirror.mark_seen();
         }
-        Ok(note.unwrap_or_default() + &text)
+        Ok(note.unwrap_or_default() + &front + &text)
     }
 
     /// Every menu command of the app with its shortcut, one line per menu.
