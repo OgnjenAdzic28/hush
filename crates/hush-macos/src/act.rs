@@ -346,9 +346,11 @@ fn type_into_field(
             )
         })
         .unwrap_or_else(|| element.clone());
-    set(&text, "AXFocused", CFBoolean::new(true))?;
     let pid = target.pid()?;
     with_keys(target, app_element, || {
+        // Once the window is key inside the app: LibreOffice put focus set
+        // before that back on the sheet, and the typed text went into a cell.
+        let _ = set(&text, "AXFocused", CFBoolean::new(true));
         keys::post_combo(pid, KeyCombo::parse("cmd+a").expect("a key combo"), 1);
         if value.is_empty() {
             keys::post_combo(
@@ -363,6 +365,11 @@ fn type_into_field(
     if reads_back(element, value) || reads_back(&text, value) {
         Ok(())
     } else {
+        // Typed somewhere else, the text may sit in a cell being edited,
+        // which the next Return would keep.
+        let _ = with_keys(target, app_element, || {
+            keys::post_combo(pid, KeyCombo::parse("escape").expect("a key name"), 1);
+        });
         Err(Error::Failed(
             "the field didn't take the typed value".into(),
         ))
@@ -410,7 +417,11 @@ fn type_text(
     // macOS 27.2), so it always gets keys.
     // Some accept it and do nothing (LibreOffice), so the insert counts only
     // once the field's value changes.
+    // Tab and newline are keys a person presses, which move to the next cell
+    // or field; inserted, they land in the field as characters (an agent's
+    // whole spreadsheet row went into one LibreOffice cell).
     if !apps::is_chromium(target.app)
+        && !text.contains(['\t', '\n', '\r'])
         && let Some(field) = &field
     {
         let before = field.string("AXValue");
