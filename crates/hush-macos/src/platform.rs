@@ -272,13 +272,27 @@ impl Platform for MacPlatform {
     }
 
     fn perform(&self, app: &AppInfo, window: &WindowInfo, op: Op<'_, Handle>) -> Result<()> {
-        if matches!(op, Op::Lane | Op::Unlane) {
+        if matches!(op, Op::Lane | Op::Unlane | Op::HandOver) {
             let pid = app
                 .pid
                 .map(|p| p as i32)
                 .ok_or_else(|| Error::NotFound(format!("{} isn't running", app.name)))?;
             let element = self.window_element(app, window)?;
+            if matches!(op, Op::HandOver) {
+                return crate::lane::restore(pid, &element);
+            }
             if matches!(op, Op::Unlane) {
+                // An app Hush opened for an agent has no place on the user's
+                // screen: put back there, its window showed to them (an agent
+                // stuck on a calendar's editor ran unlane in a bench trial).
+                if crate::workspace::is_agents(pid) {
+                    return Err(Error::Unsupported(format!(
+                        "{} was opened for you, so its windows stay off the user's screen; \
+                         unlane is for windows of the user's own apps. To see more of the \
+                         window, scroll inside it or use see",
+                        app.name
+                    )));
+                }
                 return crate::lane::restore(pid, &element);
             }
             // One of the user's apps showing on their screen: the agent gets

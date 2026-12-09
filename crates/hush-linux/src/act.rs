@@ -58,8 +58,8 @@ pub(crate) async fn perform(
         // Apps Hush started already run on its display.
         Op::Lane if in_lane => Ok(()),
         // A window on the user's display was never moved.
-        Op::Unlane if !in_lane => Ok(()),
-        Op::Unlane => Err(Error::Unsupported(STAYS_IN_LANE.into())),
+        Op::Unlane | Op::HandOver if !in_lane => Ok(()),
+        Op::Unlane | Op::HandOver => Err(Error::Unsupported(STAYS_IN_LANE.into())),
         // On the lane the platform sends these itself (`input.rs`).
         Op::Lane | Op::Key { .. } | Op::Click { .. } | Op::Scroll { .. } => {
             Err(Error::Unsupported(NEEDS_LANE.into()))

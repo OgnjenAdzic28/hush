@@ -46,7 +46,9 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
     let app_element = Element::application(pid);
     match op {
         // The platform handles them: they need the app's other windows.
-        Op::Lane | Op::Unlane => Err(Error::Unsupported("lane needs the whole app".into())),
+        Op::Lane | Op::Unlane | Op::HandOver => {
+            Err(Error::Unsupported("lane needs the whole app".into()))
+        }
         Op::Press(element) => perform_action(element, "AXPress"),
         Op::ShowMenu(element) => perform_action(element, "AXShowMenu"),
         Op::ScrollIntoView(element) => perform_action(element, "AXScrollToVisible"),
