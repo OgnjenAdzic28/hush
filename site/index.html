@@ -1,496 +1,638 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="sharp" data-ground="sand" data-buttons="solid" data-motion>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Hush: computer use for AI agents on macOS and Linux</title>
-<meta name="description" content="Hush lets any agent read and drive the apps on your computer in the background, 178 ms a round, while you keep working. Free and MIT licensed.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hush · The fastest computer use for AI agents</title>
+<meta name="description" content="Hush lets any agent see and drive the apps on your computer, in the background, while you keep working. Read, click, type, read again: 178 ms.">
+<meta property="og:title" content="Hush · The fastest computer use for AI agents">
+<meta property="og:description" content="Any agent can see and drive the apps on your Mac or Linux box, in the background. One round in 178 ms.">
+<meta property="og:image" content="share.png">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Hush: computer use for AI agents">
-<meta property="og:description" content="Agents read and drive your apps in the background, 178 ms a round.">
-<meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#09090b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#ffffff">
-<!-- <link rel="canonical" href="https://[the site's domain]/"> -->
-<meta name="site-kind" content="software">
-<meta name="page-type" content="software">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/system.css">
-<link rel="stylesheet" href="assets/ui/cards.css">
-<link rel="stylesheet" href="assets/motion/motion.css">
-<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
-<link rel="stylesheet" href="assets/layout/layout.css">
-<link rel="stylesheet" href="assets/icons/icon.css">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
-  --p-bg: #ffffff; --p-surface: #f4f4f4; --p-ink: #111111; --p-muted: #6b6b6b;
-  --p-accent: #1a4be0; --p-accent-ink: #ffffff; --p-action: #1a4be0; --p-action-ink: #ffffff;
-  --p-inv-bg: #111111; --p-inv-surface: #1e1e1e; --p-inv-ink: #ffffff; --p-inv-muted: #9a9a9a;
-  --p-inv-accent: #ffffff; --p-inv-accent-ink: #111111; --p-inv-action: #ffffff; --p-inv-action-ink: #111111;
-  --font-display: "Geist", system-ui, sans-serif;
-  --font-text: "Geist", system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --display-weight: 500;
-  --display-tracking: -0.035em;
-  --display-tracking-xl: -0.045em;
+  --bg: #09090b;
+  --bg-2: #0f0f12;
+  --panel: #131317;
+  --line: #222228;
+  --line-2: #2c2c34;
+  --text: #ededef;
+  --muted: #9a9aa3;
+  --dim: #6b6b74;
+  --accent: #a3e635;
+  --accent-ink: #0b1400;
+  --blue: #7dd3fc;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --wrap: 1120px;
+  --r: 12px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+a { color: inherit; text-decoration: none; }
+code, pre { font-family: var(--mono); }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
+::selection { background: var(--accent); color: var(--accent-ink); }
+
+/* nav */
+.nav {
+  position: sticky; top: 0; z-index: 50;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid transparent;
+  transition: border-color .2s;
+}
+.nav.scrolled { border-bottom-color: var(--line); }
+.nav .wrap { display: flex; align-items: center; height: 60px; gap: 32px; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
+.logo svg { width: 20px; height: 20px; }
+.nav-links { display: flex; gap: 24px; font-size: 14px; color: var(--muted); }
+.nav-links a { transition: color .15s; }
+.nav-links a:hover { color: var(--text); }
+.nav-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 16px; border-radius: 9px;
+  font: 500 14px/1 var(--sans);
+  border: 1px solid var(--line-2); background: var(--panel); color: var(--text);
+  cursor: pointer; transition: background .15s, border-color .15s, transform .15s;
+}
+.btn:hover { background: #1b1b21; border-color: #3a3a44; }
+.btn:active { transform: scale(.98); }
+.btn svg { width: 16px; height: 16px; }
+.btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+.btn-primary:hover { background: #fff; border-color: #fff; }
+.btn-sm { height: 34px; padding: 0 12px; font-size: 13px; }
+
+/* hero */
+.hero { position: relative; padding: 96px 0 72px; text-align: center; isolation: isolate; }
+.hero::before {
+  content: ""; position: absolute; inset: -60px 0 0; z-index: -1;
+  background:
+    radial-gradient(600px 300px at 50% 0%, rgba(163,230,53,.13), transparent 70%),
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 80% at 50% 10%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 10%, #000 30%, transparent 75%);
+  opacity: .7;
+}
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 6px; border: 1px solid var(--line-2); border-radius: 999px;
+  font-size: 13px; color: var(--muted); background: rgba(19,19,23,.7);
+  transition: border-color .15s, color .15s;
+}
+.pill:hover { border-color: #3a3a44; color: var(--text); }
+.pill b { font-weight: 500; color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+h1 {
+  margin: 28px auto 20px; max-width: 1000px;
+  font-size: clamp(42px, 7.4vw, 84px); line-height: 1.02; font-weight: 600; letter-spacing: -.045em;
+  text-wrap: balance;
+}
+h1 em { font-style: normal; color: var(--accent); }
+.lead { max-width: 620px; margin: 0 auto; font-size: clamp(17px, 2vw, 20px); color: var(--muted); text-wrap: pretty; }
+.lead strong { color: var(--text); font-weight: 500; }
+
+.cmd {
+  display: flex; align-items: center; gap: 12px;
+  max-width: 720px; margin: 40px auto 0; padding: 6px 6px 6px 18px;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r);
+  font: 14px/1.5 var(--mono); text-align: left;
+  box-shadow: 0 0 0 6px rgba(255,255,255,.02), 0 24px 60px -24px rgba(0,0,0,.8);
+}
+.p { color: var(--accent); user-select: none; font-family: var(--mono); }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; padding: 8px 0; }
+.cmd code::-webkit-scrollbar { display: none; }
+.copy {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px;
+  border-radius: 8px; border: 1px solid var(--line-2); background: #1a1a20; color: var(--muted); cursor: pointer;
+  transition: color .15s, background .15s;
+}
+.copy:hover { color: var(--text); background: #22222a; }
+.copy svg { width: 16px; height: 16px; }
+.copy .ok { display: none; color: var(--accent); }
+.copy.done .ok { display: block; }
+.copy.done .cp { display: none; }
+.hero-actions { display: flex; gap: 12px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+.hero-note { margin-top: 18px; font-size: 13px; color: var(--dim); }
+
+/* sections */
+section { padding: 96px 0; }
+.eyebrow { font: 500 13px/1 var(--mono); color: var(--accent); letter-spacing: .02em; text-transform: uppercase; }
+h2 { margin-top: 14px; font-size: clamp(32px, 4.4vw, 48px); line-height: 1.08; font-weight: 600; letter-spacing: -.035em; text-wrap: balance; }
+.sub { margin-top: 14px; max-width: 580px; color: var(--muted); font-size: 17px; text-wrap: pretty; }
+.sub code { font-size: 15px; color: var(--text); }
+.head-center { text-align: center; }
+.head-center .sub { margin-left: auto; margin-right: auto; }
+
+/* benchmark */
+.bench { padding-top: 24px; }
+.chart {
+  padding: 32px; border: 1px solid var(--line); border-radius: 16px;
+  background: linear-gradient(180deg, var(--bg-2), var(--bg));
+}
+.chart-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 28px; flex-wrap: wrap; }
+.chart-top h3 { font-size: 15px; font-weight: 500; }
+.chart-top span { font-size: 13px; color: var(--dim); }
+.row { display: grid; grid-template-columns: 170px 1fr 84px; align-items: center; gap: 16px; padding: 9px 0; }
+.row .name { font: 14px var(--mono); color: var(--muted); }
+.row .ms { font: 14px var(--mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.track { height: 30px; border-radius: 6px; background: rgba(255,255,255,.025); overflow: hidden; }
+.bar {
+  height: 100%; width: calc(var(--v) / 4297 * 100%); min-width: 4px; border-radius: 6px;
+  background: #34343d; transform-origin: left; transform: scaleX(0);
+  transition: transform 1.1s cubic-bezier(.2,.8,.2,1);
+}
+.chart.in .bar { transform: scaleX(1); }
+.row.hush .name, .row.hush .ms { color: var(--text); font-weight: 500; }
+.row.hush .bar { background: var(--accent); box-shadow: 0 0 24px rgba(163,230,53,.35); }
+.chart-foot { display: flex; justify-content: space-between; gap: 16px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); flex-wrap: wrap; }
+.chart-foot a { color: var(--muted); border-bottom: 1px solid var(--line-2); }
+.chart-foot a:hover { color: var(--text); }
+
+/* stats */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 24px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.stat { padding: 28px; border-right: 1px solid var(--line); }
+.stat:last-child { border-right: 0; }
+.stat .n { font-size: 36px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat .n small { font-size: 18px; color: var(--muted); font-weight: 500; letter-spacing: -.01em; margin-left: 2px; }
+.stat p { margin-top: 10px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+
+/* demo */
+.demo { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; }
+.steps { margin-top: 32px; display: grid; gap: 4px; }
+.step { display: grid; grid-template-columns: 28px 1fr; gap: 14px; padding: 14px 16px; border-radius: 10px; border: 1px solid transparent; transition: background .2s, border-color .2s; }
+.step.on { background: var(--panel); border-color: var(--line); }
+.step i { font: normal 500 12px/24px var(--mono); width: 26px; height: 26px; text-align: center; border-radius: 7px; border: 1px solid var(--line-2); color: var(--dim); transition: all .2s; }
+.step.on i { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.step h4 { font-size: 15px; font-weight: 500; }
+.step p { font-size: 14px; color: var(--muted); margin-top: 2px; }
+
+.term {
+  border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden;
+  background: #0c0c0f; box-shadow: 0 40px 100px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.02);
+}
+.term-bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
+.term-bar span { width: 11px; height: 11px; border-radius: 50%; background: #2a2a31; }
+.term-bar em { margin: 0 auto; font: normal 12px var(--mono); color: var(--dim); transform: translateX(-24px); }
+.term pre { padding: 20px 22px; min-height: 384px; font-size: 13px; line-height: 1.7; color: #c9c9d1; white-space: pre-wrap; word-break: break-word; }
+.term .c { color: var(--dim); }
+.term .k { color: var(--accent); }
+.term .r { color: var(--blue); }
+.term .s { color: #fcd34d; }
+.term .add { color: var(--accent); }
+.term .chg { color: #fbbf24; }
+.term .cursor { display: inline-block; width: 8px; height: 15px; background: var(--text); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* features */
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.feat { padding: 36px; border-bottom: 1px solid var(--line); transition: background .25s; }
+.feat:nth-child(odd) { border-right: 1px solid var(--line); }
+.feat:nth-last-child(-n+2) { border-bottom: 0; }
+.feat:hover { background: var(--bg-2); }
+.feat .ic { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--line-2); background: var(--panel); color: var(--accent); }
+.feat .ic svg { width: 18px; height: 18px; }
+.feat h3 { margin-top: 20px; font-size: 18px; font-weight: 500; letter-spacing: -.01em; }
+.feat p { margin-top: 8px; color: var(--muted); font-size: 15px; max-width: 440px; }
+.feat code { font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; }
+
+/* fast enough */
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 48px; }
+.card { padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); display: flex; flex-direction: column; min-height: 240px; transition: border-color .2s, transform .2s; }
+.card:hover { border-color: var(--line-2); transform: translateY(-2px); }
+.card .tag { font: 12px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+.card .big { margin-top: auto; font-size: 44px; font-weight: 600; letter-spacing: -.045em; line-height: 1; }
+.card h3 { margin-top: 14px; font-size: 16px; font-weight: 500; }
+.card p { margin-top: 6px; font-size: 14px; color: var(--muted); }
+
+/* compare table */
+.table-wrap { margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px; }
+th, td { padding: 16px 22px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font: 500 12px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .04em; background: var(--bg-2); }
+td { color: var(--muted); font-variant-numeric: tabular-nums; }
+td:first-child { font-family: var(--mono); }
+tr:last-child td { border-bottom: 0; }
+tr.hush td { color: var(--text); background: rgba(163,230,53,.05); }
+tr.hush td:first-child { color: var(--accent); font-weight: 500; }
+td.y, tr.hush td.y { color: var(--accent); }
+td.no { color: var(--dim); }
+
+/* install */
+.install { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: start; }
+.tabs { border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; background: #0c0c0f; }
+.tab-list { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); background: var(--bg-2); overflow-x: auto; }
+.tab-list button {
+  flex: none; height: 32px; padding: 0 14px; border-radius: 7px; border: 0; background: none;
+  font: 500 13px var(--sans); color: var(--muted); cursor: pointer; transition: background .15s, color .15s;
+}
+.tab-list button:hover { color: var(--text); }
+.tab-list button[aria-selected="true"] { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+.panel { display: none; padding: 22px; }
+.panel.on { display: block; }
+.panel .line { display: flex; align-items: flex-start; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+.panel .line code { flex: 1; min-width: 0; font-size: 13px; line-height: 1.6; padding-top: 8px; white-space: pre-wrap; word-break: break-all; }
+.panel .line .p { padding-top: 8px; font-size: 13px; line-height: 1.6; }
+.panel > p { margin-top: 16px; font-size: 14px; color: var(--muted); }
+.panel > p code { font-size: 13px; color: var(--text); }
+.agents { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.agents span { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); background: var(--bg-2); }
+.reqs { margin-top: 28px; display: grid; gap: 10px; font-size: 14px; color: var(--muted); }
+.reqs div { display: flex; gap: 10px; }
+.reqs svg { flex: none; width: 18px; height: 18px; color: var(--accent); margin-top: 2px; }
+.reqs code { font-size: 13px; color: var(--text); }
+
+/* cta */
+.cta { text-align: center; padding: 120px 0; position: relative; isolation: isolate; border-top: 1px solid var(--line); }
+.cta::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(500px 260px at 50% 100%, rgba(163,230,53,.12), transparent 70%); }
+.cta h2 { font-size: clamp(36px, 6vw, 64px); margin: 0 auto; max-width: 800px; }
+.cta .hero-actions { margin-top: 32px; }
+
+/* footer */
+footer { border-top: 1px solid var(--line); padding: 40px 0 48px; font-size: 14px; color: var(--dim); }
+footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
+footer nav { display: flex; gap: 24px; flex-wrap: wrap; }
+footer a { transition: color .15s; }
+footer a:hover { color: var(--text); }
+footer .logo { color: var(--muted); font-size: 15px; }
+footer .logo svg { width: 16px; height: 16px; }
+
+/* reveal */
+.js .rv { opacity: 0; transform: translateY(16px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+.js .rv.in { opacity: 1; transform: none; }
+
+@media (max-width: 900px) {
+  .nav-links { display: none; }
+  .demo, .install { grid-template-columns: 1fr; gap: 40px; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stat:nth-child(2) { border-right: 0; }
+  .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  .cards { grid-template-columns: 1fr; }
+  .card { min-height: 0; }
+  .card .big { margin-top: 28px; }
+}
+@media (max-width: 640px) {
+  .wrap { padding: 0 16px; }
+  .hero { padding: 64px 0 48px; }
+  section { padding: 72px 0; }
+  .btn-gh-text { display: none; }
+  .grid { grid-template-columns: 1fr; }
+  .feat { padding: 28px 24px; }
+  .feat:nth-child(odd) { border-right: 0; }
+  .feat:nth-last-child(2) { border-bottom: 1px solid var(--line); }
+  .chart { padding: 22px 18px; }
+  .row { grid-template-columns: 1fr 72px; gap: 6px 12px; }
+  .row .name { grid-column: 1 / -1; font-size: 13px; }
+  .row .track { height: 22px; }
+  .stat { padding: 22px 18px; }
+  .stat .n { font-size: 30px; }
+  .term pre { font-size: 12px; min-height: 440px; padding: 16px; }
+  .cmd { font-size: 13px; padding-left: 14px; }
+  .cta { padding: 88px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .js .rv, .bar { transition: none; opacity: 1; transform: none; }
+  .term .cursor { animation: none; }
 }
 </style>
-<link rel="stylesheet" href="assets/ui/base.css">
-<link rel="stylesheet" href="assets/ui/window/fragment.css">
-<link rel="stylesheet" href="assets/ui/terminal-run/fragment.css">
-<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
-<script src="assets/backgrounds/backgrounds.js"></script>
-<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
-<link rel="modulepreload" href="assets/moments/moments.js">
-<link rel="modulepreload" href="assets/moments/lib.js">
-<link rel="modulepreload" href="assets/moments/liquid-type/moment.js">
-<style>
-  /* the hero collage: pieces sized in % of the collage, their text in container units, so a phone shows the same picture smaller */
-  .ly-collage { container-type: inline-size; }
-  .ly-collage .ly-piece { box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 22px 48px -22px rgb(0 0 0 / .35); }
-  .ly-collage .pc { background: #fff; color: #161616; border: 1px solid rgb(17 17 17 / .1); padding: 3.2cqw 3.4cqw; display: grid; align-content: start; gap: 1.2cqw; font: 400 max(13px, 2cqw)/1.45 var(--font-mono); }
-  .pc .pc-h { font: 500 max(13px, 1.9cqw)/1.3 var(--font-text); color: #6b6b6b; display: flex; justify-content: space-between; gap: 2cqw; }
-  .pc .pc-l { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .pc .d { color: #6b6b6b; } .pc .a { color: #1a4be0; } .pc .g { color: #1f7a4d; } .pc .r { color: #b3261e; }
-  .ly-collage .pc--dark { background: #111; color: #f2f2f2; border-color: #111; } .pc--dark .pc-h, .pc--dark .d { color: #9a9a9a; } .pc--dark .a { color: #8fb0ff; } .pc--dark .g { color: #7fd6a4; }
-  .pc--fig { padding: 3.6cqw 4cqw; gap: .6cqw; font-family: var(--font-text); }
-  .pc--fig strong { font: 500 7.4cqw/1 var(--font-display); letter-spacing: -0.04em; }
-  .pc--fig span { font-size: max(13px, 2cqw); color: #6b6b6b; }
-  @media (max-width: 639px) { .pc .pc-x { display: none; } }
-
-  /* the hero's button at the page's one button height and label size */
-  .hero--triptych .hero__cta .btn { height: var(--btn-h); font-size: var(--t-body); }
-
-  /* the app frame: the window list beside the open terminal (sections-library.md, app-frame) */
-  .app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
-  .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-  .app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
-  .app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
-  .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
-  .app .ui-term { height: 100%; }
-  @media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
-  @media (max-width: 1023px) {
-    .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .app > .app__pane--list { max-height: 252px; }
-    .app > .app__pane--list::after { display: none; }
-    .app .ui-win__side { display: none; }
-    .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
-    .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
-  }
-  @media (max-width: 639px) {
-    .app.ui { grid-template-rows: minmax(0, 1fr); }
-    .app > .app__pane--list { display: none; }
-    .app > .app__pane + .app__pane { border-top: 0; }
-  }
-
-  /* the feature cards: one small terminal-like card on each lit panel */
-  #features .panel { --p-h: 336px; }
-  .fcard { position: absolute; left: max(24px, 50% - 210px); top: 48px; width: min(420px, calc(100% - 48px)); background: #fff; color: #161616; border: 1px solid rgb(17 17 17 / .1); border-radius: 8px; box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 18px 40px -24px rgb(0 0 0 / .35); padding: 20px 22px; font: 400 15px/1.7 var(--font-mono); }
-  .fcard__h { font: 500 13px/1.3 var(--font-text); color: #6b6b6b; margin-bottom: 8px; display: flex; justify-content: space-between; }
-  .fcard__l { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .fcard .d { color: #6b6b6b; } .fcard .a { color: #1a4be0; } .fcard .g { color: #1f7a4d; }
-  @media (max-width: 639px) { #features { --hm: 2; } #features .panel { --p-h: 312px; } .fcard { top: 16px; left: 16px; width: calc(100% - 32px); font-size: 13px; padding: 12px 14px; } }
-
-  .close__word { line-height: 1; }
-
-  /* the comparison: round times as bars, the rest as a table */
-  .cmp-grid { margin-top: var(--s-7); align-items: start; }
-  .chart { margin: 0; display: grid; gap: var(--s-5); }
-  .chart__row { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 5.5rem; gap: var(--s-4); align-items: center; min-height: 48px; }
-  .chart__track { height: 12px; }
-  .chart__bar { display: block; height: 100%; width: max(6px, calc(var(--v) / 4297 * 100%)); background: rgb(17 17 17 / .22); border-radius: 0 3px 3px 0; }
-  .chart__v { text-align: right; font-variant-numeric: tabular-nums; }
-  .is-hush .chart__bar { background: var(--action); }
-  .is-hush .chart__name, .is-hush .chart__v { font-weight: 500; }
-  .cmp__row { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.2fr; gap: 0 var(--s-4); align-items: center; min-height: 48px; }
-  .cmp__row + .cmp__row { margin-top: var(--s-5); }
-  .cmp__row > * { font-variant-numeric: tabular-nums; }
-  .cmp__head { color: var(--muted); font-size: var(--t-label); font-weight: 500; }
-  .cmp__head + .cmp__row { margin-top: var(--s-3); }
-  .cmp__row.is-hush { font-weight: 500; }
-  .cmp__note { margin-top: var(--s-5); }
-  @media (max-width: 1023px) { .cmp { margin-top: var(--s-7); } }
-  @media (max-width: 639px) {
-    .chart__row { grid-template-columns: 8rem minmax(0, 1fr) 4.5rem; min-height: 28px; font-size: var(--t-small); }
-    .chart { gap: 0; }
-    .cmp__note, .cmp__head { display: none; }
-    .cmp__row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-1) var(--s-3); min-height: 0; font-size: var(--t-small); }
-    .cmp__row + .cmp__row { margin-top: var(--s-3); }
-    .cmp__row > :first-child { grid-column: 1 / -1; font-size: var(--t-body); }
-    .cmp__row > :not(:first-child)::before { content: attr(data-k) " "; color: var(--muted); }
-  }
-
-  /* a 1024 to 1279 screen holds four answers; the cost question is in the close's line there */
-  @media (min-width: 1024px) and (max-width: 1279px) { .faq__item:nth-child(4) { display: none; } }
-
-  /* the install command and the try-it terminal */
-  #install h2 + p { margin-top: var(--s-5); }
-  .cmd { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-6); padding: var(--s-4) var(--s-4) var(--s-4) var(--s-5); background: #111; color: #f2f2f2; border-radius: var(--r-md); font: 400 15px/1.5 var(--font-mono); }
-  .cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .cmd .d { color: #9a9a9a; }
-  .cmd__copy { flex: none; min-height: 44px; padding: 0 var(--s-4); border: 1px solid rgb(255 255 255 / .25); border-radius: var(--r-sm); background: transparent; color: #f2f2f2; font: 500 14px/1 var(--font-text); cursor: pointer; }
-  .agents { display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-6); margin-top: var(--s-6); padding: 0; list-style: none; }
-  .agents li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-body); }
-  .agents img { width: 24px; height: 24px; }
-  .try { min-height: 560px; background: #111; color: #f2f2f2; border-radius: var(--r-lg); padding: var(--s-6); font: 400 15px/1.75 var(--font-mono); height: 100%; overflow: hidden; }
-  .try__l { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .try--short { min-height: 0; height: auto; margin-top: var(--s-6); }
-  @media (max-width: 1023px) { .try--short { display: none; } }
-  @media (max-width: 639px) {
-    .closing { --hm: 2; }
-    #faq .faq-more, .install-alt { display: none; }
-    #install .try__l:nth-child(4), #install .try__l:nth-child(5), #install .try__l:nth-child(10) { display: none; }
-  }
-  .try .d { color: #9a9a9a; } .try .a { color: #8fb0ff; } .try .g { color: #7fd6a4; }
-  @media (min-width: 1024px) and (max-width: 1279px) { .try { min-height: 440px; } }
-  @media (max-width: 1023px) { .try { min-height: 0; } }
-  @media (max-width: 639px) { .try { font-size: 13px; padding: var(--s-5); } }
-</style>
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<!-- type: software (developer tool: computer use for AI agents)
-     deal: hero triptych, nav nav-mega, close close-word, footer footer-statement, rhythm surface-pairs, buttons solid,
-     mark stack, ground sand, palette white-link-blue (a white sheet and a blue link: the look of docs and a terminal's
-     prompt, where developers meet a tool), type geist (instrument failed the same hero-lines stress; waived), radius sharp, card ground grain-gradient
-     moments: liquid-type in the statement section #many -->
-<header class="nav">
-  <div class="wrap nav__bar">
-    <a class="skip-link" href="#top">Skip to content</a>
-    <a class="nav__logo" href="#top"><span class="mark" data-mark="stack" aria-hidden="true"></span>Hush</a>
-    <nav class="nav__links" aria-label="Main">
-      <div class="nav__item">
-        <a class="nav__link" href="#features">Product <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        <div class="nav__menu">
-          <div class="wrap grid">
-            <div class="menu-col span-3">
-              <p class="t-label">Read and act</p>
-              <a href="#see">Observe<span>A window as a short outline</span></a>
-              <a href="#see">Act<span>A batch of steps, then the diff</span></a>
-            </div>
-            <div class="menu-col span-3">
-              <p class="t-label">Run many</p>
-              <a href="#many">Sessions<span>One host for every agent</span></a>
-              <a href="#features">Background<span>Your focus stays yours</span></a>
-            </div>
-            <a class="menu-card span-3 start-10" href="#compare">
-              <div class="panel"><div class="fcard" style="top:24px"><div class="fcard__l"><span class="d">round</span> <span class="a">178 ms</span></div><div class="fcard__l"><span class="d">next</span>  653 ms</div></div></div>
-              <span class="t-card">Speed against other tools</span>
-              <span class="t-small muted">Five tools, one window</span>
-            </a>
-          </div>
-        </div>
-      </div>
-      <div class="nav__item"><a class="nav__link" href="#compare">Speed</a></div>
-      <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
-      <div class="nav__item"><a class="nav__link" href="#install">Install</a></div>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="logo" href="#" aria-label="Hush home">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75" opacity=".7"/><rect x="2" y="16" width="8" height="5.5" rx="2.75" opacity=".45"/></svg>
+      hush
+    </a>
+    <nav class="nav-links">
+      <a href="#benchmarks">Benchmarks</a>
+      <a href="#how">How it works</a>
+      <a href="#compare">Compare</a>
+      <a href="#install">Install</a>
     </nav>
-    <div class="nav__actions">
-      <a class="nav__link" href="https://github.com/OgnjenAdzic28/hush">GitHub</a>
-      <a class="btn btn--primary" href="#install">Install Hush</a>
+    <div class="nav-right">
+      <a class="btn btn-sm" href="https://github.com/OgnjenAdzic28/hush" aria-label="Hush on GitHub">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span class="btn-gh-text">GitHub</span>
+      </a>
+      <a class="btn btn-sm btn-primary" href="#install">Install</a>
     </div>
-    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-    </button>
   </div>
 </header>
 
-<main id="top">
-  <section class="hero hero--triptych" data-enter aria-labelledby="hero-h">
-    <div class="wrap"><div class="hero-text grid hero__grid">
-      <div class="span-3">
-        <h1 id="hero-h">Computer use for AI agents</h1>
-        <p class="hero__lead">Hush lets any agent read and drive the apps on your Mac or Linux box in the background. Read, click, type, read again: 178 ms.</p>
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <a class="pill" href="https://github.com/OgnjenAdzic28/hush/releases"><b>New</b> Now on macOS and Linux &rarr;</a>
+      <h1>The <em>fastest</em> computer use for AI agents</h1>
+      <p class="lead">Hush lets any agent see and drive the apps on your computer, in the background, while you keep working. Read, click, type, read again: <strong>178&nbsp;ms</strong>.</p>
+
+      <div class="cmd">
+        <span class="p">$</span>
+        <code id="curl">curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh</code>
+        <button class="copy" data-copy="curl" aria-label="Copy install command"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button>
       </div>
-      <div class="ly-collage span-6 start-4" data-visual role="img" aria-label="Hush output: a TextEdit window as a short outline, the change after typing and saving, a millisecond key schedule, and agent sessions running side by side">
-        <div class="ly-collage__set is-on">
-          <div class="ly-piece pc" style="left: 4%; top: 6%; width: 60%">
-            <div class="pc-h"><span>observe TextEdit</span><span class="pc-x">12 tokens again</span></div>
-            <div class="pc-l"><span class="d">e1</span> window "Notes.rtf"</div>
-            <div class="pc-l">  <span class="d">e2</span> toolbar</div>
-            <div class="pc-l">    <span class="a">b1</span> button "Bold"</div>
-            <div class="pc-l">    <span class="a">p1</span> popup "Font"</div>
-            <div class="pc-l">  <span class="a">t1</span> textarea <span class="d">(412 chars)</span></div>
-          </div>
-          <div class="ly-piece pc pc--dark" style="left: 30%; top: 50%; width: 66%">
-            <div class="pc-h"><span>act TextEdit</span><span>2/2 steps</span></div>
-            <div class="pc-l"><span class="a">~</span> t1 textarea: 412 → 418 chars</div>
-            <div class="pc-l"><span class="g">+</span> e3 sheet "Save changes?"</div>
-            <div class="pc-l"><span class="g">+</span>   b2 button "Save"</div>
-          </div>
-          <div class="ly-piece pc pc--fig" style="left: 68%; top: 10%; width: 28%"><strong>31 ms</strong><span>settled after the last key</span></div>
-        </div>
-        <div class="ly-collage__set" aria-hidden="true">
-          <div class="ly-piece pc" style="left: 4%; top: 6%; width: 54%">
-            <div class="pc-h"><span>timeline Piano</span><span class="pc-x">real-time thread</span></div>
-            <div class="pc-l"><span class="d">0</span>    down C#4</div>
-            <div class="pc-l"><span class="d">62</span>   down G#4</div>
-            <div class="pc-l"><span class="d">125</span>  down C#5</div>
-            <div class="pc-l"><span class="d">188</span>  up C#4</div>
-            <div class="pc-l"><span class="d">250</span>  down E5</div>
-          </div>
-          <div class="ly-piece pc pc--fig" style="left: 62%; top: 12%; width: 34%"><strong>&lt;1 ms</strong><span>off schedule at the median</span></div>
-          <div class="ly-piece pc pc--dark" style="left: 26%; top: 60%; width: 70%">
-            <div class="pc-h"><span>Moonlight Sonata, third movement</span></div>
-            <div class="pc-l">full tempo · <span class="g">every note on time</span></div>
-          </div>
-        </div>
-        <div class="ly-collage__set" aria-hidden="true">
-          <div class="ly-piece pc" style="left: 4%; top: 6%; width: 58%">
-            <div class="pc-h"><span>hush host</span><span class="pc-x">1 core · 101 MB</span></div>
-            <div class="pc-l"><span class="a">claude</span>  Notes      <span class="g">acting</span></div>
-            <div class="pc-l"><span class="a">codex</span>   Calendar   <span class="g">acting</span></div>
-            <div class="pc-l"><span class="a">cursor</span>  Numbers    <span class="d">reading</span></div>
-            <div class="pc-l"><span class="a">gemini</span>  Mail       <span class="g">acting</span></div>
-          </div>
-          <div class="ly-piece pc pc--fig" style="left: 66%; top: 8%; width: 30%"><strong>500</strong><span>calls in 2.2 s, zero errors</span></div>
-          <div class="ly-piece pc pc--dark" style="left: 22%; top: 58%; width: 74%">
-            <div class="pc-h"><span>~/.config/hush/limits</span></div>
-            <div class="pc-l"><span class="a">never</span> 1Password, Keychain Access</div>
-            <div class="pc-l"><span class="a">confirm</span> Delete, Buy, Pay</div>
-          </div>
-        </div>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">Get started</a>
+        <a class="btn" href="https://github.com/OgnjenAdzic28/hush">Star on GitHub</a>
       </div>
-      <div class="span-3 start-10 hero__cta"><a class="btn btn--primary" href="#install">Install Hush<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a></div>
-    </div></div>
+      <p class="hero-note">Free and open source · MIT · Works with Claude Code, Codex, Cursor and any MCP client</p>
+    </div>
   </section>
 
-  <section class="section" id="see" aria-labelledby="see-h">
+  <section class="bench" id="benchmarks">
     <div class="wrap">
-      <div class="grid">
-        <h2 id="see-h" class="span-5">What an agent sees in a window</h2>
-        <p class="span-6 start-7">An agent reads a window as a short outline, sends a batch of steps and gets back only what changed. Refs survive re-renders. <a class="link" href="https://github.com/OgnjenAdzic28/hush#tools">Read the tool list</a></p>
-      </div>
-      <div class="ui app fill" role="img" aria-label="Hush in a window: apps an agent is working in on the left, and the terminal on the right running a batch of steps in TextEdit with the change it returned" data-ui-pause-host>
-        <div class="app__pane app__pane--list">
-          <div class="ui ui-panel ui-win" data-ui="window" data-open="Queued" data-work="Acting" data-done="Settled">
-            <div class="ui-win__bar">
-              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="ui-win__crumb">hush <i>/</i> <b>Sessions</b></span>
-              <span class="ui-spacer"></span>
-              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Apps</span><span class="ui-kbd">/</span></span>
-            </div>
-            <div class="ui-win__body">
-              <nav class="ui-win__side" aria-hidden="true">
-                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>Running<em>9</em></span>
-                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Waiting<em>1</em></span>
-                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg>Settled</span>
-                <span class="ui-win__label">Places</span>
-                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Lane</span>
-                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Limits</span>
-              </nav>
-              <div class="ui-win__main">
-                <div class="ui-win__cols" aria-hidden="true"><span>Agent</span><span>App</span><span>Status</span><span>Last</span></div>
-                <ul class="ui-win__rows">
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">CC</span><span class="ui-win__who">Claude Code</span><span class="ui-win__sub">TextEdit · type, save</span><span class="ui-win__st" data-st>Queued</span><span class="ui-win__age">31ms</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">CX</span><span class="ui-win__who">Codex</span><span class="ui-win__sub">Calendar · new event</span><span class="ui-win__st" data-st>Queued</span><span class="ui-win__age">48ms</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">CU</span><span class="ui-win__who">Cursor</span><span class="ui-win__sub">Numbers · fill column B</span><span class="ui-win__st" data-st>Queued</span><span class="ui-win__age">52ms</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">GE</span><span class="ui-win__who">Gemini CLI</span><span class="ui-win__sub">Mail · ask before Send</span><span class="ui-win__st is-you" data-st>Needs you</span><span class="ui-win__age">2s</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">OC</span><span class="ui-win__who">OpenCode</span><span class="ui-win__sub">Notes · read outline</span><span class="ui-win__st is-done" data-st>Settled</span><span class="ui-win__age">12ms</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">AM</span><span class="ui-win__who">Amp</span><span class="ui-win__sub">Finder · rename files</span><span class="ui-win__st is-done" data-st>Settled</span><span class="ui-win__age">40ms</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">CL</span><span class="ui-win__who">Cline</span><span class="ui-win__sub">Safari · read a page</span><span class="ui-win__st is-done" data-st>Settled</span><span class="ui-win__age">57ms</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">CC</span><span class="ui-win__who">Claude Code</span><span class="ui-win__sub">Calculator · 12 × 7</span><span class="ui-win__st is-done" data-st>Settled</span><span class="ui-win__age">23ms</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">CX</span><span class="ui-win__who">Codex</span><span class="ui-win__sub">Preview · export PDF</span><span class="ui-win__st is-done" data-st>Settled</span><span class="ui-win__age">66ms</span></li>
-                </ul>
-              </div>
-            </div>
-          </div>
+      <div class="chart rv" id="chart">
+        <div class="chart-top">
+          <h3>One round: read a window, click, type, read it again</h3>
+          <span>Lower is better</span>
         </div>
-        <div class="app__pane app__pane--open" data-ui-loop>
-          <div class="ui ui-panel ui-term" data-ui="terminal-run">
-            <div class="ui-term__head">
-              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="ui-term__title">Claude Code · hush</span>
-              <span class="ui-meta">zsh</span>
-              <span class="ui-spacer"></span>
-            </div>
-            <div class="ui-term__screen" data-term-screen>
-              <div class="ui-term__track" data-term-track>
-                <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/notes</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>hush act TextEdit 'key cmd+s'</span></div>
-                <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>1 of 1 steps</span></div>
-                                <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">key cmd+s</span><span class="ui-term__n">window</span><span class="ui-term__t">38ms</span></div>
-                <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
-                                <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">~ e1</span><span class="ui-term__val">window</span><span class="ui-term__dim">"Notes.rtf" saved</span></div>
-                <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">+ e3</span><span class="ui-term__val">sheet</span><span class="ui-term__dim">"Save changes?"</span></div>
-                <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">+ b2</span><span class="ui-term__val">button</span><span class="ui-term__dim">"Save"</span></div>
-                <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Settled</b><span class="ui-term__dim">in 31 ms</span></div>
-                <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~/notes</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
-              </div>
-            </div>
-          </div>
+        <div class="row hush"><span class="name">Hush</span><div class="track"><div class="bar" style="--v:178"></div></div><span class="ms">178 ms</span></div>
+        <div class="row"><span class="name">agent-desktop</span><div class="track"><div class="bar" style="--v:653"></div></div><span class="ms">653 ms</span></div>
+        <div class="row"><span class="name">cua-driver</span><div class="track"><div class="bar" style="--v:1134"></div></div><span class="ms">1,134 ms</span></div>
+        <div class="row"><span class="name">Peekaboo</span><div class="track"><div class="bar" style="--v:3506"></div></div><span class="ms">3,506 ms</span></div>
+        <div class="row"><span class="name">open-computer-use</span><div class="track"><div class="bar" style="--v:4297"></div></div><span class="ms">4,297 ms</span></div>
+        <div class="chart-foot">
+          <span>Same window, same machine, same steps.</span>
+          <a href="https://github.com/OgnjenAdzic28/hush/blob/main/docs/comparison.md">How we measured</a>
+        </div>
+      </div>
+
+      <div class="stats rv">
+        <div class="stat"><div class="n">3.7<small>&times;</small></div><p>faster than the next tool on the same round</p></div>
+        <div class="stat"><div class="n">972</div><p>tokens for the whole MCP tool list</p></div>
+        <div class="stat"><div class="n">12</div><p>tokens to read an unchanged window again</p></div>
+        <div class="stat"><div class="n">&lt;1<small>ms</small></div><p>off schedule for timed keys, at the median</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap demo">
+      <div class="rv">
+        <p class="eyebrow">How it works</p>
+        <h2>Read the window. Act. Get back only what changed.</h2>
+        <div class="steps">
+          <div class="step on"><i>1</i><div><h4>Observe</h4><p>The window comes back as a short outline with stable refs.</p></div></div>
+          <div class="step"><i>2</i><div><h4>Act</h4><p>The agent sends a batch of steps in one call.</p></div></div>
+          <div class="step"><i>3</i><div><h4>Diff</h4><p>Hush waits for the app to settle and returns the change.</p></div></div>
+        </div>
+      </div>
+      <div class="term rv" aria-label="Example Hush session">
+        <div class="term-bar"><span></span><span></span><span></span><em>agent ~ hush</em></div>
+        <pre id="term"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="head-center rv">
+        <p class="eyebrow">Why it's fast</p>
+        <h2>Built for models, not for screenshots</h2>
+        <p class="sub">Hush never calls a model. It answers each tool call as fast as the app allows, in as few tokens as it can.</p>
+      </div>
+      <div class="grid rv">
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+          <h3>Never waits for nothing</h3>
+          <p>Hush listens to the app's accessibility events and answers the moment they stop. It learns each app's pace, so a fast native app never waits like a web view.</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h6"/></svg></div>
+          <h3>Tiny on tokens</h3>
+          <p>Short refs that survive re-renders, then only the diffs. Your agent spends its context on the task, not on pixels.</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div>
+          <h3>Stays in the background</h3>
+          <p>Events go to the target app only. Your front app keeps focus, your pointer stays put and your clipboard is untouched. Works on hidden windows and other Spaces.</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg></div>
+          <h3>Any agent harness</h3>
+          <p>Claude Code, Codex, OpenCode, Gemini CLI or your own loop. Use it as a CLI, an MCP server with <code>hush mcp</code>, or a skill.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="section statement" id="many" data-moment="liquid-type" aria-labelledby="many-h">
+  <section>
     <div class="wrap">
-      <h2 id="many-h" class="mo-lt__type">Ten agents, ten apps, one machine</h2>
-      <p class="t-lead measure">One Hush host serves every agent on your computer. Ten sessions hammering it: 500 calls in 2.2 s, zero errors, on one core and 101 MB.</p>
-    </div>
-  </section>
-
-  <section class="section" id="features" aria-labelledby="features-h">
-    <div class="wrap">
-      <div class="section-head">
-        <h2 id="features-h">How Hush stays fast. <span class="muted">It waits on the app, never on a timer.</span></h2>
+      <div class="rv">
+        <p class="eyebrow">Fast enough to</p>
+        <h2>Play, not just click</h2>
       </div>
-      <div class="grid">
-        <article class="card card--row card--open span-4">
-          <h3>Hush answers when the app settles</h3>
-          <p>Hush listens to accessibility events and replies when they stop. It learns each app's pace.</p>
-          <div class="panel" data-visual data-fx="grain-gradient" data-fx-seed="21" data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
-            <div class="fcard"><div class="fcard__h"><span>act Mail</span><span>Hush Bench</span></div><div class="fcard__l">click b3</div><div class="fcard__l">wait text "Sent" within 10s</div><div class="fcard__l"><span class="g">✓</span> caught <span class="a">23 to 46 ms</span></div><div class="fcard__l">  after the app finished</div></div>
-          </div>
-        </article>
-        <article class="card card--row card--open span-4">
-          <h3>Hush sends only what changed</h3>
-          <p>After the first outline an agent gets diffs. Reading an unchanged window again costs 12 tokens.</p>
-          <div class="panel" data-visual data-fx="grain-gradient" data-fx-seed="34" data-fx-palette='{"bg":"#c6d3df","surface":"#d6e0e9","ink":"#25303a","accent":"#3f6a92"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
-            <div class="fcard"><div class="fcard__h"><span>act Calculator</span><span>diff only</span></div><div class="fcard__l">click b7, b12, b4</div><div class="fcard__l"><span class="a">~</span> s1 text "7" → "84"</div><div class="fcard__l"><span class="d">observe, no change</span></div><div class="fcard__l"><span class="g">12 tokens</span></div></div>
-          </div>
-        </article>
-        <article class="card card--row card--open span-4">
-          <h3>Hush leaves your screen alone</h3>
-          <p>Events go to the target app only. Your front app, pointer and clipboard stay where you left them.</p>
-          <div class="panel" data-visual data-fx="grain-gradient" data-fx-seed="47" data-fx-palette='{"bg":"#cdd6c6","surface":"#dce3d6","ink":"#262d24","accent":"#6c8e63"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
-            <div class="fcard"><div class="fcard__h"><span>while an agent works</span><span>0 disturbed</span></div><div class="fcard__l"><span class="d">front app</span>  <span class="g">kept</span></div><div class="fcard__l"><span class="d">pointer</span>    <span class="g">not moved</span></div><div class="fcard__l"><span class="d">clipboard</span>  <span class="g">untouched</span></div></div>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section class="section ground-surface" id="compare" aria-labelledby="compare-h">
-    <div class="wrap">
-      <div class="section-head">
-        <h2 id="compare-h">Hush against other computer use tools. <span class="muted">Same window, same machine, one round.</span></h2>
-      </div>
-      <div class="grid cmp-grid">
-        <figure class="chart span-6" role="img" aria-label="One round of read, click, type, read: Hush 178 ms, agent-desktop 653 ms, cua-driver 1,134 ms, Peekaboo 3,506 ms, open-computer-use 4,297 ms">
-          <div class="chart__row is-hush"><span class="chart__name">Hush</span><span class="chart__track"><span class="chart__bar" style="--v: 178"></span></span><span class="chart__v">178 ms</span></div>
-          <div class="chart__row"><span class="chart__name">agent-desktop</span><span class="chart__track"><span class="chart__bar" style="--v: 653"></span></span><span class="chart__v">653 ms</span></div>
-          <div class="chart__row"><span class="chart__name">cua-driver</span><span class="chart__track"><span class="chart__bar" style="--v: 1134"></span></span><span class="chart__v">1,134 ms</span></div>
-          <div class="chart__row"><span class="chart__name">Peekaboo</span><span class="chart__track"><span class="chart__bar" style="--v: 3506"></span></span><span class="chart__v">3,506 ms</span></div>
-          <div class="chart__row"><span class="chart__name">open-computer-use</span><span class="chart__track"><span class="chart__bar" style="--v: 4297"></span></span><span class="chart__v">4,297 ms</span></div>
-        </figure>
-        <div class="cmp span-6" role="table" aria-label="What each tool can do, and the size of its tool list over MCP">
-          <div class="cmp__row cmp__head" role="row"><span role="columnheader">Tool</span><span role="columnheader">Works hidden</span><span role="columnheader">Other Space</span><span role="columnheader">Tool list (tokens)</span></div>
-          <div class="cmp__row is-hush" role="row"><span role="cell">Hush</span><span role="cell" data-k="Hidden">Yes</span><span role="cell" data-k="Space">Yes</span><span role="cell" data-k="Tokens">972</span></div>
-          <div class="cmp__row" role="row"><span role="cell">agent-desktop</span><span role="cell" data-k="Hidden">Yes</span><span role="cell" data-k="Space">No</span><span role="cell" data-k="Tokens">10,514</span></div>
-          <div class="cmp__row" role="row"><span role="cell">cua-driver</span><span role="cell" data-k="Hidden">Yes</span><span role="cell" data-k="Space">Mostly</span><span role="cell" data-k="Tokens">50,397</span></div>
-          <div class="cmp__row" role="row"><span role="cell">Peekaboo</span><span role="cell" data-k="Hidden">No</span><span role="cell" data-k="Space">No</span><span role="cell" data-k="Tokens">13,847</span></div>
-          <div class="cmp__row" role="row"><span role="cell">open-computer-use</span><span role="cell" data-k="Hidden">Yes</span><span role="cell" data-k="Space">Yes</span><span role="cell" data-k="Tokens">2,654</span></div>
+      <div class="cards">
+        <div class="card rv">
+          <span class="tag">Chess</span>
+          <div class="big">2200</div>
+          <h3>Win one-minute bullet</h3>
+          <p>Against a 2200 chess.com bot, with the clock running.</p>
         </div>
-      </div>
-      <p class="cmp__note t-small">Tool lists over MCP, Hush at 0.3.0, the others on 15 Nov 2026. <a class="link" href="https://github.com/OgnjenAdzic28/hush/blob/main/docs/comparison.md">Read how it was measured</a></p>
-    </div>
-  </section>
-
-  <section class="section" id="faq" aria-labelledby="faq-h">
-    <div class="wrap">
-      <div class="grid">
-        <div class="span-6 stack-4">
-          <h2 id="faq-h">Questions</h2>
-          <p class="muted faq-more">Anything else goes in a GitHub issue.</p>
-          <p class="faq-more"><a class="link" href="https://github.com/OgnjenAdzic28/hush/issues">Open an issue</a></p>
-          <div class="try try--short ui" data-visual role="img" aria-label="A Hush limits file: agents never see 1Password, only read Terminal and Mail, and ask before Delete, Buy or Pay">
-            <div class="try__l"><span class="d"># ~/.config/hush/limits</span></div>
-            <div class="try__l"><span class="a">never</span> 1Password, Keychain Access</div>
-            <div class="try__l"><span class="a">read</span> Terminal, Mail</div>
-            <div class="try__l"><span class="a">confirm</span> Delete, Buy, Pay</div>
-            <div class="try__l"><span class="a">confirm</span> Mail: Send</div>
-          </div>
+        <div class="card rv">
+          <span class="tag">Music</span>
+          <div class="big">Presto</div>
+          <h3>Play the Moonlight Sonata</h3>
+          <p>The third movement at full tempo, every note on time.</p>
         </div>
-        <div class="faq span-6 start-7">
-          <div class="faq__item"><h3>Does Hush call a model?</h3><p>No. Hush answers tool calls from your agent and never talks to a model itself.</p></div>
-          <div class="faq__item"><h3>Which agents work with Hush?</h3><p>Any agent that runs a CLI or speaks MCP: Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Amp, Cline and your own loop.</p></div>
-          <div class="faq__item"><h3>Can Hush keep agents out of some apps?</h3><p>Yes. A limits file sets which apps agents never see, can only read, or must ask you about before a click.</p></div>
-          <div class="faq__item"><h3>What does Hush cost?</h3><p>Nothing. Hush is open source under the MIT licence.</p></div>
-          <div class="faq__item"><h3>Does Hush run on Windows?</h3><p>Not yet. macOS and Linux work today; Windows is next on the same core.</p></div>
+        <div class="card rv">
+          <span class="tag">Scale</span>
+          <div class="big">10 &times; 10</div>
+          <h3>Ten agents, ten apps</h3>
+          <p>All on one machine at once, with nothing coming to the front.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="section" id="install" aria-labelledby="install-h">
+  <section id="compare">
     <div class="wrap">
-      <div class="grid">
-        <div class="span-6">
-          <h2 id="install-h">Install Hush in one line</h2>
-          <p class="measure">The installer puts <code>hush</code> in ~/.local/bin, asks macOS for Accessibility and Screen Recording, and adds the Hush skill for your agents. Needs macOS 15 or later, or Linux.</p>
-          <div class="cmd"><code><span class="d">$</span> curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh</code><button class="cmd__copy" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh">Copy</button></div>
-          <p class="measure install-alt" style="margin-top: var(--s-6)">Or pick your agents from 70 or more with the skills CLI:</p>
-          <div class="cmd install-alt" style="margin-top: var(--s-4)"><code><span class="d">$</span> npx skills add OgnjenAdzic28/hush --skill hush</code><button class="cmd__copy" type="button" data-copy="npx skills add OgnjenAdzic28/hush --skill hush">Copy</button></div>
-          <ul class="agents" aria-label="Works with">
-            <li><img data-icon="claude-code" src="assets/icons/claude-code.svg" alt="" width="24" height="24" loading="lazy">Claude Code</li>
-            <li><img data-icon="codex" src="assets/icons/codex.svg" alt="" width="24" height="24" loading="lazy">Codex</li>
-            <li><img data-icon="cursor" src="assets/icons/cursor.svg" alt="" width="24" height="24" loading="lazy">Cursor</li>
-            <li><img data-icon="gemini" src="assets/icons/gemini.svg" alt="" width="24" height="24" loading="lazy">Gemini CLI</li>
-          </ul>
+      <div class="rv">
+        <p class="eyebrow">Compare</p>
+        <h2>How Hush stacks up</h2>
+        <p class="sub">Same window, same machine, one round of read, click, type, read.</p>
+      </div>
+      <div class="table-wrap rv">
+        <table>
+          <thead><tr><th>Tool</th><th>Round</th><th>Works hidden</th><th>Other Space</th><th>Tool list (MCP)</th></tr></thead>
+          <tbody>
+            <tr class="hush"><td>Hush</td><td>178 ms</td><td class="y">yes</td><td class="y">yes</td><td>972 tokens</td></tr>
+            <tr><td>agent-desktop</td><td>653 ms</td><td class="y">yes</td><td class="no">no</td><td>10,514 tokens</td></tr>
+            <tr><td>cua-driver</td><td>1,134 ms</td><td class="y">yes</td><td>mostly</td><td>50,397 tokens</td></tr>
+            <tr><td>Peekaboo</td><td>3,506 ms</td><td class="no">no</td><td class="no">no</td><td>13,847 tokens</td></tr>
+            <tr><td>open-computer-use</td><td>4,297 ms</td><td class="y">yes</td><td class="y">yes</td><td>2,654 tokens</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap install">
+      <div class="rv">
+        <p class="eyebrow">Install</p>
+        <h2>One command, then ask your agent</h2>
+        <p class="sub">The installer puts <code>hush</code> in <code>~/.local/bin</code>, asks for the permissions it needs and installs the Hush skill for your agents.</p>
+        <div class="reqs">
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>macOS 15 or later</div>
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Linux on x86_64 or arm64</div>
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Run <code>hush setup</code> any time to check</span></div>
         </div>
-        <div class="span-6 start-7">
-          <div class="try ui" data-visual role="img" aria-label="A terminal trying Hush on Notes: list apps, read the window, act on it and take a screenshot">
-            <div class="try__l"><span class="d">$</span> hush apps</div>
-            <div class="try__l"><span class="d">$</span> hush observe Notes</div>
-            <div class="try__l"><span class="d"># Notes · window "Notes" · focus t1</span></div>
-            <div class="try__l"><span class="a">b2</span> button "New Note"</div>
-            <div class="try__l"><span class="a">t1</span> textarea</div>
-            <div class="try__l"><span class="d">$</span> hush act Notes 'click b2' 'type t1 "Groceries"'</div>
-            <div class="try__l"><span class="d"># 2/2 steps · settled</span></div>
-            <div class="try__l"><span class="g">~</span> t1 textarea = "Groceries"</div>
-            <div class="try__l"><span class="d">$</span> hush see Notes --out notes.jpg</div>
-            <div class="try__l"><span class="d">$</span> claude mcp add hush -- hush mcp</div>
+      </div>
+      <div class="rv">
+        <div class="tabs">
+          <div class="tab-list" role="tablist">
+            <button role="tab" aria-selected="true" data-tab="t-curl">Installer</button>
+            <button role="tab" aria-selected="false" data-tab="t-skills">Skills CLI</button>
+            <button role="tab" aria-selected="false" data-tab="t-mcp">MCP</button>
+          </div>
+          <div class="panel on" id="t-curl" role="tabpanel">
+            <div class="line"><span class="p">$</span><code id="c1">curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh</code><button class="copy" data-copy="c1" aria-label="Copy"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+            <p>Installs the skill for Claude Code and in <code>~/.agents/skills</code>, which Codex, Cursor, Amp, Cline and most other agents read.</p>
+          </div>
+          <div class="panel" id="t-skills" role="tabpanel">
+            <div class="line"><span class="p">$</span><code id="c2">npx skills add OgnjenAdzic28/hush --skill hush</code><button class="copy" data-copy="c2" aria-label="Copy"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+            <p>Pick from 70+ agents with the skills CLI.</p>
+          </div>
+          <div class="panel" id="t-mcp" role="tabpanel">
+            <div class="line"><span class="p">$</span><code id="c3">claude mcp add hush -- hush mcp</code><button class="copy" data-copy="c3" aria-label="Copy"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+            <p>Any MCP client works: point it at the command <code>hush mcp</code>.</p>
           </div>
         </div>
+        <div class="agents">
+          <span>Claude Code</span><span>Codex</span><span>Cursor</span><span>Gemini CLI</span><span>OpenCode</span><span>Amp</span><span>Cline</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <div class="wrap rv">
+      <h2>Give your agent a computer</h2>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">Install Hush</a>
+        <a class="btn" href="https://github.com/OgnjenAdzic28/hush">Read the docs</a>
       </div>
     </div>
   </section>
 </main>
 
-<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+<footer>
   <div class="wrap">
-    <div class="closing__cta close--word">
-      <div class="section-head--split">
-        <div><h2 id="close-h">Give your agent a computer</h2><p class="t-lead">One line to install. Free and MIT licensed.</p></div>
-        <a class="btn btn--primary" href="#install">Install Hush<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-      </div>
-      <p class="close__word" aria-hidden="true">Hush</p>
-    </div>
-    <div class="closing__links">
-      <div class="grid">
-        <div class="span-4 stack-4">
-          <p class="footer__lede">Computer use for AI agents.</p>
-          <p class="t-small muted">Product names and logos are trademarks of their owners.</p>
-        </div>
-        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#see">Outline</a></li><li><a href="#features">Features</a></li><li><a href="#many">Sessions</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Speed</h3><ul><li><a href="#compare">Comparison</a></li><li><a href="https://github.com/OgnjenAdzic28/hush/blob/main/docs/hush-bench.md">Hush Bench</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Install</h3><ul><li><a href="#install">One line</a></li><li><a href="https://github.com/OgnjenAdzic28/hush/releases">Releases</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Project</h3><ul><li><a href="https://github.com/OgnjenAdzic28/hush">GitHub</a></li><li><a href="#faq">Questions</a></li></ul></div>
-      </div>
-      <div class="footer__legal">
-        <span>&copy; 2026 Hush contributors</span>
-        <a href="https://github.com/OgnjenAdzic28/hush/blob/main/LICENSE">MIT License</a>
-        <div class="socials"></div>
-      </div>
-    </div>
+    <a class="logo" href="#">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2.5" width="20" height="5.5" rx="2.75"/><rect x="2" y="9.25" width="14" height="5.5" rx="2.75" opacity=".7"/><rect x="2" y="16" width="8" height="5.5" rx="2.75" opacity=".45"/></svg>
+      hush
+    </a>
+    <nav>
+      <a href="https://github.com/OgnjenAdzic28/hush">GitHub</a>
+      <a href="https://github.com/OgnjenAdzic28/hush/releases">Releases</a>
+      <a href="https://github.com/OgnjenAdzic28/hush/blob/main/docs/hush-bench.md">Hush Bench</a>
+      <a href="https://github.com/OgnjenAdzic28/hush/blob/main/LICENSE">MIT License</a>
+    </nav>
+    <span>&copy; 2026 Hush contributors</span>
   </div>
 </footer>
 
-<script type="module" src="assets/system.js"></script>
-<script type="module" src="assets/motion/motion.js"></script>
-<script type="module" src="assets/layout/layout.js"></script>
-<script type="module">
-  // the install command's copy button: the visitor's own click copies the line
-  for (const b of document.querySelectorAll('[data-copy]')) {
-    b.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; }
-      catch { b.textContent = 'Select and copy'; }
-      setTimeout(() => { b.textContent = 'Copy'; }, 1600);
-    });
+<script>
+const nav = document.getElementById('nav');
+addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 8), { passive: true });
+
+document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); } catch { return; }
+  b.classList.add('done');
+  setTimeout(() => b.classList.remove('done'), 1600);
+}));
+
+document.querySelectorAll('[role=tab]').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('[role=tab]').forEach(x => x.setAttribute('aria-selected', x === t));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === t.dataset.tab));
+}));
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  e.target.classList.add('in');
+  io.unobserve(e.target);
+}), { threshold: .15 });
+document.querySelectorAll('.rv, .chart').forEach(el => reduced ? el.classList.add('in') : io.observe(el));
+
+// The terminal plays the README's observe/act example, one step at a time.
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const script = [
+  { step: 0, cmd: 'hush observe TextEdit', out: [
+    '<span class="c"># TextEdit · window "Notes.rtf" 800x600 · focus t1</span>',
+    '<span class="r">e1</span> window <span class="s">"Notes.rtf"</span>',
+    '  <span class="r">e2</span> toolbar',
+    '    <span class="r">b1</span> button <span class="s">"Bold"</span>',
+    '    <span class="r">p1</span> popup <span class="s">"Font"</span> = <span class="s">"Helvetica"</span>',
+    '  <span class="r">t1</span> textarea = <span class="s">"Meeting notes, 13 Nov. Ship the…"</span> (412 chars)',
+  ]},
+  { step: 1, cmd: `hush act TextEdit 'type t1 " Done."' 'key cmd+s'`, out: [] },
+  { step: 2, cmd: null, out: [
+    '<span class="c"># 2/2 steps · 0.09 s · settled in 31 ms</span>',
+    '<span class="chg">~</span> <span class="r">t1</span> textarea: (412 chars) → (418 chars)',
+    '<span class="add">+</span> <span class="r">e3</span> sheet <span class="s">"Do you want to save changes?"</span>',
+    '<span class="add">+</span>   <span class="r">b2</span> button <span class="s">"Save"</span>',
+  ]},
+];
+const term = document.getElementById('term');
+const steps = document.querySelectorAll('.step');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const setStep = i => steps.forEach((s, j) => s.classList.toggle('on', i === j));
+const prompt = '<span class="k">$</span> ';
+const cursor = '<span class="cursor"></span>';
+function renderAll() {
+  let h = '';
+  for (const s of script) {
+    if (s.cmd) h += prompt + esc(s.cmd) + '\n';
+    for (const l of s.out) h += l + '\n';
+    if (s.out.length) h += '\n';
   }
+  term.innerHTML = h + prompt + cursor;
+  setStep(2);
+}
+async function play() {
+  for (;;) {
+    let h = '';
+    for (const s of script) {
+      setStep(s.step);
+      if (s.cmd) {
+        for (let i = 1; i <= s.cmd.length; i++) {
+          term.innerHTML = h + prompt + esc(s.cmd.slice(0, i)) + cursor;
+          await wait(22 + Math.random() * 30);
+        }
+        h += prompt + esc(s.cmd) + '\n';
+        await wait(350);
+      }
+      for (const l of s.out) { h += l + '\n'; term.innerHTML = h; await wait(70); }
+      if (s.out.length) h += '\n';
+      term.innerHTML = h + (s.step === 1 ? '' : prompt + cursor);
+      await wait(s.step === 1 ? 260 : 1800);
+    }
+    await wait(3200);
+  }
+}
+if (reduced) renderAll();
+else new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); play(); } }, { threshold: .3 }).observe(term);
 </script>
 </body>
 </html>
