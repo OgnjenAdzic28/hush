@@ -89,10 +89,19 @@ pub fn serve_lane_display() -> hush_core::Result<()> {
 /// `workspace`). The main run loop also drains the main dispatch queue.
 #[cfg(target_os = "macos")]
 pub fn serve_main_thread() -> ! {
+    SERVES_MAIN.store(true, std::sync::atomic::Ordering::Relaxed);
     loop {
         // SAFETY: the default mode constant is always set.
         let mode = unsafe { objc2_core_foundation::kCFRunLoopDefaultMode };
         // The main queue keeps the main run loop from finishing when idle.
         objc2_core_foundation::CFRunLoop::run_in_mode(mode, 1e10, false);
     }
+}
+
+/// Set once `serve_main_thread` runs: only then do NSWorkspace's launch
+/// reports arrive (see `workspace`).
+static SERVES_MAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn serves_main_thread() -> bool {
+    SERVES_MAIN.load(std::sync::atomic::Ordering::Relaxed)
 }

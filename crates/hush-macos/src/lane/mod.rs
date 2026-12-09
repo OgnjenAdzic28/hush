@@ -300,6 +300,11 @@ pub(crate) fn agents_app_started(pid: i32) {
 /// bench trial). If no window has come by the time one should have, the
 /// display closes again.
 pub(crate) fn prepare() {
+    // Only a process that hears about launches parks a starting app's
+    // windows; elsewhere the display would only sit there.
+    if !crate::serves_main_thread() {
+        return;
+    }
     *lock(&STARTING) += 1;
     thread::spawn(|| {
         let made = bounds();
@@ -334,6 +339,7 @@ fn keep_out_of_sight(pid: i32) {
     let started = Instant::now();
     let mut settled: Option<Instant> = None;
     let mut asked: Option<Instant> = None;
+    let mut hid: Option<Instant> = None;
     // Until the user switches to it: then it's theirs, and shown where they are.
     while started.elapsed() < FIRST_WINDOW
         && !app.isTerminated()
@@ -358,7 +364,12 @@ fn keep_out_of_sight(pid: i32) {
             .collect();
         if shown.contains(&true) {
             settled = None;
-            if !showing(pid) && !app.isHidden() {
+            // Not asked whether it is hidden: Accessibility answers a busy app
+            // late, and `isHidden` read here stayed true while LibreOffice
+            // showed its window for 0.9 s. Asked again until it goes; a busy
+            // app takes a while to hide (LibreOffice: 0.4 s).
+            if !showing(pid) && hid.is_none_or(|at| at.elapsed() >= REHIDE) {
+                hid = Some(Instant::now());
                 app.hide();
                 // In case nothing else is about to park it; not on every
                 // hide, for an app that keeps showing itself (BenchLab).
@@ -380,6 +391,10 @@ fn keep_out_of_sight(pid: i32) {
         thread::sleep(Duration::from_millis(10));
     }
 }
+
+/// How often `keep_out_of_sight` asks an app whose window is still on the
+/// user's screen to hide.
+const REHIDE: Duration = Duration::from_millis(50);
 
 /// How long an agent's starting app's windows stay in the lane before
 /// `keep_out_of_sight` stops watching (LibreOffice opens its document a
