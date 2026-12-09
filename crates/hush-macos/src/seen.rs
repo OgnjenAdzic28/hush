@@ -19,7 +19,10 @@ pub enum Handle {
 /// interface is read from its pixels too. Real AppKit windows list dozens;
 /// FilmCraft's full editor lists 8.
 const THIN: usize = 20;
-const MIN_AREA: f64 = 500.0 * 350.0;
+/// A dialog is enough: GnuCash's GTK dialogs ("Delete Transaction", a new
+/// account) list only their title bar buttons, so an agent couldn't find
+/// Delete or Cancel by name and guessed at their place on a screenshot.
+const MIN_AREA: f64 = 200.0 * 100.0;
 
 /// `snapshot` with handles wrapped, plus the labels read from the pixels
 /// when its accessibility tree is too thin to describe the window.
