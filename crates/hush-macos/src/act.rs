@@ -62,35 +62,19 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
         {
             type_into_field(target, &app_element, element, value)
         }
+        // LibreOffice's cells never take a value through Accessibility, and
+        // trying first cost half a second per cell.
+        Op::SetValue(element, value) if apps::fields_need_typing(app) && is_cell(element) => {
+            type_into_cell(target, &app_element, element, value, None)
+        }
         Op::SetValue(element, value) => set_value(element, value).or_else(|refused| {
             // A spreadsheet cell takes no value through Accessibility; typed
             // in and committed with Return, as a person fills one, it does.
-            if !is_cell(element) {
-                return Err(refused);
+            if is_cell(element) {
+                type_into_cell(target, &app_element, element, value, Some(refused))
+            } else {
+                Err(refused)
             }
-            let _ = select(element);
-            let _ = set(element, "AXFocused", CFBoolean::new(true));
-            with_keys(target, &app_element, || {
-                if value.is_empty() {
-                    // Forward Delete clears a cell; Backspace asks what to delete.
-                    keys::post_combo(pid, KeyCombo::parse("forwarddelete").expect("a key name"), 1);
-                } else {
-                    keys::post_text(pid, value);
-                    keys::post_combo(pid, KeyCombo::parse("return").expect("a key name"), 1);
-                }
-            })?;
-            // A leading ' makes a spreadsheet keep the rest as text and isn't shown.
-            let shown = value.strip_prefix('\'').unwrap_or(value);
-            if reads_back(element, shown) {
-                return Ok(());
-            }
-            // Spreadsheets read what is typed (10:15 becomes a time): say what the cell shows.
-            Err(match element.string("AXValue") {
-                Some(shown) => Error::Failed(format!(
-                    "the cell took it as \"{shown}\"; type it as text with a leading ' to keep it as written"
-                )),
-                None => refused,
-            })
         }),
         Op::Type { text, into } => type_text(target, &app_element, into, text),
         Op::Key { combo, repeat } => {
@@ -290,6 +274,57 @@ fn is_text(element: &Element) -> bool {
     )
 }
 
+/// Fills a spreadsheet cell the way a person does: on the cell, the value
+/// typed, then Return (Forward Delete for an empty value).
+fn type_into_cell(
+    target: &Target<'_>,
+    app_element: &Element,
+    element: &Element,
+    value: &str,
+    refused: Option<Error>,
+) -> Result<()> {
+    let pid = target.pid()?;
+    // After the agent used the Name Box or the input line, LibreOffice keeps
+    // its keyboard there even once the cell is focused, and the value went
+    // into the Name Box ("You must enter a valid reference"). Its focused
+    // element can't tell (it named a toolbar button), so Escape always goes
+    // first: it sends the keyboard back to the sheet, where it does nothing.
+    if apps::fields_need_typing(target.app) {
+        with_keys(target, app_element, || {
+            keys::post_combo(pid, KeyCombo::parse("escape").expect("a key name"), 1);
+        })?;
+    }
+    let _ = select(element);
+    let _ = set(element, "AXFocused", CFBoolean::new(true));
+    with_keys(target, app_element, || {
+        if value.is_empty() {
+            // Forward Delete clears a cell; Backspace asks what to delete.
+            keys::post_combo(
+                pid,
+                KeyCombo::parse("forwarddelete").expect("a key name"),
+                1,
+            );
+        } else {
+            keys::post_text(pid, value);
+            keys::post_combo(pid, KeyCombo::parse("return").expect("a key name"), 1);
+        }
+    })?;
+    // A leading ' makes a spreadsheet keep the rest as text and isn't shown.
+    let shown = value.strip_prefix('\'').unwrap_or(value);
+    if reads_back(element, shown) {
+        return Ok(());
+    }
+    // Spreadsheets read what is typed (10:15 becomes a time): say what the cell shows.
+    match element.string("AXValue") {
+        Some(shown) => Err(Error::Failed(format!(
+            "the cell took it as \"{shown}\"; type it as text with a leading ' to keep it as written"
+        ))),
+        None => {
+            Err(refused.unwrap_or_else(|| Error::Failed("the cell didn't take the value".into())))
+        }
+    }
+}
+
 /// Fills a text field the way a person does: into its text, select all,
 /// then the value typed in. Committing it (Return) is the agent's next
 /// step, as it would be after typing.
@@ -411,8 +446,20 @@ fn with_keys(target: &Target<'_>, app_element: &Element, post: impl FnOnce()) ->
     let focus = SyntheticFocus::begin(pointer.pid, pointer.window)?;
     let result = focus.make_key().and_then(|()| {
         if !wait_for_key_window(app_element, target.window_element) {
+            // Usually a dialog of the app holds the keyboard (LibreOffice's
+            // Welcome or an error message): say which, so it gets answered.
+            let blocking = app_element
+                .element("AXFocusedWindow")
+                .filter(|window| window != target.window_element)
+                .and_then(|window| window.string("AXTitle"))
+                .map(|title| {
+                    format!(
+                        "; its window \"{title}\" holds the keyboard, so answer or close it first"
+                    )
+                })
+                .unwrap_or_default();
             return Err(Error::Unsupported(format!(
-                "couldn't make the window key inside {} without bringing it to the front",
+                "couldn't make the window key inside {} without bringing it to the front{blocking}",
                 target.app.name
             )));
         }
