@@ -23,6 +23,7 @@ enum H {
     Helvetica,
     Courier,
     Stray,
+    Message,
 }
 
 #[derive(Default)]
@@ -54,6 +55,8 @@ struct World {
     saves_silently: bool,
     /// The Name field is a password field.
     secret_name: bool,
+    /// A message shown in the window, as static text.
+    message: Option<String>,
     /// The captions the last recording stopped with.
     captions: Vec<String>,
     /// The user is in the app from this `apps` call to that one.
@@ -226,6 +229,9 @@ impl Platform for Fake {
                 Some(font_index + 1),
             ));
         }
+        if let Some(message) = &world.message {
+            nodes.push(element(H::Message, Role::Text, message, Some(0)));
+        }
         if world.saved {
             nodes.push(element(H::Sheet, Role::Sheet, "Saved", Some(0)));
         } else {
@@ -380,6 +386,35 @@ fn act_runs_the_batch_and_answers_with_the_change() {
         engine.platform().ops(),
         ["Type { text: \"Q4\", into: Some(Name) }", "Press(Save)"]
     );
+}
+
+#[test]
+fn new_text_the_outline_cut_short_is_shown_once_in_full() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let long = "Invoice NAR-773 covers the amplifier repair. ".repeat(4);
+    engine.platform().world.borrow_mut().message = Some(long.clone());
+    // A message appears, longer than the outline shows: new, so in full.
+    let first = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(first.contains("# in full:\n"), "{first}");
+    assert!(first.contains(long.trim()), "{first}");
+
+    // Already read in full: a later look doesn't repeat it.
+    engine.platform().world.borrow_mut().saved = true;
+    let again = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(!again.contains("in full"), "{again}");
+}
+
+#[test]
+fn text_the_agent_typed_is_not_echoed_in_full() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let long = "x".repeat(200);
+    let report = engine
+        .act("Editor", None, &steps(&[&format!("type t1 \"{long}\"")]))
+        .unwrap();
+    assert!(report.contains("(200 chars)"), "{report}");
+    assert!(!report.contains("in full"), "{report}");
 }
 
 #[test]
