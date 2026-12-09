@@ -334,7 +334,11 @@ fn keep_out_of_sight(pid: i32) {
     let started = Instant::now();
     let mut settled: Option<Instant> = None;
     let mut asked: Option<Instant> = None;
-    while started.elapsed() < FIRST_WINDOW && !app.isTerminated() {
+    // Until the user switches to it: then it's theirs, and shown where they are.
+    while started.elapsed() < FIRST_WINDOW
+        && !app.isTerminated()
+        && crate::workspace::is_agents(pid)
+    {
         // Any Hush process's lane: a window there is out of the user's sight.
         let lane = display::existing().map(display::frame);
         let shown: Vec<bool> = server::windows(Which::OnScreen)
