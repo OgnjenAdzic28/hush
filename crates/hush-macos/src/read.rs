@@ -66,8 +66,9 @@ pub(crate) fn window(
 }
 
 /// Reads the tree, using frames to skip what's out of sight when `frames`.
-/// `None` when a child of the window lies outside it: then the app's frames
-/// can't be trusted, so they can't decide what is visible either.
+/// `None` when a child of the window, or a child of a frameless wrapper
+/// there, lies outside it: then the app's frames can't be trusted, so they
+/// can't decide what is visible either.
 ///
 /// Some apps report frames that don't match their windows: LibreOffice's
 /// came out hundreds of points away once its window was in the lane, so
@@ -90,8 +91,11 @@ fn tree(
 
     let mut nodes: Vec<Node<Element>> = Vec::new();
     // Depth-first, children pushed in reverse so nodes come out in pre-order.
-    let mut stack: Vec<(Element, Option<usize>, Rect)> = vec![(window.clone(), None, screen_clip)];
-    while let Some((element, parent, clip)) = stack.pop() {
+    // The last field: every element between this one and the window has no
+    // frame, so this one's frame is the first inside the window.
+    let mut stack: Vec<(Element, Option<usize>, Rect, bool)> =
+        vec![(window.clone(), None, screen_clip, false)];
+    while let Some((element, parent, clip, top)) = stack.pop() {
         let values = element.values(&attributes)?;
         let get = |a: A| values[a as usize].as_deref();
 
@@ -104,12 +108,12 @@ fn tree(
         };
 
         let screen = frame(get(A::Position), get(A::Size));
-        if frames
-            && parent == Some(0)
-            && screen.is_some_and(|f| !f.is_empty() && !f.intersects(&info.frame))
-        {
+        // A frameless wrapper passes the question on: LibreOffice puts a
+        // dialog's buttons in one, a thousand points above the window.
+        if frames && top && screen.is_some_and(|f| !f.is_empty() && !f.intersects(&info.frame)) {
             return Ok(None);
         }
+        let child_top = parent.is_none() || (top && screen.is_none_or(|f| f.is_empty()));
         let screen = if frames || parent.is_none() {
             screen
         } else {
@@ -182,7 +186,7 @@ fn tree(
         };
         nodes.push(node);
         for child in children.into_iter().rev() {
-            stack.push((child, Some(index), child_clip));
+            stack.push((child, Some(index), child_clip, child_top));
         }
     }
     Ok(Some(Snapshot::new(app.clone(), info, nodes, menus)))
