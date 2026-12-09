@@ -168,9 +168,9 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
             }
             // One call instead of two for an app the outline can't read
             // (a canvas, GTK): agents look after nearly every step there.
-            match engine.see(app()?, string("window"), None, 960) {
-                Ok(image) => Ok(json!([
-                    {"type": "text", "text": report},
+            match engine.see_scaled(app()?, string("window"), None, 960) {
+                Ok((image, scale)) => Ok(json!([
+                    {"type": "text", "text": report + &scale_note(scale)},
                     {"type": "image", "data": base64::encode(&image.jpeg), "mimeType": "image/jpeg"}
                 ])),
                 Err(error) => text(format!("{report}# no screenshot: {error}\n")),
@@ -225,14 +225,20 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                 .get("width")
                 .and_then(Value::as_u64)
                 .map_or(960, |w| w.clamp(200, 3840) as u32);
-            let image = engine
-                .see(app()?, string("window"), reference("ref")?, width)
+            let (image, scale) = engine
+                .see_scaled(app()?, string("window"), reference("ref")?, width)
                 .map_err(|e| e.to_string())?;
-            Ok(json!([{
+            let picture = json!({
                 "type": "image",
                 "data": base64::encode(&image.jpeg),
                 "mimeType": "image/jpeg"
-            }]))
+            });
+            let note = scale_note(scale);
+            Ok(if note.is_empty() {
+                json!([picture])
+            } else {
+                json!([{"type": "text", "text": note}, picture])
+            })
         }
         "record" if args.get("stop").and_then(Value::as_bool) == Some(true) => text(
             engine
@@ -249,6 +255,17 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                 .map_err(|e| e.to_string())?,
         ),
         other => Err(format!("unknown tool '{other}'")),
+    }
+}
+
+/// How to turn a place read off a scaled-down picture into click points;
+/// empty for a picture that is 1:1 with them. Only a window's own picture
+/// maps to `click X,Y`; one of an element is offset by where it sits.
+fn scale_note(scale: f64) -> String {
+    if (scale - 1.0).abs() < 0.01 {
+        String::new()
+    } else {
+        format!("# 1 pixel of this picture is {scale:.2} window points: click X,Y takes points\n")
     }
 }
 

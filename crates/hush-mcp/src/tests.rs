@@ -75,12 +75,12 @@ impl Platform for One {
         &self,
         _window: &WindowInfo,
         _region: Option<Rect>,
-        _max_width: u32,
+        max_width: u32,
     ) -> Result<Image> {
         Ok(Image {
             jpeg: vec![0xFF, 0xD8, 0xFF],
-            width: 1,
-            height: 1,
+            width: max_width,
+            height: max_width * 3 / 4,
         })
     }
 
@@ -128,8 +128,18 @@ fn a_session_initializes_lists_tools_and_calls_them() {
             "act",
             json!({"app": "Notes", "steps": ["click b1"], "see": true}),
         ),
+        call(9, "see", json!({"app": "Notes", "width": 200})),
     ]);
-    assert_eq!(replies.len(), 8, "the notification gets no reply");
+    assert_eq!(replies.len(), 9, "the notification gets no reply");
+    // The 400-point window as a 200-pixel picture says how to click on it.
+    let scaled = &replies[8]["result"]["content"];
+    assert!(
+        scaled[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("is 2.00 window points")
+    );
+    assert_eq!(scaled[1]["type"], "image");
     let seen = &replies[7]["result"]["content"];
     assert!(seen[0]["text"].as_str().unwrap().starts_with("# 1/1 steps"));
     assert_eq!(seen[1]["type"], "image");

@@ -222,6 +222,18 @@ impl<P: Platform> Engine<P> {
         element: Option<Ref>,
         max_width: u32,
     ) -> Result<Image> {
+        self.see_scaled(app, window, element, max_width)
+            .map(|(image, _)| image)
+    }
+
+    /// `see`, with how many window points one pixel of the picture is.
+    pub fn see_scaled(
+        &mut self,
+        app: &str,
+        window: Option<&str>,
+        element: Option<Ref>,
+        max_width: u32,
+    ) -> Result<(Image, f64)> {
         let (app, window) = self.target(app, window)?;
         let region = match element {
             None => None,
@@ -238,7 +250,15 @@ impl<P: Platform> Engine<P> {
                 )
             }
         };
-        self.platform.capture(&window, region, max_width)
+        // Never wider than the window in points, so a picture of a window
+        // narrower than `max_width` is 1:1 with click points: agents read a
+        // place off it and click there (GnuCash's 840-point window came back
+        // 960 pixels wide, and clicks landed a row off).
+        let points = region.map_or(window.frame.w, |r| r.w);
+        let width = max_width.min((points.round() as u32).max(1));
+        let image = self.platform.capture(&window, region, width)?;
+        let scale = points / f64::from(image.width.max(1));
+        Ok((image, scale))
     }
 
     pub fn script(&mut self, app: &str, source: &str, language: ScriptLanguage) -> Result<String> {
