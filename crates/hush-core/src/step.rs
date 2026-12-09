@@ -157,9 +157,13 @@ impl Step {
     /// keep their locators: what they wait for may not be there yet.
     pub fn parse_with(line: &str, resolve: &mut Resolve<'_>) -> Result<Step, String> {
         let mut parser = Parser { resolve };
+        // Tab and Return that end unquoted typed text are keys to press, not
+        // space to trim: `type 1248.6\tmatched\n` fills a cell and goes on.
+        let keys = &line[line.trim_end_matches(['\t', '\n', '\r']).len()..];
         let line = line.trim();
         let (verb, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         let rest = rest.trim();
+        let quoted = rest.ends_with('"');
         let step = match verb.to_lowercase().as_str() {
             "click" => parser.click(rest, Button::Left, 1)?,
             "double" => parser.click(rest, Button::Left, 2)?,
@@ -256,6 +260,13 @@ impl Step {
             "unlane" if rest.is_empty() => Step::Unlane,
             "" => return Err("empty step".into()),
             other => return Err(format!("unknown step '{other}'. Steps: {SYNTAX}")),
+        };
+        let step = match step {
+            Step::Type { into, mut text } if !quoted && !keys.is_empty() => {
+                text.push_str(keys);
+                Step::Type { into, text }
+            }
+            step => step,
         };
         match &step {
             Step::Menu { path } if path.is_empty() => {
@@ -1117,5 +1128,17 @@ mod tests {
             }
         );
         assert!(Step::parse("type").is_err());
+    }
+
+    #[test]
+    fn tab_and_return_ending_unquoted_typed_text_are_kept() {
+        let typed = |line: &str| match Step::parse(line).unwrap() {
+            Step::Type { text, .. } => text,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(typed("type 1248.6\tmatched\n"), "1248.6\tmatched\n");
+        assert_eq!(typed("type t3 done\t"), "done\t");
+        assert_eq!(typed("type hello  "), "hello");
+        assert_eq!(typed("type \"quoted\"\n"), "quoted");
     }
 }
