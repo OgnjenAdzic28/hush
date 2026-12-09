@@ -14,6 +14,7 @@ pub mod model;
 pub mod outline;
 pub mod pixels;
 pub mod platform;
+pub mod reader;
 pub mod refs;
 pub mod settle;
 pub mod step;
