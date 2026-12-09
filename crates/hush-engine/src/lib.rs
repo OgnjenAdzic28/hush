@@ -67,6 +67,10 @@ pub struct Engine<P: Platform> {
     /// The window this session last looked at or acted in, by app pid: a
     /// call that names no window stays there (see `target`).
     worked_in: HashMap<u32, u64>,
+    /// When each window was last read whole, and the app's event count
+    /// just before: an act whose app has reported nothing since a recent
+    /// read starts from it instead of reading again (see `run_batch`).
+    read_at: HashMap<(u32, u64), (u64, std::time::Instant)>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -93,7 +97,32 @@ impl<P: Platform> Engine<P> {
             claimed: Vec::new(),
             laned: std::collections::HashSet::new(),
             worked_in: HashMap::new(),
+            read_at: HashMap::new(),
         }
+    }
+
+    /// Reads the window whole, noting when and the app's event count then.
+    pub(crate) fn read_noting(
+        &mut self,
+        app: &AppInfo,
+        window: &WindowInfo,
+    ) -> Result<hush_core::Snapshot<P::Handle>> {
+        let events = self.platform.activity(app).events;
+        let snapshot = self.platform.read(app, window)?;
+        self.read_at
+            .insert(key(app, window), (events, std::time::Instant::now()));
+        Ok(snapshot)
+    }
+
+    /// Whether the window's mirror still shows it: read whole recently, by an
+    /// app that reports events and has reported none since.
+    pub(crate) fn mirror_current(&self, app: &AppInfo, window: &WindowInfo) -> bool {
+        let key = key(app, window);
+        self.mirrors.contains_key(&key)
+            && self.read_at.get(&key).is_some_and(|&(events, at)| {
+                let now = self.platform.activity(app).events;
+                events > 0 && now == events && at.elapsed() < STILL_CURRENT
+            })
     }
 
     /// Acts only on windows no other session of the host is acting on.
@@ -171,7 +200,7 @@ impl<P: Platform> Engine<P> {
             (target, _) => target?,
         };
         self.worked_in.insert(app.pid.unwrap_or(0), window.id);
-        let snapshot = self.platform.read(&app, &window)?;
+        let snapshot = self.read_noting(&app, &window)?;
         let (mirror, first_look) = match self.mirrors.entry(key(&app, &window)) {
             Entry::Occupied(entry) => {
                 let mirror = entry.into_mut();
@@ -323,3 +352,8 @@ fn key(app: &AppInfo, window: &WindowInfo) -> (u32, u64) {
 
 #[cfg(test)]
 mod tests;
+
+/// How long a read of a window whose app has reported nothing since stands
+/// in for a fresh one. Apps report every change they make; this bounds a
+/// change one makes without saying so (a timer redrawing a label).
+const STILL_CURRENT: std::time::Duration = std::time::Duration::from_secs(5);

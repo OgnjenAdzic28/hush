@@ -64,6 +64,10 @@ struct World {
     apps_calls: u32,
     ops: Vec<String>,
     activity: Activity,
+    /// Whole-window reads so far, and how many had happened when the
+    /// first op ran.
+    reads: u32,
+    reads_at_first_op: Option<u32>,
 }
 
 struct Fake {
@@ -191,6 +195,7 @@ impl Platform for Fake {
     }
 
     fn read(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<H>> {
+        self.world.borrow_mut().reads += 1;
         let world = self.world.borrow();
         if world.closed {
             return Err(Error::Stale("window \"Doc\" is gone".into()));
@@ -276,6 +281,12 @@ impl Platform for Fake {
 
     fn perform(&self, _app: &AppInfo, window: &WindowInfo, op: Op<'_, H>) -> Result<()> {
         let text = format!("{op:?}");
+        {
+            let mut world = self.world.borrow_mut();
+            if world.reads_at_first_op.is_none() {
+                world.reads_at_first_op = Some(world.reads);
+            }
+        }
         match op {
             Op::Press(_) if self.world.borrow().press_unsupported => {
                 return Err(Error::Unsupported("no press here".into()));
@@ -367,6 +378,34 @@ fn observe_shows_the_outline_once_then_only_changes() {
     engine.platform().world.borrow_mut().saved = true;
     let changed = engine.observe("Editor", ObserveOptions::default()).unwrap();
     assert_eq!(changed, "- b1 button \"Save\"\n+ e2 sheet \"Saved\"\n");
+}
+
+#[test]
+fn an_act_starts_from_the_last_read_when_the_app_reported_nothing_since() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().activity.events = 1;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let after_observe = engine.platform().world.borrow().reads;
+    engine.act("Editor", None, &steps(&["click b1"])).unwrap();
+    assert_eq!(
+        engine.platform().world.borrow().reads_at_first_op,
+        Some(after_observe),
+        "no read between the observe and the click"
+    );
+}
+
+#[test]
+fn an_act_reads_again_after_the_app_reported_a_change() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().activity.events = 1;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let after_observe = engine.platform().world.borrow().reads;
+    engine.platform().world.borrow_mut().activity.events += 1;
+    engine.act("Editor", None, &steps(&["click b1"])).unwrap();
+    assert_eq!(
+        engine.platform().world.borrow().reads_at_first_op,
+        Some(after_observe + 1)
+    );
 }
 
 #[test]
