@@ -626,6 +626,11 @@ impl<P: Platform> Engine<P> {
                         Error::Stale(format!("{r} isn't in the window any more; observe again"))
                     })
                 };
+                if let Some(r) = target_ref(step)
+                    && let Some(why) = mirror.behind_sheet(r)
+                {
+                    return Err(Error::Unsupported(why));
+                }
                 let route = route(step, node)?;
                 let gesture = gesture_at(step, &node);
                 if let Some((point, gesture)) = gesture {
@@ -955,7 +960,12 @@ fn as_written(text: &str) -> Option<(Step, Vec<(Ref, String)>)> {
 /// A step names a ref the mirror doesn't know (it appeared after the last
 /// read), so the window is read again before routing.
 fn needs_refresh<H: Clone + Eq + std::hash::Hash>(step: &Step, mirror: &Mirror<H>) -> bool {
-    let r = match step {
+    target_ref(step).is_some_and(|r| mirror.node(r).is_none())
+}
+
+/// The element a step acts on by ref, if any.
+fn target_ref(step: &Step) -> Option<Ref> {
+    Some(match step {
         Step::Click {
             target: hush_core::Target::Ref(r),
             ..
@@ -971,9 +981,8 @@ fn needs_refresh<H: Clone + Eq + std::hash::Hash>(step: &Step, mirror: &Mirror<H
         | Step::Keep { r, .. }
         | Step::Pick { r, .. } => *r,
         Step::Type { into: Some(r), .. } => *r,
-        _ => return false,
-    };
-    mirror.node(r).is_none()
+        _ => return None,
+    })
 }
 
 pub(crate) fn met<H: Clone + Eq + std::hash::Hash>(until: &Condition, mirror: &Mirror<H>) -> bool {
