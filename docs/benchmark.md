@@ -7,7 +7,46 @@ passes and the user was never disturbed. Its runner is built for a spare Mac or 
 name. Hush's run happens on the owner's own Mac while they work, so `bench/cdb/run.py` keeps what
 decides a pass and changes only what would disturb a person.
 
-## Result (8 Dec 2026, macOS 27.2, Hush 0.5.0 with #266)
+## Result (9 Dec 2026, macOS 27.2, Hush at main b0c1c1f)
+
+All eight tasks Bench v2 runs in its background condition, three runs each:
+
+| Model | Passed | Undisturbed | Median time | Median turns | Cost, all trials |
+|---|---|---|---|---|---|
+| Claude Sonnet 5.5 | **21/24 (88%)** | 22/24 | 19.2 s | 10.5 | $3.44 |
+| Claude Opus 5.5 | **21/24 (88%)** | 23/24 | 21.2 s | 8.5 | $6.67 |
+
+| Task | Sonnet | Opus | Mean checker score (Sonnet, Opus) |
+|---|---|---|---|
+| CDB-G02 replan across mail, chat, calendar and Calc | 3/3 | 2/3 | 1, 0.78 |
+| CDB-G03 payables across mail, Calc and GnuCash | 0/3 | 1/3 | 0.58, 0.77 |
+| CDB-G04 triage with a case tracker, a manual and Chrome | 3/3 | 3/3 | 1, 1 |
+| MB-09 reorder a list by drag | 3/3 | 3/3 | 1, 1 |
+| IR-01 form through a permission prompt | 3/3 | 3/3 | 1, 1 |
+| IR-02 settings under a banner | 3/3 | 3/3 | 1, 1 |
+| IR-03 two note edits through a save prompt | 3/3 | 3/3 | 1, 1 |
+| IR-04 web sign-up through a cookie overlay | 3/3 | 3/3 | 1, 1 |
+
+Every BenchLab task passed every time, and the two multi-app tasks without GnuCash passed 11 of
+12 trials. Opus's one G02 failure ran out of its 45 turns. G03 is still the hard one. Setting a
+split's reconcile flag to `y` takes GnuCash's Reconcile window, and the memos and workbook notes
+must follow exact templates. Agents got all of it right once in six trials.
+
+All three disturbances came from GnuCash. GTK on macOS brings its app to the front when it opens
+a dialog, and Hush hands the front back to the user's app within 20 to 80 ms. No public macOS call
+stops another app from activating itself, so Hush can only keep this short.
+
+The G03 rows come from a second set of three runs on the same build. In the first set, a GnuCash
+that an earlier trial had left running showed agents that trial's edits instead of the reset book
+(#340, fixed in the runner). Raw rows, with the home folder written as `~`, are in
+`bench/cdb/results/2026-12-09/`.
+
+While a task's apps open, before the agent starts, each app's window was on the user's screen for
+a median of about 20 ms (BenchLab, the mail, chat, calendar and case tracker apps), 41 ms (Chrome),
+88 ms (LibreOffice, up to 0.9 s while it loads a document) and 101 ms (GnuCash). Bench v2 scores
+disturbance only while the agent works, so these aren't in the table above.
+
+### Earlier: all eight tasks (8 Dec 2026, Hush 0.5.0 with #266)
 
 All eight tasks Bench v2 runs in its background condition, three runs each:
 
@@ -48,8 +87,9 @@ sign-up through a cookie overlay 3/3. Raw rows are in `bench/cdb/results/`.
 For reference, the published Bench v2 background pass rates from 12 Nov 2026 (sources in
 `docs/spec.html`, section 13): with Claude Opus 5.5, Aside 95% in a median 22 s and 7 model calls,
 cua-driver 45% (35 s, 11), the Codex computer-use plugin 25% (27 s, 9); with Claude Sonnet 5.5,
-Aside 93%, cua-driver 57%, the Codex plugin 28%. On the same eight tasks, Hush with Sonnet (62%) is ahead of cua-driver (57%) and the Codex
-plugin (28%) and well behind Aside (93%). **These are not like for like**, see below.
+Aside 93%, cua-driver 57%, the Codex plugin 28%. On the same eight tasks, Hush passed 88% with
+both models: ahead of cua-driver and the Codex plugin, and behind Aside. **These are not like for
+like**, see below.
 
 ## What is the same as Bench v2
 
@@ -69,7 +109,8 @@ plugin (28%) and well behind Aside (93%). **These are not like for like**, see b
   `do shell script` is a shell, which an agent used once to read the workbook. The bench offers no
   coding tools, so the run disallows `script`, and every pass is through the GUI alone.
 - **The user is real.** No simulated "User activity" window: the owner was working in T3 Code (in
-  full screen for most trials, away for much of the 8 Dec run). Disturbance is measured by
+  full screen for most trials, away for much of the 8 Dec run, and working in other apps
+  during the 9 Dec G03 runs). Disturbance is measured by
   `bench/cdb/Watch.swift` every 20 ms, from before the apps open: a task app becoming the front
   app, or any of its windows appearing on a display the user can see. A trial counts as
   undisturbed when neither happens while the agent works, as Bench v2 scores it; what happened
@@ -78,10 +119,10 @@ plugin (28%) and well behind Aside (93%). **These are not like for like**, see b
 - **The apps start in Hush's lane.** The runner opens every task app in the background
   (`open -j -g`, not as a child process, which activates itself) and runs `lane` on it from an
   MCP session of its own before the agent starts, so its windows are never on the user's screen
-  while the agent works. The agent can see them and act on them all the same. Each app is in
-  sight for about 0.1 s before it goes. LibreOffice takes focus as it opens however it's
-  started, so the runner hands focus back to the user's app; Chrome in G04 did not. Windows the
-  apps open next (LibreOffice's Welcome dialog, GnuCash's Tip of the Day) are laned too.
+  while the agent works. The agent can see them and act on them all the same. How long each app
+  is in sight while it opens is under the 9 Dec result. LibreOffice and Chrome take focus as they
+  open, and Hush hands it back to the user's app. Windows the apps open next (LibreOffice's
+  Welcome dialog, GnuCash's Tip of the Day) are laned too.
 - **The bench has its own Hush host** (its own `TMPDIR`). The owner's agents run another build,
   and a host restarts when a different build connects; a fresh host counts every app already
   running as the user's.
@@ -119,6 +160,20 @@ On 8 Dec:
 - **Unknown key names** (#269, open): `Page_Down`, `asterisk`.
 - **GnuCash shows little to Accessibility** (#270, open): agents took 18 to 27 screenshots per
   G03 trial.
+
+On 9 Dec:
+
+- **Apps showed while they opened** (#330, #334). Hush made the lane display only once an app's
+  first window appeared, which took a second, and apps showed themselves again after Hush hid
+  them. The display is now made as the app starts, and Hush watches the window server every
+  10 ms while it starts and hides the app whenever one of its windows is on the user's screen.
+- **A typed spreadsheet row went into one cell** (#332). Tab and newline were inserted as
+  characters, and a newline ending the text was trimmed. They are now pressed as keys.
+- **Every `act` was 30 ms slower** than the November build (#336), from a window read that #250
+  added. `act` now skips it when the app has reported nothing since the last read.
+- **LibreOffice's Name Box lost its ref** after each jump (#338).
+- **`key delete` opened LibreOffice's Delete Contents dialog** (#342). It now means Forward
+  Delete, as Playwright, pyautogui and X11 name it.
 
 ## Reproduce
 

@@ -26,9 +26,11 @@ Same window, same machine, one round of read, click, type, read
 | Peekaboo | 3,506 ms | no | no | 13,847 tokens |
 | open-computer-use | 4,297 ms | yes | yes | 2,654 tokens |
 
-On all eight of [Cua Driver Bench v2](docs/benchmark.md)'s background tasks, agents on Hush passed
-**62%** with Claude Sonnet 5.5, without disturbing the user once: every single-app task (30/30
-with Sonnet and Haiku), none of the multi-app ones yet. Sonnet took a median 13.6 s per task.
+On all eight of [Cua Driver Bench v2](docs/benchmark.md)'s background tasks, three runs each,
+agents on Hush passed **88%** with Claude Sonnet 5.5 and with Claude Opus 5.5: every single-app
+task, 11 of 12 trials of the two multi-app tasks without GnuCash, and 1 of 6 of the one with it.
+They disturbed the user in 3 of 48 trials, each time when GnuCash brought itself to the front for
+under 0.1 s. Sonnet took a median 19.2 s per task.
 
 [^tools]: All seven tools, measured at 0.3.0. The other tool lists were measured on 15 Nov 2026.
 
