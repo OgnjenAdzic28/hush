@@ -19,6 +19,18 @@ impl<P: Platform> Engine<P> {
     /// `app` is a name, part of a name, a bundle id or a pid. Running apps
     /// win over installed ones, exact names over partial ones.
     pub(crate) fn target(&self, app: &str, window: Option<&str>) -> Result<(AppInfo, WindowInfo)> {
+        self.target_noting(app, window)
+            .map(|(app, window, _)| (app, window))
+    }
+
+    /// `target`, with a line for the agent when a call that names no window
+    /// stayed in the one it was working in while the app's main window is
+    /// another one; empty otherwise.
+    pub(crate) fn target_noting(
+        &self,
+        app: &str,
+        window: Option<&str>,
+    ) -> Result<(AppInfo, WindowInfo, String)> {
         let app = self.find_app(app)?;
         let windows = self.platform.windows(&app)?;
         let chosen = match window {
@@ -33,11 +45,20 @@ impl<P: Platform> Engine<P> {
                     .iter()
                     .find(|w| w.main && !w.minimized)
                     .or_else(|| windows.iter().find(|w| !w.minimized));
+                // Refs belong to the window they were read in: when a
+                // dialog became the main window after the agent looked
+                // (LibreOffice's Welcome), its `click p2` pressed the
+                // dialog's tab p2 instead of the sheet tab it meant.
+                let worked = self
+                    .worked_in
+                    .get(&app.pid.unwrap_or(0))
+                    .and_then(|id| windows.iter().find(|w| w.id == *id && !w.minimized));
                 // The main window may be one another agent opened for
                 // itself (apps make a new window main); this session keeps
                 // to the window it was working in.
                 let pid = app.pid.unwrap_or(0);
-                match (&self.lease, main) {
+                match (&self.lease, worked.or(main)) {
+                    (_, Some(worked)) if Some(worked) != main => Some(worked),
                     (Some(lease), Some(main))
                         if lease.taken((pid, main.id), std::time::Instant::now()) =>
                     {
@@ -66,7 +87,14 @@ impl<P: Platform> Engine<P> {
                 ),
             }));
         };
-        Ok((app, chosen))
+        let note = match windows.iter().find(|w| w.main && !w.minimized) {
+            Some(main) if window.is_none() && main.id != chosen.id => format!(
+                "# staying in window \"{}\"; {}'s front window is now \"{}\" (name it with window to work there)\n",
+                chosen.title, app.name, main.title
+            ),
+            _ => String::new(),
+        };
+        Ok((app, chosen, note))
     }
 
     /// The ids of the app's windows; none when they can't be listed.
