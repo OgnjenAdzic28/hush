@@ -11,6 +11,7 @@ pub mod locator;
 pub mod menus;
 pub mod model;
 pub mod outline;
+pub mod pixels;
 pub mod platform;
 pub mod refs;
 pub mod settle;
