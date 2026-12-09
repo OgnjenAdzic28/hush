@@ -409,7 +409,15 @@ pub(super) fn bounds() -> Result<Rect> {
         Some(_) => lane.take(),
         None => None,
     };
-    let mut fresh = make()?;
+    let mut fresh = match make() {
+        Ok(fresh) => fresh,
+        Err(error) => {
+            // Kept, so the next call tries again and the windows can still
+            // go back where they were.
+            *lane = lost;
+            return Err(error);
+        }
+    };
     let bounds = fresh.bounds;
     let Some(mut lost) = lost else {
         *lane = Some(fresh);
