@@ -40,8 +40,11 @@ pub(super) fn create() -> Result<(Retained<AnyObject>, u32)> {
         let queue = dispatch_get_global_queue(0, 0);
         let _: () = msg_send![&*descriptor, setDispatchQueue: queue];
         let _: () = msg_send![&*descriptor, setName: &*name];
-        let _: () = msg_send![&*descriptor, setMaxPixelsWide: WIDTH];
-        let _: () = msg_send![&*descriptor, setMaxPixelsHigh: HEIGHT];
+        // Retina, like the Macs agents' apps come from: text renders at two
+        // pixels a point, so it reads (OCR, screenshots) as on the user's
+        // screen, and a window moving here keeps its scale.
+        let _: () = msg_send![&*descriptor, setMaxPixelsWide: WIDTH * 2];
+        let _: () = msg_send![&*descriptor, setMaxPixelsHigh: HEIGHT * 2];
         let size = CGSize {
             width: 600.0,
             height: 340.0,
@@ -66,7 +69,7 @@ pub(super) fn create() -> Result<(Retained<AnyObject>, u32)> {
         ]);
         let mode = mode.ok_or_else(|| Error::Failed("couldn't describe the lane's mode".into()))?;
         let settings: Retained<AnyObject> = msg_send![settings_class, new];
-        let _: () = msg_send![&*settings, setHiDPI: 0_u32];
+        let _: () = msg_send![&*settings, setHiDPI: 1_u32];
         let modes = NSArray::from_retained_slice(&[mode]);
         let _: () = msg_send![&*settings, setModes: &*modes];
         let applied: bool = msg_send![&*display, applySettings: &*settings];
