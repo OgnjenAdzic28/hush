@@ -3,7 +3,7 @@ import { animate, motion, useInView, useMotionValueEvent, useReducedMotion, useS
 import { BENCH, INSTALL, REPO, SKILLS } from '../lib/data'
 import { AppIcon, Mascot } from './Mascot'
 import { Desk } from './Desk'
-import { ArrowDown, ButtonLink, CopyButton, Reveal, buttonClass, easeOut, useToast } from './ui'
+import { ArrowDown, ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
 
 const pad = 'px-[clamp(24px,5.6vw,100px)]'
 const tile = 'rounded-[22px] bg-paper max-sm:rounded-[18px]'
@@ -33,15 +33,6 @@ export function Nav() {
 const rise = { hidden: { opacity: 0, y: 14, filter: 'blur(6px)' }, show: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.7, ease: easeOut } } }
 
 export function Hero() {
-  const [wiggle, setWiggle] = useState(0)
-  const taps = useRef({ n: 0, t: 0 })
-  const toast = useToast()
-  const tap = () => {
-    const now = Date.now()
-    taps.current.n = now - taps.current.t < 900 ? taps.current.n + 1 : 1
-    taps.current.t = now
-    if (taps.current.n === 5) { taps.current.n = 0; setWiggle(w => w + 1); toast('Hey, that tickles.') }
-  }
   return (
     <section className="grid min-h-[calc(100svh-74px)] grid-cols-[minmax(340px,4fr)_9fr] gap-2.5 max-[1080px]:min-h-0 max-[1080px]:grid-cols-1">
       <motion.div
@@ -50,9 +41,9 @@ export function Hero() {
         variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.1 } } }}
         className={`${tile} flex flex-col justify-end px-[clamp(28px,4vw,56px)] py-[clamp(24px,5.6vw,100px)] max-[1080px]:pt-16 max-sm:px-6 max-sm:pb-9 max-sm:pt-12`}
       >
-        <motion.div variants={rise} className="mb-10 max-sm:mb-7"><AppIcon track wiggle={wiggle} onClick={tap} /></motion.div>
+        <motion.div variants={rise} className="mb-10 max-sm:mb-7"><AppIcon track /></motion.div>
         <motion.h1 variants={rise} className="text-[clamp(38px,3.3vw,54px)] leading-[1.04] tracking-[-0.045em]">
-          Meet Hush. <span className="block text-mute">Computer use for any agent. In the background.</span>
+          Meet Hush. <span className="block text-mute">The fastest computer use ever.</span>
         </motion.h1>
         <motion.div variants={rise} className="mt-9 flex flex-wrap gap-2.5">
           <ButtonLink href="#install"><ArrowDown />Install</ButtonLink>

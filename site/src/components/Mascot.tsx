@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { animate as run, motion, useAnimate, useReducedMotion, useSpring } from 'motion/react'
+import { motion, useAnimate, useReducedMotion, useSpring } from 'motion/react'
 
 // The Hush mascot from the brand kit (hush-brand/t3/hush-icon.svg): a soft cursor with two eyes.
 const BODY =
@@ -10,11 +10,9 @@ type Props = {
   eye?: string
   /** Eyes follow the pointer. */
   track?: boolean
-  /** Bump this number to make it wiggle. */
-  wiggle?: number
 }
 
-export function Mascot({ className = '', eye = '#fff', track = false, wiggle = 0 }: Props) {
+export function Mascot({ className = '', eye = '#fff', track = false }: Props) {
   const reduce = useReducedMotion()
   const svg = useRef<SVGSVGElement>(null)
   const [scope, animate] = useAnimate<SVGGElement>()
@@ -34,10 +32,6 @@ export function Mascot({ className = '', eye = '#fff', track = false, wiggle = 0
     loop()
     return () => window.clearTimeout(t)
   }, [reduce, animate, scope])
-
-  useEffect(() => {
-    if (wiggle && svg.current) run(svg.current, { rotate: [0, -12, 10, -7, 4, 0] }, { duration: 0.7, ease: 'easeInOut' })
-  }, [wiggle])
 
   useEffect(() => {
     if (!track || reduce) return
@@ -73,19 +67,17 @@ export function Mascot({ className = '', eye = '#fff', track = false, wiggle = 0
 }
 
 /** The app icon: the mascot on the light brand tile. */
-export function AppIcon({ size = 76, track = false, wiggle = 0, onClick }: { size?: number; track?: boolean; wiggle?: number; onClick?: () => void }) {
+export function AppIcon({ size = 76, track = false }: { size?: number; track?: boolean }) {
   return (
     <motion.div
-      onClick={onClick}
       whileHover={{ rotate: -4, scale: 1.03 }}
-      whileTap={{ scale: 0.94 }}
       transition={{ type: 'spring', stiffness: 400, damping: 18 }}
-      className="grid shrink-0 cursor-pointer place-items-center bg-gradient-to-b from-white to-[#eeebe4] text-ink shadow-[0_0_0_.5px_rgba(17,17,20,.08),inset_0_1px_0_#fff,0_14px_30px_-12px_rgba(30,20,60,.35)]"
+      className="grid shrink-0 place-items-center bg-gradient-to-b from-white to-[#eeebe4] text-ink shadow-[0_0_0_1px_rgba(17,17,20,.07)]"
       style={{ width: size, height: size, borderRadius: size * 0.235 }}
       role="img"
       aria-label="Hush"
     >
-      <Mascot className="h-[60%] w-[52%]" track={track} wiggle={wiggle} />
+      <Mascot className="h-[60%] w-[52%]" track={track} />
     </motion.div>
   )
 }
