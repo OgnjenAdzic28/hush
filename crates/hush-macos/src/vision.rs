@@ -15,6 +15,7 @@
 //! to 72 mostly right ones.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Mutex;
 
 use hush_core::{Error, Rect, Result};
 use objc2::rc::Retained;
@@ -69,71 +70,250 @@ pub(crate) struct SeenTable {
     pub(crate) rows: Vec<Vec<Seen>>,
 }
 
+/// What the last read of each window found, before its tables took their
+/// labels, and a hash of each of its tiles (see `pixels::tiles`): the next
+/// read redoes only the part that changed.
+struct Cached {
+    width: usize,
+    height: usize,
+    tiles: Vec<u64>,
+    labels: Vec<Seen>,
+    singles: Vec<Seen>,
+    atlas: Atlas,
+}
+
+static CACHE: Mutex<Vec<(u32, Cached)>> = Mutex::new(Vec::new());
+
+/// Windows whose last read is kept.
+const CACHED_WINDOWS: usize = 16;
+
+/// Past this share of the window, a change is read whole: one band costs
+/// about as much as the window then.
+const BAND_LIMIT: f64 = 0.6;
+
 pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Read> {
     let (width, height) = ((frame.w * 2.0) as usize, (frame.h * 2.0) as usize);
     let found = capture::with_picture(window_id, width, height, |image, gray| {
-        let to_points = |b: CGRect| Rect {
-            // Normalized, with the origin at the bottom left.
-            x: b.origin.x * frame.w,
-            y: (1.0 - b.origin.y - b.size.height) * frame.h,
-            w: b.size.width * frame.w,
-            h: b.size.height * frame.h,
+        let full = Gray::new(width, height, gray)
+            .ok_or_else(|| Error::Failed("the window's picture came back short".into()))?;
+        let tiles = pixels::tiles(&full);
+        let cached = {
+            let mut cache = CACHE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            cache
+                .iter()
+                .position(|(id, _)| *id == window_id)
+                .map(|at| cache.remove(at).1)
+                .filter(|c| c.width == width && c.height == height)
         };
-        let mut labels = Vec::new();
-        // Kept for table cells only: alone, they're mostly icons.
-        let mut singles = Vec::new();
-        // Each word read, in the picture's pixels: the window's own letters.
-        let full = Gray::new(width, height, gray);
-        let mut atlas = Atlas::default();
-        for observation in recognize(image, VNRequestTextRecognitionLevel::Fast)? {
-            let Some(best) = observation.topCandidates(1).firstObject() else {
-                continue;
-            };
-            // SAFETY: a plain getter on a live observation.
-            let line = to_points(unsafe { observation.boundingBox() });
-            let raw = words(&best);
-            if let Some(full) = &full {
-                for (word, b) in &raw {
-                    let px = |v: f64, size: usize| (v * size as f64).round().max(0.0) as usize;
-                    let (x, w) = (px(b.origin.x, width), px(b.size.width, width));
-                    let (y, h) = (
-                        px(1.0 - b.origin.y - b.size.height, height),
-                        px(b.size.height, height),
-                    );
-                    // A little wider than the word's box, which can clip its first and last letter.
-                    let columns = pixels::Span {
-                        start: x.saturating_sub(3),
-                        end: x + w + 3,
+        let (labels, singles, atlas) = match cached {
+            // The same picture: the same text.
+            Some(c) if c.tiles == tiles => (c.labels, c.singles, c.atlas),
+            Some(c) => match changed_band(&c.tiles, &tiles, width, height)
+                .and_then(|band| whole_lines(band, &c.labels, &c.singles, height))
+            {
+                Some((top, bottom)) => {
+                    // Points, as labels are.
+                    let (band_top, band_bottom) = (top as f64 / 2.0, bottom as f64 / 2.0);
+                    let outside = |seen: &Seen| {
+                        seen.frame.y + seen.frame.h <= band_top || seen.frame.y >= band_bottom
                     };
-                    let rows = pixels::Span {
-                        start: y.saturating_sub(2),
-                        end: y + h + 2,
-                    };
-                    atlas.learn(full, columns, rows, word);
+                    let mut labels: Vec<Seen> = c.labels.into_iter().filter(outside).collect();
+                    let mut singles: Vec<Seen> = c.singles.into_iter().filter(outside).collect();
+                    let mut atlas = c.atlas;
+                    recognize_into(
+                        image,
+                        &full,
+                        frame,
+                        Some((top, bottom)),
+                        &mut labels,
+                        &mut singles,
+                        &mut atlas,
+                    )?;
+                    (labels, singles, atlas)
                 }
-            }
-            let words: Vec<(String, Rect)> = raw
-                .into_iter()
-                .map(|(word, b)| (word, to_points(b)))
-                .collect();
-            for (text, frame) in split_at_gaps(words, line) {
-                match text.chars().filter(|c| c.is_alphanumeric()).count() {
-                    n if n >= MIN_CHARS => labels.push(Seen { text, frame }),
-                    1 => singles.push(Seen { text, frame }),
-                    _ => {}
-                }
-            }
-        }
-        let tables = match &full {
-            Some(full) => tables(full, &atlas, &mut labels, &singles),
-            None => Vec::new(),
+                None => whole(image, &full, frame)?,
+            },
+            None => whole(image, &full, frame)?,
         };
+        let mut cache = CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        cache.push((
+            window_id,
+            Cached {
+                width,
+                height,
+                tiles,
+                labels: labels.clone(),
+                singles: singles.clone(),
+                atlas: atlas.clone(),
+            },
+        ));
+        let excess = cache.len().saturating_sub(CACHED_WINDOWS);
+        cache.drain(..excess);
+        drop(cache);
+        let mut labels = labels;
+        let tables = tables(&full, &atlas, &mut labels, &singles);
         Ok::<_, Error>((labels, tables))
     })??;
     Ok(Read {
         labels: in_reading_order(found.0),
         tables: found.1,
     })
+}
+
+/// The rows of pixels holding every changed tile, a tile more each side for
+/// text that reaches past them; `None` when that's most of the window.
+fn changed_band(
+    before: &[u64],
+    now: &[u64],
+    width: usize,
+    height: usize,
+) -> Option<(usize, usize)> {
+    let across = width.div_ceil(pixels::TILE);
+    let rows: Vec<usize> = (0..now.len())
+        .filter(|&i| before.get(i) != Some(&now[i]))
+        .map(|i| i / across)
+        .collect();
+    let (first, last) = (*rows.iter().min()?, *rows.iter().max()?);
+    let top = first.saturating_sub(1) * pixels::TILE;
+    let bottom = ((last + 2) * pixels::TILE).min(height);
+    ((bottom - top) as f64 <= height as f64 * BAND_LIMIT).then_some((top, bottom))
+}
+
+/// The band widened until no known label crosses its edges: a tile line can
+/// cut through a line of text in an unchanged row next to the change, and
+/// that line, dropped from the cache, would be read again cut in half.
+/// `None` when it grows past `BAND_LIMIT`.
+fn whole_lines(
+    (mut top, mut bottom): (usize, usize),
+    labels: &[Seen],
+    singles: &[Seen],
+    height: usize,
+) -> Option<(usize, usize)> {
+    loop {
+        let (mut grew_top, mut grew_bottom) = (top, bottom);
+        for seen in labels.iter().chain(singles) {
+            // Pixels at twice the window's size, a pixel more each side.
+            let first = (seen.frame.y * 2.0).floor().max(0.0) as usize;
+            let last = ((seen.frame.y + seen.frame.h) * 2.0).ceil() as usize + 1;
+            if first < top && last > top {
+                grew_top = grew_top.min(first.saturating_sub(1));
+            }
+            if first < bottom && last > bottom {
+                grew_bottom = grew_bottom.max(last.min(height));
+            }
+        }
+        if (grew_top, grew_bottom) == (top, bottom) {
+            break;
+        }
+        (top, bottom) = (grew_top, grew_bottom);
+    }
+    ((bottom - top) as f64 <= height as f64 * BAND_LIMIT).then_some((top, bottom))
+}
+
+/// Labels, single characters and letter shapes read from the whole picture.
+fn whole(image: &CGImage, full: &Gray<'_>, frame: Rect) -> Result<(Vec<Seen>, Vec<Seen>, Atlas)> {
+    let (mut labels, mut singles, mut atlas) = (Vec::new(), Vec::new(), Atlas::default());
+    recognize_into(
+        image,
+        full,
+        frame,
+        None,
+        &mut labels,
+        &mut singles,
+        &mut atlas,
+    )?;
+    Ok((labels, singles, atlas))
+}
+
+/// Reads the text in the picture, or in the band of pixel rows `band` only,
+/// into `labels` (two characters or more), `singles` (kept for table cells:
+/// alone, they're mostly icons) and `atlas` (each word's letter shapes).
+fn recognize_into(
+    image: &CGImage,
+    full: &Gray<'_>,
+    frame: Rect,
+    band: Option<(usize, usize)>,
+    labels: &mut Vec<Seen>,
+    singles: &mut Vec<Seen>,
+    atlas: &mut Atlas,
+) -> Result<()> {
+    let (width, height) = (full.width(), full.height());
+    // Vision's boxes are normalized to the region it read, origin at the
+    // bottom left; this maps one back onto the whole picture.
+    let region = band.map(|(top, bottom)| CGRect {
+        origin: objc2_core_foundation::CGPoint {
+            x: 0.0,
+            y: 1.0 - bottom as f64 / height as f64,
+        },
+        size: objc2_core_foundation::CGSize {
+            width: 1.0,
+            height: (bottom - top) as f64 / height as f64,
+        },
+    });
+    let whole = |b: CGRect| match region {
+        Some(r) => CGRect {
+            origin: objc2_core_foundation::CGPoint {
+                x: r.origin.x + b.origin.x * r.size.width,
+                y: r.origin.y + b.origin.y * r.size.height,
+            },
+            size: objc2_core_foundation::CGSize {
+                width: b.size.width * r.size.width,
+                height: b.size.height * r.size.height,
+            },
+        },
+        None => b,
+    };
+    let to_points = |b: CGRect| Rect {
+        x: b.origin.x * frame.w,
+        y: (1.0 - b.origin.y - b.size.height) * frame.h,
+        w: b.size.width * frame.w,
+        h: b.size.height * frame.h,
+    };
+    for observation in recognize(image, VNRequestTextRecognitionLevel::Fast, region)? {
+        let Some(best) = observation.topCandidates(1).firstObject() else {
+            continue;
+        };
+        // SAFETY: a plain getter on a live observation.
+        let line = to_points(whole(unsafe { observation.boundingBox() }));
+        let raw: Vec<(String, CGRect)> = words(&best)
+            .into_iter()
+            .map(|(w, b)| (w, whole(b)))
+            .collect();
+        for (word, b) in &raw {
+            let px = |v: f64, size: usize| (v * size as f64).round().max(0.0) as usize;
+            let (x, w) = (px(b.origin.x, width), px(b.size.width, width));
+            let (y, h) = (
+                px(1.0 - b.origin.y - b.size.height, height),
+                px(b.size.height, height),
+            );
+            // A little wider than the word's box, which can clip its first and last letter.
+            let columns = pixels::Span {
+                start: x.saturating_sub(3),
+                end: x + w + 3,
+            };
+            let rows = pixels::Span {
+                start: y.saturating_sub(2),
+                end: y + h + 2,
+            };
+            atlas.learn(full, columns, rows, word);
+        }
+        let words: Vec<(String, Rect)> = raw
+            .into_iter()
+            .map(|(word, b)| (word, to_points(b)))
+            .collect();
+        for (text, frame) in split_at_gaps(words, line) {
+            match text.chars().filter(|c| c.is_alphanumeric()).count() {
+                n if n >= MIN_CHARS => labels.push(Seen { text, frame }),
+                1 => singles.push(Seen { text, frame }),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The tables in the picture (`gray`, at twice the window's size), each cell
@@ -224,10 +404,15 @@ fn tables(
 fn recognize(
     image: &CGImage,
     level: VNRequestTextRecognitionLevel,
+    region: Option<CGRect>,
 ) -> Result<Vec<Retained<objc2_vision::VNRecognizedTextObservation>>> {
     let request = VNRecognizeTextRequest::new();
     request.setRecognitionLevel(level);
     request.setUsesLanguageCorrection(false);
+    if let Some(region) = region {
+        // SAFETY: a normalized rectangle inside the image.
+        unsafe { request.setRegionOfInterest(region) };
+    }
     // SAFETY: a live image and an empty options dictionary.
     let handler = unsafe {
         VNImageRequestHandler::initWithCGImage_options(
@@ -322,6 +507,27 @@ fn in_reading_order(mut seen: Vec<Seen>) -> Vec<Seen> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_band_grows_to_take_whole_lines_of_text() {
+        // A label from y 30 to 44 points is 60 to 88 pixels: the band 64..128
+        // cuts it, so it grows to start above it.
+        let label = Seen {
+            text: "Orchard".into(),
+            frame: Rect {
+                x: 0.0,
+                y: 30.0,
+                w: 50.0,
+                h: 14.0,
+            },
+        };
+        assert_eq!(
+            whole_lines((64, 128), std::slice::from_ref(&label), &[], 1000),
+            Some((59, 128))
+        );
+        // One entirely outside the band changes nothing.
+        assert_eq!(whole_lines((96, 128), &[label], &[], 1000), Some((96, 128)));
+    }
 
     fn at(text: &str, x: f64, y: f64) -> Seen {
         Seen {
