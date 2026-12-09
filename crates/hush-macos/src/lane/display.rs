@@ -52,7 +52,7 @@ pub(super) fn create() -> Result<(Retained<AnyObject>, u32)> {
         let _: () = msg_send![&*descriptor, setSizeInMillimeters: size];
         let _: () = msg_send![&*descriptor, setVendorID: VENDOR];
         let _: () = msg_send![&*descriptor, setProductID: PRODUCT];
-        let _: () = msg_send![&*descriptor, setSerialNum: std::process::id()];
+        let _: () = msg_send![&*descriptor, setSerialNum: free_serial()];
 
         let allocated: *mut AnyObject = msg_send![display_class, alloc];
         let display: Option<Retained<AnyObject>> =
@@ -150,6 +150,26 @@ pub(super) fn online(id: u32) -> bool {
 }
 
 /// A lane display some Hush process made, to tell a window that is on one.
+/// The lowest serial number no lane display online has. macOS keeps every
+/// display it has seen, by vendor, product and serial, for good: with a new
+/// serial each time (the process id, until this), a day of agent work left
+/// 742 remembered displays, and ColorSync and the window server went through
+/// all of them on each display change, holding two cores busy and making the
+/// Mac feel sluggish. Reused, it's one display, or a few when several Hush
+/// processes each have one at once.
+fn free_serial() -> u32 {
+    let taken: Vec<u32> = active()
+        .into_iter()
+        .filter(|&id| {
+            // SAFETY: reading a display's identity has no preconditions.
+            unsafe { CGDisplayVendorNumber(id) == VENDOR && CGDisplayModelNumber(id) == PRODUCT }
+        })
+        // SAFETY: as above.
+        .map(|id| unsafe { CGDisplaySerialNumber(id) })
+        .collect();
+    (1..).find(|serial| !taken.contains(serial)).unwrap_or(1)
+}
+
 pub(super) fn existing() -> Option<u32> {
     active().into_iter().find(|&id| {
         // SAFETY: reading a display's identity has no preconditions.
@@ -180,6 +200,7 @@ unsafe extern "C" {
     fn CGDisplayBounds(display: u32) -> CGRect;
     fn CGDisplayVendorNumber(display: u32) -> u32;
     fn CGDisplayModelNumber(display: u32) -> u32;
+    fn CGDisplaySerialNumber(display: u32) -> u32;
     fn CGGetActiveDisplayList(max: u32, displays: *mut u32, count: *mut u32) -> i32;
     fn CGBeginDisplayConfiguration(config: *mut *mut c_void) -> i32;
     fn CGConfigureDisplayOrigin(config: *mut c_void, display: u32, x: i32, y: i32) -> i32;
