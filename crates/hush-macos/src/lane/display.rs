@@ -145,11 +145,11 @@ pub(super) fn active() -> Vec<u32> {
     ids[..count as usize].to_vec()
 }
 
-fn online(id: u32) -> bool {
+pub(super) fn online(id: u32) -> bool {
     active().contains(&id)
 }
 
-/// A lane display another Hush process already made.
+/// A lane display some Hush process made, to tell a window that is on one.
 pub(super) fn existing() -> Option<u32> {
     active().into_iter().find(|&id| {
         // SAFETY: reading a display's identity has no preconditions.
