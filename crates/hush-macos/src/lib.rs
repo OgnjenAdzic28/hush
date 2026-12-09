@@ -100,8 +100,10 @@ pub fn serve_main_thread() -> ! {
 
 /// Set once `serve_main_thread` runs: only then do NSWorkspace's launch
 /// reports arrive (see `workspace`).
+#[cfg(target_os = "macos")]
 static SERVES_MAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+#[cfg(target_os = "macos")]
 pub(crate) fn serves_main_thread() -> bool {
     SERVES_MAIN.load(std::sync::atomic::Ordering::Relaxed)
 }
