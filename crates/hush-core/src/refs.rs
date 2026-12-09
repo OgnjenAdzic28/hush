@@ -113,10 +113,17 @@ impl<H: Clone + Eq + Hash> RefTable<H> {
             }
         }
 
-        let mut orphans: HashMap<Signature, Vec<Ref>> = HashMap::new();
+        // Refs from the last read come first; refs of elements that left the
+        // tree earlier only fill in, so a rebuilt live element never loses
+        // its own ref to one that was deleted.
+        let mut remembered: HashMap<Signature, Vec<Ref>> = HashMap::new();
         for (signature, known) in &self.gone {
-            orphans.entry(signature.clone()).or_default().push(*known);
+            remembered
+                .entry(signature.clone())
+                .or_default()
+                .push(*known);
         }
+        let mut orphans: HashMap<Signature, Vec<Ref>> = HashMap::new();
         for (&known, entry) in &self.entries {
             if !claimed.contains(&known) {
                 orphans
@@ -148,7 +155,11 @@ impl<H: Clone + Eq + Hash> RefTable<H> {
             };
             let assigned = match refs[index] {
                 Some(known) => known,
-                None => match orphans.get_mut(&signature).and_then(Vec::pop) {
+                None => match orphans
+                    .get_mut(&signature)
+                    .and_then(Vec::pop)
+                    .or_else(|| remembered.get_mut(&signature).and_then(Vec::pop))
+                {
                     Some(reused) => reused,
                     None => self.fresh(node.role),
                 },
@@ -336,6 +347,25 @@ mod tests {
         // Closed: the page is rebuilt with new handles and keeps its refs.
         assert_eq!(refs_of(&mut table, &page(20, 30)), ["e1", "e2", "i1"]);
         assert_eq!(table.handle(Ref::parse("i1").unwrap()), Some(&30));
+    }
+
+    #[test]
+    fn a_rebuilt_live_element_keeps_its_own_ref_over_a_deleted_twin() {
+        let mut table = RefTable::default();
+        let rows = |handles: &[u32]| {
+            let mut nodes = vec![node(1, Role::List, "L", None)];
+            nodes.extend(
+                handles
+                    .iter()
+                    .map(|&h| node(h, Role::Row, "Untitled", Some(0))),
+            );
+            snapshot(nodes)
+        };
+        assert_eq!(refs_of(&mut table, &rows(&[2, 3])), ["e1", "i1", "i2"]);
+        // The first row is deleted; the second keeps its handle.
+        assert_eq!(refs_of(&mut table, &rows(&[3])), ["e1", "i2"]);
+        // Rebuilt with a new handle: still i2, not the deleted row's i1.
+        assert_eq!(refs_of(&mut table, &rows(&[30])), ["e1", "i2"]);
     }
 
     #[test]
