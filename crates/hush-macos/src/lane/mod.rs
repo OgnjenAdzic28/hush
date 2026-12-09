@@ -312,6 +312,22 @@ pub(crate) fn to_top(window: &Element) -> Result<()> {
     Ok(())
 }
 
+/// `pid` quit: its parked windows are gone, and when nothing else is in
+/// the lane, the display goes too. Without this, the lane outlived the
+/// agent's apps until the host ended, and macOS doesn't answer Hot Corners
+/// while a virtual display is attached (#206).
+pub(crate) fn app_quit(pid: i32) {
+    let bounds = {
+        let Ok(mut lane) = state() else { return };
+        let Some(lane) = lane.as_mut() else { return };
+        lane.parked.retain(|p| p.pid != pid);
+        lane.hidden.retain(|&p| p != pid);
+        lane.bounds
+    };
+    // Off the main thread: closing waits for the window server.
+    thread::spawn(move || close_if_empty(bounds, &[]));
+}
+
 /// Sends every window back before the display goes away with the process.
 pub(crate) fn release() {
     let _ = send_back(|_| true);
