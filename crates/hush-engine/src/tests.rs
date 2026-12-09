@@ -409,6 +409,27 @@ fn an_act_reads_again_after_the_app_reported_a_change() {
 }
 
 #[test]
+fn a_step_behind_a_dialog_the_batch_opened_is_refused() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    // Save opens a sheet; the field is behind it.
+    let report = engine
+        .act("Editor", None, &steps(&["click b1", "set t1 \"after\""]))
+        .unwrap();
+    assert!(report.contains("stopped at step 2"), "{report}");
+    assert!(report.contains("behind a dialog"), "{report}");
+    assert!(
+        !engine
+            .platform()
+            .ops()
+            .iter()
+            .any(|op| op.starts_with("SetValue")),
+        "{:?}",
+        engine.platform().ops()
+    );
+}
+
+#[test]
 fn act_runs_the_batch_and_answers_with_the_change() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();

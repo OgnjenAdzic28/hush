@@ -120,6 +120,56 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
         self.index.get(&r).map(|&i| &self.snapshot.nodes[i])
     }
 
+    /// Why `r` can't be acted on, when it's behind a sheet: a dialog attached
+    /// to the window holds all of its input until it's answered, and a person
+    /// can't reach anything else in the window. Accessibility can, so a step
+    /// meant for after the dialog (set a field on the next note) changed the
+    /// note the dialog was asking about.
+    pub(crate) fn behind_sheet(&self, r: Ref) -> Option<String> {
+        let nodes = &self.snapshot.nodes;
+        let sheets: Vec<usize> = (0..nodes.len())
+            .filter(|&i| nodes[i].role == hush_core::Role::Sheet)
+            .collect();
+        let target = *self.index.get(&r)?;
+        let within = |mut i: usize, sheet: usize| loop {
+            if i == sheet {
+                return true;
+            }
+            match nodes[i].parent {
+                Some(parent) => i = parent,
+                None => return false,
+            }
+        };
+        let sheet = *sheets.iter().find(|&&sheet| !within(target, sheet))?;
+        if sheets.iter().any(|&other| within(target, other)) {
+            return None;
+        }
+        let buttons: Vec<String> = (sheet + 1..nodes.len())
+            .filter(|&i| {
+                nodes[i].role == hush_core::Role::Button
+                    && !nodes[i].name.is_empty()
+                    && within(i, sheet)
+            })
+            .map(|i| {
+                let r = self
+                    .index
+                    .iter()
+                    .find(|(_, at)| **at == i)
+                    .map(|(r, _)| format!("{r} "))
+                    .unwrap_or_default();
+                format!("{r}\"{}\"", nodes[i].name)
+            })
+            .collect();
+        let choices = if buttons.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", buttons.join(", "))
+        };
+        Some(format!(
+            "{r} is behind a dialog in this window that waits for an answer{choices}; answer it first"
+        ))
+    }
+
     pub(crate) fn snapshot(&self) -> &Snapshot<H> {
         &self.snapshot
     }
