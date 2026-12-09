@@ -301,7 +301,7 @@ unsafe extern "C-unwind" fn callback(
                 unsafe { (CFRetained::retain(element), notification.as_ref()) };
             let notification = notification.to_string();
             if notification == "AXWindowMoved" {
-                crate::lane::window_moved();
+                crate::lane::window_moved(*pid, &Element::from_raw(element));
                 return;
             }
             let found = if notification == "AXApplicationActivated" {

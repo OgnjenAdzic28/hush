@@ -71,6 +71,8 @@ pub(super) struct Lane {
     parked: Vec<Parked>,
     /// Apps that were hidden when their windows came here.
     hidden: Vec<i32>,
+    /// Parked windows on their way back, which `window_moved` lets go.
+    leaving: Vec<Element>,
 }
 
 /// The lane display this process is responsible for.
@@ -318,15 +320,17 @@ pub(crate) fn release() {
 /// Moves the picked parked windows back, forgets the ones that left the
 /// lane, and hides again each hidden app whose windows are all back.
 pub(super) fn send_back(pick: impl Fn(&Parked) -> bool) -> Result<()> {
-    let (going, bounds) = match state()?.as_ref() {
-        Some(lane) => (
-            lane.parked
+    let (going, bounds) = match state()?.as_mut() {
+        Some(lane) => {
+            let going = lane
+                .parked
                 .iter()
                 .filter(|p| pick(p))
                 .cloned()
-                .collect::<Vec<_>>(),
-            lane.bounds,
-        ),
+                .collect::<Vec<_>>();
+            lane.leaving.extend(going.iter().map(|p| p.window.clone()));
+            (going, lane.bounds)
+        }
         None => return Ok(()),
     };
     for parked in &going {
@@ -347,6 +351,8 @@ pub(super) fn send_back(pick: impl Fn(&Parked) -> bool) -> Result<()> {
         };
         lane.parked
             .retain(|kept| !out.iter().any(|p| p.window == kept.window));
+        lane.leaving
+            .retain(|window| !going.iter().any(|p| &p.window == window));
         let parked = &lane.parked;
         let (done, waiting) = lane
             .hidden
@@ -468,6 +474,7 @@ fn make() -> Result<Lane> {
         bounds: display::frame(id),
         parked: Vec::new(),
         hidden: Vec::new(),
+        leaving: Vec::new(),
     })
 }
 
@@ -475,15 +482,49 @@ fn make() -> Result<Lane> {
 /// gone, that is macOS moving the lane's windows onto the user's screens:
 /// they go back to a new lane at once, on a thread of their own, since
 /// making a display takes about a second.
-pub(crate) fn window_moved() {
+///
+/// A window parked for an agent's app that something moved out of the lane
+/// goes back in, until the user switches to that app: Doorman pulls the
+/// windows of apps an agent launched back for a moment, and an app may
+/// restore a window to where it last was (LibreOffice did, behind its Tip
+/// of the Day), and either left it on the user's screen.
+pub(crate) fn window_moved(pid: i32, window: &Element) {
     let gone =
         state().is_ok_and(|lane| lane.as_ref().is_some_and(|lane| !display::online(lane.id)));
-    if gone && !RECOVERING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        thread::spawn(|| {
-            let _ = bounds();
-            RECOVERING.store(false, std::sync::atomic::Ordering::SeqCst);
-        });
+    if gone {
+        if !RECOVERING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            thread::spawn(|| {
+                let _ = bounds();
+                RECOVERING.store(false, std::sync::atomic::Ordering::SeqCst);
+            });
+        }
+        return;
     }
+    if !crate::workspace::is_agents(pid) {
+        return;
+    }
+    let bounds = state().ok().and_then(|lane| {
+        lane.as_ref()
+            .filter(|lane| {
+                lane.parked.iter().any(|p| &p.window == window) && !lane.leaving.contains(window)
+            })
+            .map(|lane| lane.bounds)
+    });
+    let Some(bounds) = bounds else { return };
+    if inside(window, bounds) {
+        return;
+    }
+    // Off the observer thread: a busy app answers slowly.
+    let window = window.clone();
+    thread::spawn(move || {
+        let _ = set_position(
+            &window,
+            CGPoint {
+                x: bounds.x + 40.0,
+                y: bounds.y + 40.0,
+            },
+        );
+    });
 }
 
 static RECOVERING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
