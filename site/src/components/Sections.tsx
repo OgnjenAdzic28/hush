@@ -3,7 +3,7 @@ import { animate, motion, useInView, useMotionValueEvent, useReducedMotion, useS
 import { BENCH, INSTALL, REPO, SKILLS } from '../lib/data'
 import { AppIcon, Mascot } from './Mascot'
 import { Desk } from './Desk'
-import { ArrowDown, ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
+import { ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
 
 const pad = 'px-[clamp(24px,5.6vw,100px)]'
 const tile = 'rounded-[22px] bg-paper max-sm:rounded-[18px]'
@@ -45,7 +45,7 @@ export function Hero() {
           Meet Hush. <span className="block text-mute">The fastest computer use ever.</span>
         </motion.h1>
         <motion.div variants={rise} className="mt-9 flex flex-wrap gap-2.5">
-          <ButtonLink href="#install"><ArrowDown />Install</ButtonLink>
+          <ButtonLink href="#install">Install</ButtonLink>
           <ButtonLink href={REPO} variant="soft">GitHub</ButtonLink>
         </motion.div>
         <motion.div variants={rise} className="mt-9 flex gap-4.5 font-mono text-[13px] text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
@@ -170,7 +170,7 @@ export function Closing() {
         <h2 className="min-w-[280px] flex-1 text-[clamp(30px,3.4vw,50px)] leading-[1.05] tracking-[-0.045em]">Give your agent a computer</h2>
         <div className="flex flex-wrap gap-2.5">
           <ButtonLink variant="soft" size="lg" href={`${REPO}#install`}>Docs</ButtonLink>
-          <CopyButton text={INSTALL} label="Copy install" icon={<ArrowDown />} className={buttonClass('dark', 'lg')} />
+          <CopyButton text={INSTALL} label="Copy install" className={buttonClass('dark', 'lg')} />
         </div>
       </Reveal>
       <Reveal className="mx-[calc(clamp(24px,5.6vw,100px)+10px)] -mt-10 flex items-center gap-3 rounded-[14px] bg-paper py-3.5 pl-5 pr-3.5 font-mono text-sm max-sm:mx-4 max-sm:-mt-6">

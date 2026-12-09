@@ -37,14 +37,6 @@ export function ButtonLink({ variant, size, className = '', ...rest }: HTMLMotio
   return <motion.a whileTap={{ scale: 0.97 }} className={`${buttonClass(variant, size)} ${className}`} {...rest} />
 }
 
-export function ArrowDown() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-[1em]" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 4v14M6 12l6 6 6-6" />
-    </svg>
-  )
-}
-
 /** Copies text; the label swaps to a check with a short blur crossfade. */
 export function CopyButton({ text, label = 'Copy', className = '', icon }: { text: string; label?: string; className?: string; icon?: ReactNode }) {
   const [done, setDone] = useState(false)
