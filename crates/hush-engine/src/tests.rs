@@ -68,6 +68,9 @@ struct World {
     /// first op ran.
     reads: u32,
     reads_at_first_op: Option<u32>,
+    /// The popup's menu shows its items only after this many more reads, as
+    /// a real menu comes up a moment after the press.
+    menu_late: u32,
 }
 
 struct Fake {
@@ -219,7 +222,13 @@ impl Platform for Fake {
         font.value = Some(world.font.into());
         let font_index = nodes.len();
         nodes.push(font);
-        if world.menu_open {
+        let late = world.menu_late > 0;
+        drop(world);
+        if late {
+            self.world.borrow_mut().menu_late -= 1;
+        }
+        let world = self.world.borrow();
+        if world.menu_open && !late {
             nodes.push(element(H::Menu, Role::Menu, "", Some(font_index)));
             nodes.push(element(
                 H::Helvetica,
@@ -427,6 +436,18 @@ fn a_step_behind_a_dialog_the_batch_opened_is_refused() {
         "{:?}",
         engine.platform().ops()
     );
+}
+
+#[test]
+fn pick_waits_for_a_menu_that_comes_up_late() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().menu_late = 3;
+    let report = engine
+        .act("Editor", None, &steps(&["pick p1 Courier"]))
+        .unwrap();
+    assert!(report.starts_with("# 1/1 steps"), "{report}");
+    assert_eq!(engine.platform().world.borrow().font, "Courier");
 }
 
 #[test]
