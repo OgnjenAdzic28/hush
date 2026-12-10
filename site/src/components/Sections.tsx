@@ -3,6 +3,7 @@ import { animate, motion, useInView, useMotionValueEvent, useReducedMotion, useS
 import { BENCH, INSTALL, REPO, SKILLS } from '../lib/data'
 import { AppIcon, Mascot } from './Mascot'
 import { Desk } from './Desk'
+import { GitHubMark, Stars } from './Stars'
 import { ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
 
 const pad = 'px-[clamp(24px,5.6vw,100px)]'
@@ -22,7 +23,7 @@ export function Nav() {
       <nav className="flex items-center gap-7 text-[15px]">
         <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
         <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
-        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub</a>
+        <a className={`flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-[13px] text-mute" /></a>
         <ButtonLink href="#install" size="sm">Install</ButtonLink>
       </nav>
     </header>
@@ -46,7 +47,7 @@ export function Hero() {
         </motion.h1>
         <motion.div variants={rise} className="mt-9 flex flex-wrap gap-2.5">
           <ButtonLink href="#install">Install</ButtonLink>
-          <ButtonLink href={REPO} variant="soft">GitHub</ButtonLink>
+          <ButtonLink href={REPO} variant="soft"><GitHubMark className="size-4" />GitHub<Stars divider /></ButtonLink>
         </motion.div>
         <motion.div variants={rise} className="mt-9 flex gap-4.5 font-mono text-[13px] text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
       </motion.div>
