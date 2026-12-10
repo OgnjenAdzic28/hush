@@ -51,9 +51,17 @@ impl View {
             return full;
         }
         let mut fold = Fold::new(self, max_tokens);
-        fold.trim_long_lists();
-        fold.fold_blocks(true);
-        fold.fold_blocks(false);
+        // A table's content comes first: its blank cells go, then the rest
+        // of the window is folded, and only then the table itself. A
+        // spreadsheet with 60 filled cells showed three of them, eight blank
+        // ones and a hundred toolbar buttons, and an agent needed a second
+        // look to read it.
+        fold.drop_empty();
+        fold.trim_long_lists(true);
+        fold.fold_blocks(true, true);
+        fold.trim_long_lists(false);
+        fold.fold_blocks(true, false);
+        fold.fold_blocks(false, false);
         self.render_with(&fold.hidden, &fold.notes)
     }
 }
@@ -111,11 +119,54 @@ impl<'v> Fold<'v> {
         hidden
     }
 
-    /// Hides the middle of the longest lists first.
-    fn trim_long_lists(&mut self) {
+    /// Hides the items of long tables that show an empty value and hold
+    /// nothing, as long as others don't: a sheet's blank cells. Only in
+    /// tables: an empty field in a form is one the agent is there to fill.
+    fn drop_empty(&mut self) {
+        for container in 0..self.lines.len() {
+            if self.hidden[container] || !self.is_table(container) {
+                continue;
+            }
+            let children = self.children(container);
+            let empty: Vec<usize> = children
+                .iter()
+                .copied()
+                .filter(|&c| self.end[c] == c + 1 && self.lines[c].tail == " = \"\"")
+                .collect();
+            if children.len() <= LONG || empty.is_empty() || empty.len() == children.len() {
+                continue;
+            }
+            for &c in &empty {
+                self.hide(c, c + 1);
+            }
+            // An item's head is a locator a step can use.
+            let example = &self.lines[empty[0]].head;
+            let depth = self.lines[container].depth + 1;
+            self.notes.insert(
+                empty[0],
+                (
+                    depth,
+                    format!(
+                        "{} empty ones not shown; a step can still name one, like {example}",
+                        empty.len()
+                    ),
+                ),
+            );
+            self.total += 80;
+        }
+    }
+
+    /// Whether the line is a table, whose items are what the window is for.
+    fn is_table(&self, index: usize) -> bool {
+        self.lines[index].head.split(' ').next() == Some("table")
+    }
+
+    /// Hides the middle of the longest lists first. With `spare_tables`,
+    /// tables keep all their items.
+    fn trim_long_lists(&mut self, spare_tables: bool) {
         while self.over() {
             let longest = (0..self.lines.len())
-                .filter(|&i| !self.hidden[i])
+                .filter(|&i| !self.hidden[i] && !(spare_tables && self.is_table(i)))
                 .map(|i| (self.children(i), i))
                 .filter(|(children, _)| children.len() > LONG)
                 .max_by_key(|(children, _)| children.len());
@@ -136,13 +187,15 @@ impl<'v> Fold<'v> {
         }
     }
 
-    /// Folds the biggest visible block into one line. With `modest`, only
+    /// Folds the biggest visible block into one line. With `spare_tables`,
+    /// a block that is or holds a table is left open. With `modest`, only
     /// blocks under half of what's left qualify, so a fold never swallows
     /// most of the window while smaller ones would do.
-    fn fold_blocks(&mut self, modest: bool) {
+    fn fold_blocks(&mut self, modest: bool, spare_tables: bool) {
         while self.over() {
             let candidate = (0..self.lines.len())
                 .filter(|&i| !self.hidden[i] && self.lines[i].depth > 0 && self.end[i] > i + 1)
+                .filter(|&i| !(spare_tables && self.holds_table(i)))
                 .map(|i| (self.inside(i), i))
                 .filter(|&(inside, _)| inside > 0 && (!modest || inside * 2 < self.total))
                 .max_by_key(|&(inside, _)| inside);
@@ -159,6 +212,11 @@ impl<'v> Fold<'v> {
             );
             self.total += 40;
         }
+    }
+
+    /// Whether `index` is a table or has a visible one inside it.
+    fn holds_table(&self, index: usize) -> bool {
+        (index..self.end[index]).any(|j| !self.hidden[j] && self.is_table(j))
     }
 
     /// Characters of the visible lines inside `index`.
@@ -240,6 +298,103 @@ mod tests {
             "{}",
             crate::approx_tokens(&text)
         );
+    }
+
+    /// A spreadsheet window: a toolbar of 150 buttons (fewer than the
+    /// sheet's filled cells, so the sheet is the longest list) and a sheet of 35
+    /// rows by 8 columns with its first 20 rows filled.
+    fn sheet() -> View {
+        let mut nodes = vec![
+            node(1, Role::Window, "Book", None),
+            node(2, Role::Toolbar, "Standard", Some(0)),
+        ];
+        for i in 0..150 {
+            nodes.push(node(5000 + i, Role::Button, &format!("Tool {i}"), Some(1)));
+        }
+        let table = nodes.len();
+        nodes.push(node(3, Role::Table, "Sheet 1", Some(0)));
+        for row in 1..=35u32 {
+            for column in 0..8u8 {
+                let name = format!("{}{row}", char::from(b'A' + column));
+                let mut cell = node(
+                    1000 + row * 8 + u32::from(column),
+                    Role::TextField,
+                    &name,
+                    Some(table),
+                );
+                cell.value = Some(if row <= 20 {
+                    format!("v{name}")
+                } else {
+                    String::new()
+                });
+                nodes.push(cell);
+            }
+        }
+        View::build(
+            &snapshot(nodes),
+            &mut RefTable::default(),
+            &OutlineOptions::default(),
+        )
+        .0
+    }
+
+    #[test]
+    fn a_sheets_filled_cells_all_show_and_its_blank_ones_and_toolbar_fold() {
+        let text = sheet().render_within(1500);
+        for row in 1..=20 {
+            for column in ["A", "D", "H"] {
+                let cell = format!("field \"{column}{row}\" = \"v{column}{row}\"");
+                assert!(text.contains(&cell), "{cell} missing:\n{text}");
+            }
+        }
+        assert!(!text.contains("field \"A35\""), "{text}");
+        assert!(
+            text.contains(
+                "… 120 empty ones not shown; a step can still name one, like field \"A21\""
+            ),
+            "{text}"
+        );
+        assert!(text.contains("toolbar \"Standard\""), "{text}");
+        assert!(!text.contains("Tool 75"), "{text}");
+        assert!(
+            crate::approx_tokens(&text) <= 1500,
+            "{}",
+            crate::approx_tokens(&text)
+        );
+    }
+
+    #[test]
+    fn empty_fields_outside_a_table_stay() {
+        let mut nodes = vec![
+            node(1, Role::Window, "Sign up", None),
+            node(2, Role::Group, "Form", Some(0)),
+        ];
+        for i in 0..20 {
+            let mut field = node(10 + i, Role::TextField, &format!("Field {i}"), Some(1));
+            field.value = Some(if i == 0 {
+                "ada@example.com".into()
+            } else {
+                String::new()
+            });
+            nodes.push(field);
+        }
+        nodes.push(node(3, Role::Group, "Products", Some(0)));
+        for i in 0..300 {
+            nodes.push(node(
+                1000 + i,
+                Role::Button,
+                &format!("Product {i}"),
+                Some(22),
+            ));
+        }
+        let view = View::build(
+            &snapshot(nodes),
+            &mut RefTable::default(),
+            &OutlineOptions::default(),
+        )
+        .0;
+        let text = view.render_within(1500);
+        assert!(!text.contains("empty ones not shown"), "{text}");
     }
 
     #[test]
