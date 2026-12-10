@@ -46,20 +46,26 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
     let app_element = Element::application(pid);
     if apps::fields_need_typing(app) {
         // Where LibreOffice's keyboard is after this: see `libreoffice`.
+        // Typing into a field by its ref puts it there too, unless the text
+        // ends the entry with a tab or a newline.
+        let stays = |text: &str| !text.contains(['\t', '\n', '\r']);
         let into_field = match &op {
             Op::Focus(element) | Op::Press(element) | Op::SetValue(element, _) => {
                 is_text(element) && !is_cell(element)
             }
-            Op::Type { text, into: None } => {
-                libreoffice::in_field(pid) && !text.contains(['\t', '\n', '\r'])
-            }
+            Op::Type {
+                text,
+                into: Some(element),
+            } => is_text(element) && !is_cell(element) && stays(text),
+            Op::Type { text, into: None } => libreoffice::in_field(pid) && stays(text),
             _ => false,
         };
-        let typing = matches!(op, Op::Type { into: None, .. });
         let result = perform_in(target, &app_element, pid, op);
-        if !typing || result.is_ok() {
-            libreoffice::keyboard_moved(pid, into_field);
-        }
+        // A step that failed left the keyboard on the sheet: a refused
+        // `set` on the Name Box ends with Escape, and a refused click or
+        // key never moved it. Marked in the field then, the next plain
+        // text would skip the formula check.
+        libreoffice::keyboard_moved(pid, into_field && result.is_ok());
         return result;
     }
     perform_in(target, &app_element, pid, op)
