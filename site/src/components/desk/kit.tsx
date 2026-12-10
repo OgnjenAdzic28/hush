@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { useAnimate } from 'motion/react'
+import { AnimatePresence, animate as tween, motion, useAnimate, useMotionValue, useSpring, useTransform } from 'motion/react'
 
 // The brand's agent cursor (cursor_art.rs), tip at the origin.
 const ARROW =
@@ -8,55 +8,90 @@ const ARROW =
 export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 /** A duration with some human unevenness in it. */
 export const jitter = (ms: number, spread = 0.4) => ms * (1 - spread + Math.random() * spread * 2)
-/** A believable settle time in whole milliseconds. */
+/** A believable tool-call latency in whole milliseconds. */
 export const ms = (base: number) => Math.round(jitter(base, 0.5))
 
-export const STOP = Symbol('stop')
-
-/**
- * The only wait the desk uses. It also holds while the desk is offscreen, and throws STOP once
- * the desk unmounts so a running task ends cleanly.
- */
-export function usePause(live: RefObject<boolean>) {
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => { mounted.current = false }
-  }, [])
-  return useCallback(async (ms: number) => {
-    await sleep(ms)
-    while (mounted.current && !live.current) await sleep(200)
-    if (!mounted.current) throw STOP
-  }, [live])
+/** What every actor on the desk shares. */
+export type Rig = {
+  screen: RefObject<HTMLDivElement | null>
+  /** False while the desk is offscreen, so the scripts hold still. */
+  live: RefObject<boolean>
+  log: (agent: number, text: string, ms: number) => void
+  reduce: boolean
 }
 
-/** Drives one cursor across the screen. Positions are percentages of the screen, so they survive resizes. */
-export function usePilot(screen: RefObject<HTMLDivElement | null>, at: [number, number]) {
+const STOP = Symbol('stop')
+
+/**
+ * Runs a looping script for as long as the component is mounted. `pause` is the only wait:
+ * it also holds while the desk is offscreen, and throws to end the script on unmount.
+ */
+export function useScript(script: (pause: (ms: number) => Promise<void>) => Promise<void>, { live, reduce }: Rig) {
+  const run = useRef(script)
+  useEffect(() => {
+    if (reduce) return
+    let on = true
+    const pause = async (ms: number) => {
+      await sleep(ms)
+      while (on && !live.current) await sleep(200)
+      if (!on) throw STOP
+    }
+    run.current(pause).catch(e => { if (e !== STOP) console.error(e) })
+    return () => { on = false }
+  }, [live, reduce])
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+const glide = [0.32, 0.08, 0.12, 1] as const
+
+/**
+ * Drives one cursor across the screen. Positions are percentages of the screen, so they survive
+ * resizes. A move follows a soft arc, takes longer the farther it goes, and the arrow leans into
+ * its direction of travel, then springs upright when it lands.
+ */
+export function usePilot(screen: Rig['screen'], at: [number, number]) {
   const [scope, animate] = useAnimate<HTMLDivElement>()
   const ring = useRef<HTMLSpanElement>(null)
   const pos = useRef(at)
+  const tilt = useMotionValue(0)
+  const lean = useSpring(tilt, { stiffness: 380, damping: 26 })
 
   const moveTo = useCallback(async (el: Element | null, fx = 0.5, fy = 0.5, pace = 1) => {
     const s = screen.current?.getBoundingClientRect(), r = el?.getBoundingClientRect()
-    if (!s || !r || !scope.current) return
+    const node = scope.current
+    if (!s || !r || !node) return
     const to: [number, number] = [((r.left - s.left + r.width * fx) / s.width) * 100, ((r.top - s.top + r.height * fy) / s.height) * 100]
-    const [x, y] = pos.current
+    const from = pos.current
     pos.current = to
-    // Timed easing so a move ends when it looks finished; a slightly different curve per axis
-    // bends the path into a hand-like arc.
-    const duration = 0.5 / pace
-    await Promise.all([
-      animate(scope.current, { left: [`${x}%`, `${to[0]}%`] }, { duration, ease: [0.22, 1, 0.36, 1] }),
-      animate(scope.current, { top: [`${y}%`, `${to[1]}%`] }, { duration, ease: [0.45, 0.9, 0.3, 1] }),
-    ])
-  }, [animate, scope, screen])
+    const dx = ((to[0] - from[0]) * s.width) / 100, dy = ((to[1] - from[1]) * s.height) / 100
+    const dist = Math.hypot(dx, dy)
+    if (dist < 1) return
+    // The control point sits off the straight line, on a random side, so no two paths match.
+    const bend = Math.min(dist * 0.2, 70) * (Math.random() < 0.5 ? -1 : 1)
+    const c = [(from[0] + to[0]) / 2 + ((-dy / dist) * bend * 100) / s.width, (from[1] + to[1]) / 2 + ((dx / dist) * bend * 100) / s.height]
+    let last = from[0]
+    await tween(0, 1, {
+      duration: clamp(0.32 + dist / 1500, 0.32, 0.95) / pace,
+      ease: glide,
+      onUpdate: t => {
+        const u = 1 - t
+        const x = u * u * from[0] + 2 * u * t * c[0] + t * t * to[0]
+        const y = u * u * from[1] + 2 * u * t * c[1] + t * t * to[1]
+        node.style.left = `${x}%`
+        node.style.top = `${y}%`
+        tilt.set(clamp((((x - last) * s.width) / 100) * 1.6, -16, 16))
+        last = x
+      },
+    })
+    tilt.set(0)
+  }, [scope, screen, tilt])
 
   const click = useCallback(async () => {
-    if (ring.current) animate(ring.current, { scale: [0.3, 1.6], opacity: [0.6, 0] }, { duration: 0.5, ease: 'easeOut' })
-    if (scope.current) await animate(scope.current, { scale: [1, 0.84, 1] }, { duration: 0.12 })
+    if (ring.current) animate(ring.current, { scale: [0.2, 1.7], opacity: [0.5, 0] }, { duration: 0.55, ease: [0.2, 0.7, 0.3, 1] })
+    if (scope.current) await animate(scope.current, { scale: [1, 0.82, 1] }, { duration: 0.2, ease: [0.3, 0, 0.2, 1] })
   }, [animate, scope])
 
-  return { scope, ring, moveTo, click, at }
+  return { scope, ring, moveTo, click, at, lean }
 }
 export type Pilot = ReturnType<typeof usePilot>
 
@@ -64,9 +99,9 @@ export function Cursor({ pilot, label, you = false }: { pilot: Pilot; label: str
   return (
     <div ref={pilot.scope} className="pointer-events-none absolute z-30 w-[1.6cqw] origin-top-left" style={{ left: `${pilot.at[0]}%`, top: `${pilot.at[1]}%` }}>
       <span ref={pilot.ring} className={`absolute -left-[1.3cqw] -top-[1.3cqw] size-[2.6cqw] rounded-full border-[.2cqw] opacity-0 ${you ? 'border-ink/30' : 'border-ink/60'}`} />
-      <svg viewBox="-1 -1 12 21" className="relative block w-full overflow-visible drop-shadow-[0_.25cqw_.35cqw_rgba(30,20,60,.25)]">
+      <motion.svg viewBox="-1 -1 12 21" style={{ rotate: pilot.lean, originX: 0, originY: 0 }} className="relative block w-full overflow-visible drop-shadow-[0_.25cqw_.35cqw_rgba(30,20,60,.25)]">
         <path d={ARROW} fill={you ? '#fff' : '#111114'} stroke={you ? '#111114' : '#fff'} strokeWidth={you ? 0.8 : 1} strokeLinejoin="round" paintOrder="stroke" />
-      </svg>
+      </motion.svg>
       <em className={`absolute left-[1.4cqw] top-[1.8cqw] whitespace-nowrap rounded-full px-[.65cqw] py-[.15cqw] text-[1cqw] font-medium not-italic ${you ? 'bg-white text-ink shadow-[0_0_0_.5px_rgba(17,17,20,.25)]' : 'bg-ink text-white'}`}>{label}</em>
     </div>
   )
@@ -81,12 +116,64 @@ export function Tag({ you = false, children }: { you?: boolean; children: ReactN
   )
 }
 
-/** A window frame. Position and size come from `className`, in percent of the screen. */
-export function Win({ title, tag, dark = false, className = '', children }: { title: string; tag?: ReactNode; dark?: boolean; className?: string; children: ReactNode }) {
+/** A window frame that settles in on load. Position and size come from `className`, in percent of the screen. */
+export function Win({ title, tag, dark = false, delay = 0, className = '', children }: { title: string; tag?: ReactNode; dark?: boolean; delay?: number; className?: string; children: ReactNode }) {
   return (
-    <div className={`win ${dark ? 'dark' : ''} ${className}`}>
+    <motion.div
+      initial={{ opacity: 0, y: 18, scale: 0.965, filter: 'blur(10px)' }}
+      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      transition={{ delay, type: 'spring', stiffness: 220, damping: 26, opacity: { delay, duration: 0.5 }, filter: { delay, duration: 0.6 } }}
+      className={`win ${dark ? 'dark' : ''} ${className}`}
+    >
       <div className="titlebar"><i /><i /><i /><b>{title}</b>{tag}</div>
       {children}
-    </div>
+    </motion.div>
   )
+}
+
+/** Text that arrives one character at a time, each one easing in out of a soft blur. */
+export function Typed({ text }: { text: string }) {
+  return (
+    <>
+      {[...text].map((ch, i) => (
+        <motion.span
+          key={i}
+          initial={{ opacity: 0, y: '0.18em', filter: 'blur(3px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          transition={{ duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }}
+          className="inline-block whitespace-pre"
+        >
+          {ch}
+        </motion.span>
+      ))}
+    </>
+  )
+}
+
+/** A value that rolls up into place whenever it changes, the old one rolling out above it. */
+export function Roll({ value, className = '' }: { value: string; className?: string }) {
+  return (
+    <span className={`relative inline-grid overflow-hidden ${className}`}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={value}
+          initial={{ y: '60%', opacity: 0, filter: 'blur(4px)' }}
+          animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }}
+          exit={{ y: '-60%', opacity: 0, filter: 'blur(4px)' }}
+          transition={{ type: 'spring', stiffness: 520, damping: 36 }}
+          className="block"
+        >
+          {value}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  )
+}
+
+/** A dollar amount that counts toward its new value instead of jumping. */
+export function Money({ value }: { value: number }) {
+  const v = useSpring(value, { stiffness: 120, damping: 22 })
+  useEffect(() => { v.set(value) }, [v, value])
+  const text = useTransform(v, n => `$${Math.round(n)}`)
+  return <motion.span>{text}</motion.span>
 }
