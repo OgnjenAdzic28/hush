@@ -425,20 +425,29 @@ impl<P: Platform> Engine<P> {
         if matches!(read, Err(Error::Stale(_)))
             && let Some(next) = self.successor(&app, &window)
         {
-            // The same window under a new id: GnuCash's Reconcile dialog
+            // The window that came in its place: GnuCash's Reconcile dialog
             // closes on OK and its Reconcile window opens with the same
-            // title. The agent named it and gets it, whole.
+            // title; its "Save changes" dialog closes and the Reconcile
+            // dialog opens. The agent gets the new one, whole.
             self.mirrors.remove(&key);
             let next_key = crate::key(&app, &next);
             self.mirrors.remove(&next_key);
             if let Ok(snapshot) = self.platform.read(&app, &next) {
                 self.mirrors
                     .insert(next_key, Mirror::new(snapshot, &self.options));
-                let _ = writeln!(
-                    out,
-                    "# window \"{}\" closed and a new one with the same title opened; this is the new one",
-                    window.title
-                );
+                let _ = if next.title == window.title {
+                    writeln!(
+                        out,
+                        "# window \"{}\" closed and a new one with the same title opened; this is the new one",
+                        window.title
+                    )
+                } else {
+                    writeln!(
+                        out,
+                        "# window \"{}\" closed and window \"{}\" opened; this is the new one",
+                        window.title, next.title
+                    )
+                };
                 self.follow(&app, &window, &next);
                 window = next;
                 key = next_key;

@@ -100,6 +100,15 @@ impl<P: Platform> Engine<P> {
                 "# staying in window \"{}\"; {}'s front window is now \"{}\" (name it with window to work there)\n",
                 chosen.title, app.name, main.title
             ),
+            // A window named by the agent with a newer one in front of it:
+            // most often a dialog waiting for an answer, and until it gets
+            // one the steps here do nothing. An agent typed and clicked in
+            // GnuCash's register for twelve turns behind a confirmation it
+            // was never told about.
+            Some(main) if main.id > chosen.id && !others(main) => format!(
+                "# {} has a newer window in front, \"{}\"; steps here may do nothing until it is answered (name it with window to work there)\n",
+                app.name, main.title
+            ),
             _ => String::new(),
         };
         Ok((app, chosen, note))
@@ -125,17 +134,26 @@ impl<P: Platform> Engine<P> {
         new
     }
 
-    /// The window that took the place of `gone`: the app's only window
-    /// with the same title that opened after it, claimed for this session.
-    /// Window ids grow as windows open, so a window that was already there
-    /// (the user's own, with the same title) has a smaller one and is left
-    /// alone.
+    /// The window that took the place of `gone`, claimed for this session:
+    /// the app's only window with the same title that opened after it, or
+    /// else its only window that opened after it at all (a dialog that
+    /// closes as the next one opens). Window ids grow as windows open, so a
+    /// window that was already there, such as the user's own, has a smaller
+    /// one and is left alone.
     pub(crate) fn successor(&mut self, app: &AppInfo, gone: &WindowInfo) -> Option<WindowInfo> {
-        let windows = self.platform.windows(app).ok()?;
-        let mut same = windows
+        let newer: Vec<WindowInfo> = self
+            .platform
+            .windows(app)
+            .ok()?
             .into_iter()
-            .filter(|w| w.id > gone.id && !w.minimized && w.title == gone.title);
-        let next = same.next().filter(|_| same.next().is_none())?;
+            .filter(|w| w.id > gone.id && !w.minimized)
+            .collect();
+        let only = |windows: Vec<&WindowInfo>| match windows[..] {
+            [one] => Some(one.clone()),
+            _ => None,
+        };
+        let next = only(newer.iter().filter(|w| w.title == gone.title).collect())
+            .or_else(|| only(newer.iter().collect()))?;
         self.claim(app, &next).ok()?;
         Some(next)
     }
