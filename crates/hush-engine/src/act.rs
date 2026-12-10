@@ -176,6 +176,11 @@ impl<P: Platform> Engine<P> {
         }
         let window_title = window;
         let (app, mut window, front) = self.target_noting(app, window)?;
+        // In a window the agent named, a batch doesn't follow a window a
+        // step opens (see `follows`), so the report says one opened instead.
+        let newest_before = window_title
+            .is_some()
+            .then(|| self.window_ids(&app).into_iter().max().unwrap_or(0));
         self.limits.check(&app, Access::Act)?;
         self.claim(&app, &window)?;
         let mut key = key(&app, &window);
@@ -418,6 +423,26 @@ impl<P: Platform> Engine<P> {
                 i + 1,
                 steps[*i]
             );
+        }
+        // An agent that named GnuCash's register ran a menu command there,
+        // which raised a "Save changes" dialog, and then spent six turns
+        // looking for a window it had never been told about.
+        if let Some(newest) = newest_before
+            && moved.is_none()
+        {
+            for opened in self
+                .platform
+                .windows(&app)
+                .unwrap_or_default()
+                .iter()
+                .filter(|w| w.id > newest && w.id != window.id && !w.minimized)
+            {
+                let _ = writeln!(
+                    out,
+                    "# {} opened window \"{}\" during this (name it with window to work there)",
+                    app.name, opened.title
+                );
+            }
         }
         // A step may close the window (Save, OK, Close); the report of what
         // ran still matters more than the read that can't happen.

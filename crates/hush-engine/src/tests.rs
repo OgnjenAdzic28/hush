@@ -893,6 +893,57 @@ fn a_window_replaced_by_one_with_the_same_title_is_shown_whole() {
 }
 
 #[test]
+fn a_window_that_opens_during_an_act_on_a_named_window_is_reported() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().opens_on_cmd_n = true;
+    let report = engine
+        .act("Editor", Some("Doc"), &steps(&["key cmd+n"]))
+        .unwrap();
+    assert!(
+        report.contains(
+            "# Editor opened window \"Doc 2\" during this (name it with window to work there)"
+        ),
+        "{report}"
+    );
+    // The window was there before the next act began: not reported again.
+    let again = engine
+        .act("Editor", Some("Doc"), &steps(&["focus t1"]))
+        .unwrap();
+    assert!(!again.contains("opened window"), "{again}");
+}
+
+#[test]
+fn a_first_look_names_the_apps_other_windows() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().second = Some(String::new());
+    let first = engine
+        .observe(
+            "Editor",
+            ObserveOptions {
+                window: Some("Doc 2"),
+                ..ObserveOptions::default()
+            },
+        )
+        .unwrap();
+    assert!(
+        first.contains("# Editor also has window \"Doc\" open (name one with window)"),
+        "{first}"
+    );
+    // A later look that shows only what changed doesn't repeat it.
+    let again = engine
+        .observe(
+            "Editor",
+            ObserveOptions {
+                window: Some("Doc 2"),
+                ..ObserveOptions::default()
+            },
+        )
+        .unwrap();
+    assert!(!again.contains("also has window"), "{again}");
+}
+
+#[test]
 fn a_named_window_with_a_newer_one_in_front_says_so() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();
