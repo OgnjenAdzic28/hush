@@ -296,6 +296,38 @@ pub fn has_ink(picture: &Gray<'_>, column: Span, row: Span) -> bool {
     inked >= 6
 }
 
+/// How far what the cell holds stops from its left and right grid lines,
+/// in pixels. `None` for an empty cell, and for one whose last column of ink
+/// runs most of its height: that is a border or a menu button, not text.
+pub fn margins(picture: &Gray<'_>, column: Span, row: Span) -> Option<(usize, usize)> {
+    let (x0, x1) = (
+        column.start + 2,
+        column.end.min(picture.width).saturating_sub(1),
+    );
+    let (y0, y1) = (row.start + 2, row.end.min(picture.height).saturating_sub(2));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let mut counts = [0u32; 256];
+    for y in y0..y1 {
+        for x in x0..x1 {
+            counts[picture.pixels[y * picture.width + x] as usize] += 1;
+        }
+    }
+    let background = (0..256).max_by_key(|&v| counts[v]).unwrap_or(0) as i32;
+    let inked = |x: usize| {
+        (y0..y1)
+            .filter(|&y| (picture.at(x, y) - background).abs() > 60)
+            .count()
+    };
+    let first = (x0..x1).find(|&x| inked(x) > 0)?;
+    let last = (x0..x1).rev().find(|&x| inked(x) > 0)?;
+    if inked(last) * 10 >= (y1 - y0) * 7 {
+        return None;
+    }
+    Some((first - column.start, column.end - last))
+}
+
 /// Size of the squares `tiles` hashes, in pixels.
 pub const TILE: usize = 32;
 
@@ -348,6 +380,39 @@ mod tests {
             p[y * w + xs[0] + 10] = 20;
         }
         p
+    }
+
+    #[test]
+    fn margins_tell_text_that_fits_from_text_that_is_cut_off() {
+        // A cell 40 wide and 16 tall between grid lines at x 10 and x 50.
+        let (w, h) = (60usize, 16usize);
+        let cell = |ink: std::ops::Range<usize>, tall: bool| {
+            let mut pixels = vec![230u8; w * h];
+            for y in 0..h {
+                pixels[y * w + 10] = 20;
+                pixels[y * w + 50] = 20;
+            }
+            for x in ink {
+                for y in if tall { 2..14 } else { 6..10 } {
+                    pixels[y * w + x] = 30;
+                }
+            }
+            pixels
+        };
+        let (column, row) = (Span { start: 10, end: 50 }, Span { start: 0, end: 16 });
+        let fits = cell(20..35, false);
+        let picture = Gray::new(w, h, &fits).unwrap();
+        assert_eq!(margins(&picture, column, row), Some((10, 16)));
+        let cut = cell(20..46, false);
+        let picture = Gray::new(w, h, &cut).unwrap();
+        assert_eq!(margins(&picture, column, row), Some((10, 5)));
+        // A line down the right side is a border or a button, not text.
+        let boxed = cell(46..47, true);
+        let picture = Gray::new(w, h, &boxed).unwrap();
+        assert_eq!(margins(&picture, column, row), None);
+        let empty = cell(0..0, false);
+        let picture = Gray::new(w, h, &empty).unwrap();
+        assert_eq!(margins(&picture, column, row), None);
     }
 
     #[test]

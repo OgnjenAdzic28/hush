@@ -8,6 +8,13 @@ use crate::glyphs::Atlas;
 use crate::model::{Rect, Role};
 use crate::pixels::{self, Gray, Span};
 
+/// A cell with text, by row and place in it, and how far its ink stops from
+/// the grid lines left and right of it (see `pixels::margins`).
+type Drawn = (usize, usize, Option<(usize, usize)>);
+
+/// How far into a table's padding text must run to count as cut off.
+const CUT: usize = 3;
+
 /// The tables in the picture, each cell holding the labels whose middle is
 /// inside it, which leave `labels`. A cell with something drawn in it and no
 /// label (a single character) is read by its shape.
@@ -41,7 +48,9 @@ pub(super) fn tables(
     let mut found = Vec::new();
     for table in pixels::tables(&picture, 1.0) {
         let span = |s: &Span| (s.start as f64, s.len() as f64);
-        let mut rows = Vec::new();
+        let mut rows: Vec<Vec<Seen>> = Vec::new();
+        // Where each cell's text sits between its grid lines.
+        let mut drawn: Vec<Drawn> = Vec::new();
         for row in &table.rows {
             let mut cells = Vec::new();
             for column in &table.columns {
@@ -73,12 +82,37 @@ pub(super) fn tables(
                     };
                     text.extend(atlas.read(full, full_span(column), full_span(row)));
                 }
-                cells.push(Seen {
-                    text: text.join(" "),
-                    frame: cell,
-                });
+                let text = text.join(" ");
+                if !text.is_empty() {
+                    drawn.push((
+                        rows.len(),
+                        cells.len(),
+                        pixels::margins(&picture, *column, *row),
+                    ));
+                }
+                cells.push(Seen { text, frame: cell });
             }
             rows.push(cells);
+        }
+        // Text cut off by a narrow column ends in part of a letter, which
+        // reads as anything: GnuCash's `GNC-512` came back as `GNC-5'`. A
+        // table pads its text the same way in every cell (9 or 10 pixels in
+        // GnuCash), and text that is cut off runs into that padding on the
+        // right (5 pixels from the line). The part letter is dropped and the
+        // cut is shown.
+        let padding = drawn
+            .iter()
+            .filter_map(|(_, _, margins)| margins.map(|(left, _)| left))
+            .min()
+            .unwrap_or(0);
+        for (row, cell, margins) in drawn {
+            if let Some((_, right)) = margins
+                && right + CUT <= padding
+            {
+                let text = &mut rows[row][cell].text;
+                text.pop();
+                text.push('…');
+            }
         }
         let (first, last) = (table.columns[0], table.columns[table.columns.len() - 1]);
         let (top, bottom) = (table.rows[0], table.rows[table.rows.len() - 1]);

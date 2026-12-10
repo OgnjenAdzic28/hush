@@ -72,6 +72,148 @@ pub fn glyphs_in(picture: &Gray<'_>, columns: Span, rows: Span) -> Vec<(Span, Gl
     found
 }
 
+/// One connected piece of ink: its pixels, relative to its own box.
+struct Blob {
+    left: usize,
+    width: usize,
+    height: usize,
+    cells: Vec<(usize, usize)>,
+}
+
+impl Blob {
+    /// Whether the stroke leans like a slash: its ink sits to the right at
+    /// the top and to the left at the bottom, by a good part of its width.
+    /// A `1` stands upright, and its flag puts the top's ink to the left.
+    fn leans_like_a_slash(&self) -> bool {
+        if self.width < 3 || self.height < 6 {
+            return false;
+        }
+        let middle = |rows: std::ops::Range<usize>| {
+            let inside: Vec<usize> = self
+                .cells
+                .iter()
+                .filter(|(_, y)| rows.contains(y))
+                .map(|(x, _)| *x)
+                .collect();
+            (!inside.is_empty()).then(|| inside.iter().sum::<usize>() as f64 / inside.len() as f64)
+        };
+        let third = self.height / 3;
+        match (middle(0..third), middle(self.height - third..self.height)) {
+            (Some(top), Some(bottom)) => top - bottom >= LEAN * self.width as f64,
+            _ => false,
+        }
+    }
+}
+
+/// How far right of its bottom a slash's top sits, as a share of its width.
+/// A slash drawn 5 pixels wide spans about 3 of them from bottom to top; a
+/// `1` spans none.
+const LEAN: f64 = 0.4;
+
+/// The connected pieces of ink in a box, left to right. Unlike `glyphs_in`,
+/// two characters that share a column of pixels stay apart: a slash tucks
+/// under the bar of the `7` after it.
+fn blobs_in(picture: &Gray<'_>, columns: Span, rows: Span) -> Vec<Blob> {
+    let (x1, y1) = (
+        columns.end.min(picture.width()),
+        rows.end.min(picture.height()),
+    );
+    let (x0, y0) = (columns.start.min(x1), rows.start.min(y1));
+    if x1 <= x0 || y1 <= y0 {
+        return Vec::new();
+    }
+    let (w, h) = (x1 - x0, y1 - y0);
+    let background = most_common(picture, x0, x1, y0, y1);
+    let mut ink: Vec<bool> = (0..w * h)
+        .map(|i| (picture.at(x0 + i % w, y0 + i / w) - background).abs() > INK)
+        .collect();
+    let mut found = Vec::new();
+    for start in 0..w * h {
+        if !ink[start] {
+            continue;
+        }
+        ink[start] = false;
+        let mut cells = vec![(start % w, start / w)];
+        let mut next = 0;
+        while let Some(&(x, y)) = cells.get(next) {
+            next += 1;
+            for (dx, dy) in [
+                (-1i64, -1i64),
+                (0, -1),
+                (1, -1),
+                (-1, 0),
+                (1, 0),
+                (-1, 1),
+                (0, 1),
+                (1, 1),
+            ] {
+                let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                    continue;
+                }
+                let at = ny as usize * w + nx as usize;
+                if ink[at] {
+                    ink[at] = false;
+                    cells.push((nx as usize, ny as usize));
+                }
+            }
+        }
+        let left = cells.iter().map(|c| c.0).min().unwrap_or(0);
+        let right = cells.iter().map(|c| c.0).max().unwrap_or(0);
+        let top = cells.iter().map(|c| c.1).min().unwrap_or(0);
+        let bottom = cells.iter().map(|c| c.1).max().unwrap_or(0);
+        found.push(Blob {
+            left,
+            width: right - left + 1,
+            height: bottom - top + 1,
+            cells: cells
+                .into_iter()
+                .map(|(x, y)| (x - left, y - top))
+                .collect(),
+        });
+    }
+    found.sort_by_key(|blob| blob.left);
+    found
+}
+
+/// `text` with each `1` that is drawn as a slash put right. Text
+/// recognition without language correction reads the slashes of a date as
+/// ones: GnuCash's `10/02/26` came back as `10102126`. Only when the box
+/// holds exactly one piece of ink per character, so each `1` has its shape;
+/// a line at the end taller than the characters (a field's edge, read as one
+/// more `1`) is dropped first.
+pub fn slashes_put_right(picture: &Gray<'_>, columns: Span, rows: Span, text: &str) -> String {
+    if !text.contains('1') || text.chars().any(char::is_whitespace) {
+        return text.to_owned();
+    }
+    let blobs = blobs_in(picture, columns, rows);
+    let mut letters: Vec<char> = text.chars().collect();
+    let mut heights: Vec<usize> = blobs.iter().map(|blob| blob.height).collect();
+    heights.sort_unstable();
+    let usual = heights.get(heights.len() / 2).copied().unwrap_or(0);
+    let edge = blobs
+        .last()
+        .is_some_and(|last| last.width <= 2 && last.height * 4 > usual * 5);
+    if edge && blobs.len() == letters.len() && letters.last() == Some(&'1') {
+        letters.pop();
+    }
+    let blobs = &blobs[..blobs.len() - usize::from(edge)];
+    if blobs.len() != letters.len() {
+        return text.to_owned();
+    }
+    letters
+        .into_iter()
+        .zip(blobs)
+        .map(|(c, blob)| {
+            if c == '1' && blob.leans_like_a_slash() {
+                '/'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
 fn most_common(picture: &Gray<'_>, x0: usize, x1: usize, y0: usize, y1: usize) -> i32 {
     let mut counts = [0u32; 256];
     for y in y0..y1 {
@@ -208,6 +350,48 @@ mod tests {
         assert_eq!(
             atlas.read(&picture, span(30, 60), span(14, 28)).as_deref(),
             Some("c")
+        );
+    }
+
+    const ONE: [&str; 7] = [
+        "  #  ", " ##  ", "# #  ", "  #  ", "  #  ", "  #  ", "#####",
+    ];
+    const SLASH: [&str; 7] = [
+        "    #", "    #", "   # ", "  #  ", " #   ", "#    ", "#    ",
+    ];
+    const ZERO: [&str; 7] = [
+        " ### ", "#   #", "#   #", "#   #", "#   #", "#   #", " ### ",
+    ];
+
+    #[test]
+    fn a_one_drawn_as_a_slash_is_read_as_a_slash() {
+        let (w, h) = (80, 12);
+        let mut pixels = canvas(w, h);
+        // "10/01" drawn, and read by the recognizer as "10101".
+        for (i, letter) in [&ONE, &ZERO, &SLASH, &ZERO, &ONE].into_iter().enumerate() {
+            draw(&mut pixels, w, 2 + i * 7, 2, letter);
+        }
+        let picture = Gray::new(w, h, &pixels).unwrap();
+        assert_eq!(
+            slashes_put_right(&picture, span(0, 40), span(0, 12), "10101"),
+            "10/01"
+        );
+        // Two strokes that share columns of pixels without touching are
+        // still two pieces: the second slash starts three columns after the
+        // first, under its top.
+        let mut pixels = canvas(w, h);
+        draw(&mut pixels, w, 2, 3, &ONE);
+        draw(&mut pixels, w, 9, 3, &SLASH);
+        draw(&mut pixels, w, 12, 3, &SLASH);
+        let tucked = Gray::new(w, h, &pixels).unwrap();
+        assert_eq!(
+            slashes_put_right(&tucked, span(0, 40), span(0, 12), "111"),
+            "1//"
+        );
+        // A count of pieces that doesn't match the text leaves it alone.
+        assert_eq!(
+            slashes_put_right(&picture, span(0, 40), span(0, 12), "1010"),
+            "1010"
         );
     }
 

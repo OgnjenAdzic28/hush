@@ -232,7 +232,21 @@ fn take(
         let words: Vec<(String, Rect)> = line
             .words
             .iter()
-            .map(|w| (w.text.clone(), to_points(w.frame)))
+            .map(|w| {
+                let f = w.frame;
+                let columns = Span {
+                    start: (f.x - 3.0).max(0.0) as usize,
+                    end: (f.x + f.w + 3.0).max(0.0) as usize,
+                };
+                let rows = Span {
+                    start: (f.y - 2.0).max(0.0) as usize,
+                    end: (f.y + f.h + 2.0).max(0.0) as usize,
+                };
+                (
+                    crate::glyphs::slashes_put_right(picture, columns, rows, &w.text),
+                    to_points(w.frame),
+                )
+            })
             .collect();
         for (text, frame) in split_at_gaps(words, to_points(line.frame)) {
             match text.chars().filter(|c| c.is_alphanumeric()).count() {
