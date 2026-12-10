@@ -8,41 +8,30 @@ const ARROW =
 export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 /** A duration with some human unevenness in it. */
 export const jitter = (ms: number, spread = 0.4) => ms * (1 - spread + Math.random() * spread * 2)
-/** A believable tool-call latency in whole milliseconds. */
+/** A believable settle time in whole milliseconds. */
 export const ms = (base: number) => Math.round(jitter(base, 0.5))
 
-/** What every actor on the desk shares. */
-export type Rig = {
-  screen: RefObject<HTMLDivElement | null>
-  /** False while the desk is offscreen, so the scripts hold still. */
-  live: RefObject<boolean>
-  log: (agent: number, text: string, ms: number) => void
-  reduce: boolean
-}
-
-const STOP = Symbol('stop')
+export const STOP = Symbol('stop')
 
 /**
- * Runs a looping script for as long as the component is mounted. `pause` is the only wait:
- * it also holds while the desk is offscreen, and throws to end the script on unmount.
+ * The only wait the desk uses. It also holds while the desk is offscreen, and throws STOP once
+ * the desk unmounts so a running task ends cleanly.
  */
-export function useScript(script: (pause: (ms: number) => Promise<void>) => Promise<void>, { live, reduce }: Rig) {
-  const run = useRef(script)
+export function usePause(live: RefObject<boolean>) {
+  const mounted = useRef(true)
   useEffect(() => {
-    if (reduce) return
-    let on = true
-    const pause = async (ms: number) => {
-      await sleep(ms)
-      while (on && !live.current) await sleep(200)
-      if (!on) throw STOP
-    }
-    run.current(pause).catch(e => { if (e !== STOP) console.error(e) })
-    return () => { on = false }
-  }, [live, reduce])
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  return useCallback(async (ms: number) => {
+    await sleep(ms)
+    while (mounted.current && !live.current) await sleep(200)
+    if (!mounted.current) throw STOP
+  }, [live])
 }
 
 /** Drives one cursor across the screen. Positions are percentages of the screen, so they survive resizes. */
-export function usePilot(screen: Rig['screen'], at: [number, number]) {
+export function usePilot(screen: RefObject<HTMLDivElement | null>, at: [number, number]) {
   const [scope, animate] = useAnimate<HTMLDivElement>()
   const ring = useRef<HTMLSpanElement>(null)
   const pos = useRef(at)
@@ -53,16 +42,18 @@ export function usePilot(screen: Rig['screen'], at: [number, number]) {
     const to: [number, number] = [((r.left - s.left + r.width * fx) / s.width) * 100, ((r.top - s.top + r.height * fy) / s.height) * 100]
     const [x, y] = pos.current
     pos.current = to
-    // Slightly different springs per axis bend the path into a hand-like arc.
+    // Timed easing so a move ends when it looks finished; a slightly different curve per axis
+    // bends the path into a hand-like arc.
+    const duration = 0.5 / pace
     await Promise.all([
-      animate(scope.current, { left: [`${x}%`, `${to[0]}%`] }, { type: 'spring', stiffness: 130 * pace, damping: 21, restDelta: 0.05 }),
-      animate(scope.current, { top: [`${y}%`, `${to[1]}%`] }, { type: 'spring', stiffness: 100 * pace, damping: 20, restDelta: 0.05 }),
+      animate(scope.current, { left: [`${x}%`, `${to[0]}%`] }, { duration, ease: [0.22, 1, 0.36, 1] }),
+      animate(scope.current, { top: [`${y}%`, `${to[1]}%`] }, { duration, ease: [0.45, 0.9, 0.3, 1] }),
     ])
   }, [animate, scope, screen])
 
   const click = useCallback(async () => {
     if (ring.current) animate(ring.current, { scale: [0.3, 1.6], opacity: [0.6, 0] }, { duration: 0.5, ease: 'easeOut' })
-    if (scope.current) await animate(scope.current, { scale: [1, 0.84, 1] }, { duration: 0.17 })
+    if (scope.current) await animate(scope.current, { scale: [1, 0.84, 1] }, { duration: 0.12 })
   }, [animate, scope])
 
   return { scope, ring, moveTo, click, at }
