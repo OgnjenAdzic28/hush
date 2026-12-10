@@ -357,7 +357,35 @@ impl Platform for MacPlatform {
         };
         let acting = self.acting_on(app);
         let _turn = lock(&acting);
-        act::perform(&target, seen::to_ax(op)?)
+        let pid = app.pid.map_or(0, |p| p as i32);
+        let right_click = matches!(
+            op,
+            Op::Click {
+                button: hush_core::Button::Right,
+                ..
+            }
+        );
+        let done = act::perform(&target, seen::to_ax(op)?);
+        crate::lane::watch_after_step(pid);
+        if right_click && done.is_ok() && crate::lane::menu_at_the_users_pointer(pid) {
+            // Escape closes it, and the agent is told why: left open it
+            // would sit on the user's screen until something else closed it.
+            let escape = hush_core::KeyCombo::parse("escape").expect("a key name");
+            let _ = act::perform(
+                &target,
+                Op::Key {
+                    combo: escape,
+                    repeat: 1,
+                },
+            );
+            crate::lane::wait_out_of_sight(pid);
+            return Err(Error::Unsupported(format!(
+                "{} opens its context menu at the user's pointer, on their screen, so it was \
+                 closed; use the app's menus instead (observe with menus lists them)",
+                app.name
+            )));
+        }
+        done
     }
 
     fn capture(&self, window: &WindowInfo, region: Option<Rect>, max_width: u32) -> Result<Image> {
