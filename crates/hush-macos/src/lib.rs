@@ -20,6 +20,8 @@ mod keys;
 #[cfg(target_os = "macos")]
 mod lane;
 #[cfg(target_os = "macos")]
+mod libreoffice;
+#[cfg(target_os = "macos")]
 mod menu;
 #[cfg(target_os = "macos")]
 mod permissions;

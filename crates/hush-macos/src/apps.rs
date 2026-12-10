@@ -216,6 +216,13 @@ pub(crate) fn fields_need_typing(app: &AppInfo) -> bool {
     app.id.as_deref() == Some("org.libreoffice.script")
 }
 
+/// Whether the app places a click at the real pointer instead of at the
+/// event's point, so a click posted to it never lands where it was aimed
+/// (see `libreoffice.rs`).
+pub(crate) fn clicks_follow_the_real_pointer(app: &AppInfo) -> bool {
+    app.id.as_deref() == Some("org.libreoffice.script")
+}
+
 /// Chromium and Electron apps (and Chromium Embedded Framework ones) need
 /// their web content switched on and keys delivered to a key window.
 pub(crate) fn is_chromium(app: &AppInfo) -> bool {
