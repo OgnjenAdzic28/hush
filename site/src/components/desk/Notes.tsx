@@ -77,7 +77,7 @@ export function Notes(rig: Rig) {
               <small className="mt-[.3cqw] block text-[1.05cqw] text-[#8a8892]">Desktop</small>
               <div className="mt-[1.3cqw] flex justify-center gap-[.7cqw] text-[1.1cqw]">
                 <span className="rounded-[.6cqw] bg-[#ecebe8] px-[1.2cqw] py-[.35cqw]">Cancel</span>
-                <span ref={save} className={`rounded-[.6cqw] bg-violet px-[1.2cqw] py-[.35cqw] text-white transition-[filter] ${pressed ? 'brightness-[.8]' : ''}`}>Save</span>
+                <span ref={save} className={`rounded-[.6cqw] bg-ink px-[1.2cqw] py-[.35cqw] text-white transition-[filter] ${pressed ? 'brightness-[.8]' : ''}`}>Save</span>
               </div>
             </motion.div>
           )}
@@ -95,7 +95,7 @@ export function Notes(rig: Rig) {
             className="absolute left-[6.5%] top-[57%] flex w-[9cqw] flex-col items-center gap-[.5cqw]"
           >
             <span className="relative block h-[5.4cqw] w-[4.3cqw] rounded-[.5cqw] bg-white shadow-[0_0_0_.5px_rgba(17,17,20,.15),0_.6cqw_1.2cqw_-.4cqw_rgba(30,20,60,.25)]">
-              {[30, 46, 62].map(t => <span key={t} className="absolute left-[18%] h-[.35cqw] w-[64%] rounded-full bg-[#dcd8ff]" style={{ top: `${t}%` }} />)}
+              {[30, 46, 62].map(t => <span key={t} className="absolute left-[18%] h-[.35cqw] w-[64%] rounded-full bg-[#e2dfd7]" style={{ top: `${t}%` }} />)}
             </span>
             <span className="rounded-[.4cqw] bg-white/70 px-[.5cqw] text-[1cqw] font-medium text-[#2b2a33]">Standup.rtf</span>
           </motion.div>

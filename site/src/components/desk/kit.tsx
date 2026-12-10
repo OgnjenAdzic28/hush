@@ -72,19 +72,19 @@ export type Pilot = ReturnType<typeof usePilot>
 export function Cursor({ pilot, label, you = false }: { pilot: Pilot; label: string; you?: boolean }) {
   return (
     <div ref={pilot.scope} className="pointer-events-none absolute z-30 w-[1.6cqw] origin-top-left" style={{ left: `${pilot.at[0]}%`, top: `${pilot.at[1]}%` }}>
-      <span ref={pilot.ring} className={`absolute -left-[1.3cqw] -top-[1.3cqw] size-[2.6cqw] rounded-full border-[.2cqw] opacity-0 ${you ? 'border-ink/50' : 'border-violet'}`} />
+      <span ref={pilot.ring} className={`absolute -left-[1.3cqw] -top-[1.3cqw] size-[2.6cqw] rounded-full border-[.2cqw] opacity-0 ${you ? 'border-ink/30' : 'border-ink/60'}`} />
       <svg viewBox="-1 -1 12 21" className="relative block w-full overflow-visible drop-shadow-[0_.25cqw_.35cqw_rgba(30,20,60,.25)]">
-        <path d={ARROW} fill={you ? '#111114' : '#6d4aff'} stroke="#fff" strokeWidth={1} strokeLinejoin="round" paintOrder="stroke" />
+        <path d={ARROW} fill={you ? '#fff' : '#111114'} stroke={you ? '#111114' : '#fff'} strokeWidth={you ? 0.8 : 1} strokeLinejoin="round" paintOrder="stroke" />
       </svg>
-      <em className={`absolute left-[1.4cqw] top-[1.8cqw] whitespace-nowrap rounded-full px-[.65cqw] py-[.15cqw] text-[1cqw] font-medium not-italic text-white ${you ? 'bg-ink' : 'bg-violet'}`}>{label}</em>
+      <em className={`absolute left-[1.4cqw] top-[1.8cqw] whitespace-nowrap rounded-full px-[.65cqw] py-[.15cqw] text-[1cqw] font-medium not-italic ${you ? 'bg-white text-ink shadow-[0_0_0_.5px_rgba(17,17,20,.25)]' : 'bg-ink text-white'}`}>{label}</em>
     </div>
   )
 }
 
 export function Tag({ you = false, children }: { you?: boolean; children: ReactNode }) {
   return (
-    <span className={`relative z-[1] ml-auto flex items-center gap-[.4cqw] rounded-full px-[.6cqw] py-[.1cqw] font-mono text-[.95cqw] font-medium ${you ? 'bg-[#e7f2e4] text-[#3f8f3f]' : 'bg-violet/10 text-violet'}`}>
-      <span className={`size-[.55cqw] rounded-full ${you ? 'animate-pulse bg-[#4caf50]' : 'bg-violet'}`} />
+    <span className={`relative z-[1] ml-auto flex items-center gap-[.4cqw] rounded-full px-[.6cqw] py-[.1cqw] font-mono text-[.95cqw] font-medium ${you ? 'bg-[#e7f2e4] text-[#3f8f3f]' : 'bg-ink/[.06] text-[#55535c]'}`}>
+      <span className={`size-[.55cqw] rounded-full ${you ? 'animate-pulse bg-[#4caf50]' : 'bg-ink'}`} />
       {children}
     </span>
   )

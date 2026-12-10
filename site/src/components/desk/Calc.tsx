@@ -65,7 +65,7 @@ export function Calc(rig: Rig) {
             <span
               key={k}
               ref={el => { keys.current[k] = el }}
-              className={`grid h-[2.9cqw] place-items-center rounded-full text-[1.25cqw] font-medium text-white transition duration-100 ${k === '0' ? 'col-span-2' : ''} ${OPS.has(k) ? 'bg-violet' : k === 'AC' || k === '±' || k === '%' ? 'bg-[#55545c]' : 'bg-[#3a393f]'} ${hit === k ? 'scale-[.92] brightness-[1.45]' : ''}`}
+              className={`grid h-[2.9cqw] place-items-center rounded-full text-[1.25cqw] font-medium transition duration-100 ${k === '0' ? 'col-span-2' : ''} ${OPS.has(k) ? 'bg-paper text-ink' : k === 'AC' || k === '±' || k === '%' ? 'bg-[#55545c] text-white' : 'bg-[#3a393f] text-white'} ${hit === k ? `scale-[.92] ${OPS.has(k) ? 'brightness-[.8]' : 'brightness-[1.45]'}` : ''}`}
             >
               {k}
             </span>

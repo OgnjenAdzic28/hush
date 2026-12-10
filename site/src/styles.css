@@ -7,8 +7,6 @@
   --color-paper: #f4f2ec;
   --color-paper-2: #e9e6de;
   --color-line: #e2dfd7;
-  --color-violet: #6d4aff;
-  --color-violet-2: #5a37f4;
   --color-dark: #131316;
   --color-dark-2: #1c1c21;
   --color-dark-line: #2a2a31;
@@ -24,7 +22,7 @@
     @apply bg-white text-ink font-sans antialiased;
     letter-spacing: -0.011em;
   }
-  ::selection { background: var(--color-violet); color: #fff; }
+  ::selection { background: var(--color-ink); color: #fff; }
   code, pre, kbd { letter-spacing: 0; }
 }
 

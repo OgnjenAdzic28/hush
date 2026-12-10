@@ -86,14 +86,14 @@ export function Speed() {
               <span className={me ? 'text-ink' : 'text-mute'}>{b.name}</span>
               <div className="h-2.5 rounded-full bg-black/5 max-sm:col-span-2 max-sm:row-start-2">
                 <motion.div
-                  className={`h-full min-w-2.5 origin-left rounded-full ${me ? 'bg-violet' : 'bg-[#cdcac3]'}`}
+                  className={`h-full min-w-2.5 origin-left rounded-full ${me ? 'bg-ink' : 'bg-[#cdcac3]'}`}
                   style={{ width: `${(b.ms / max) * 100}%` }}
                   initial={{ scaleX: 0 }}
                   animate={inView ? { scaleX: 1 } : {}}
                   transition={{ type: 'spring', stiffness: 60, damping: 18, delay: i * 0.08 }}
                 />
               </div>
-              <span className={`text-right font-mono text-sm tabular-nums ${me ? 'text-violet' : 'text-mute'}`}><Count to={b.ms} run={inView} /> ms</span>
+              <span className={`text-right font-mono text-sm tabular-nums ${me ? 'font-medium text-ink' : 'text-mute'}`}><Count to={b.ms} run={inView} /> ms</span>
             </div>
           )
         })}

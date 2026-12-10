@@ -81,8 +81,8 @@ function Folder() {
   return (
     <div className="absolute left-[6.5%] top-[76%] flex w-[9cqw] flex-col items-center gap-[.5cqw]">
       <span className="relative block h-[4.2cqw] w-[5.4cqw]">
-        <span className="absolute left-0 top-0 h-[1.2cqw] w-[2.4cqw] rounded-t-[.5cqw] bg-[#b4a3ff]" />
-        <span className="absolute inset-x-0 bottom-0 top-[.7cqw] rounded-[.5cqw] bg-[#c6b9ff] shadow-[0_.6cqw_1.2cqw_-.4cqw_rgba(30,20,60,.25)]" />
+        <span className="absolute left-0 top-0 h-[1.2cqw] w-[2.4cqw] rounded-t-[.5cqw] bg-[#b9b2a4]" />
+        <span className="absolute inset-x-0 bottom-0 top-[.7cqw] rounded-[.5cqw] bg-[#c9c2b4] shadow-[0_.6cqw_1.2cqw_-.4cqw_rgba(30,20,60,.25)]" />
       </span>
       <span className="rounded-[.4cqw] bg-white/70 px-[.5cqw] text-[1cqw] font-medium text-[#2b2a33]">Screenshots</span>
     </div>
@@ -97,7 +97,7 @@ function Hud({ calls, total }: { calls: Call[]; total: number }) {
         <Mascot className="h-[1.5cqw] w-[1.4cqw] text-white" eye="#16161a" />
         <span className="text-[1.3cqw] font-semibold tracking-[-0.04em] text-white">hush</span>
         <span className="ml-auto flex items-center gap-[.4cqw] text-[1cqw] text-[#8c8998]">
-          <span className="size-[.55cqw] animate-pulse rounded-full bg-violet" />live
+          <span className="size-[.55cqw] animate-pulse rounded-full bg-[#5aa45a]" />live
         </span>
       </div>
       <ul className="relative flex h-[9.5cqw] flex-col justify-end overflow-hidden">
@@ -112,7 +112,7 @@ function Hud({ calls, total }: { calls: Call[]; total: number }) {
               transition={{ type: 'spring', stiffness: 420, damping: 34 }}
               className="flex h-[1.9cqw] shrink-0 items-center gap-[.7cqw]"
             >
-              <span className="text-[#a48bff]">a{c.agent}</span>
+              <span className="text-[#8c8998]">a{c.agent}</span>
               <span className="min-w-0 truncate">{c.text}</span>
               <span className="ml-auto shrink-0 text-[#9fd48f] tabular-nums">{c.ms} ms</span>
             </motion.li>

@@ -45,7 +45,7 @@ function Piano() {
               onPointerDown={() => press(k, hz)}
               animate={down[k] ? { y: 4, boxShadow: '0 0 0 1px #d6d3cb, 0 2px 0 #d6d3cb' } : { y: 0, boxShadow: '0 0 0 1px #dedbd3, 0 6px 0 #dedbd3' }}
               transition={{ type: 'spring', stiffness: 900, damping: 30 }}
-              className="mx-0.5 h-[210px] outline-none focus-visible:ring-2 focus-visible:ring-violet w-[54px] rounded-b-[10px] bg-white max-sm:h-[170px] max-sm:w-[36px]"
+              className="mx-0.5 h-[210px] outline-none focus-visible:ring-2 focus-visible:ring-ink w-[54px] rounded-b-[10px] bg-white max-sm:h-[170px] max-sm:w-[36px]"
             >
               <kbd className="absolute inset-x-0 bottom-3.5 text-center font-mono text-[11px] text-soft">{k.toUpperCase()}</kbd>
             </motion.button>
@@ -55,9 +55,9 @@ function Piano() {
                 <motion.button
                   aria-label={`Note ${bk.toUpperCase()}`}
                   onPointerDown={() => press(bk, bhz)}
-                  animate={down[bk] ? { y: 3, boxShadow: '0 1px 0 #000', backgroundColor: '#6d4aff' } : { y: 0, boxShadow: '0 4px 0 #000', backgroundColor: '#111114' }}
+                  animate={down[bk] ? { y: 3, boxShadow: '0 1px 0 #000', backgroundColor: '#3a393f' } : { y: 0, boxShadow: '0 4px 0 #000', backgroundColor: '#111114' }}
                   transition={{ type: 'spring', stiffness: 900, damping: 30 }}
-                  className="absolute -right-[17px] outline-none focus-visible:ring-2 focus-visible:ring-violet top-0 z-10 h-[60%] w-[34px] rounded-b-[7px] max-sm:-right-[11px] max-sm:w-[22px]"
+                  className="absolute -right-[17px] outline-none focus-visible:ring-2 focus-visible:ring-ink top-0 z-10 h-[60%] w-[34px] rounded-b-[7px] max-sm:-right-[11px] max-sm:w-[22px]"
                 />
               )
             })()}
@@ -103,7 +103,7 @@ function Fleet() {
             >
               <b className="text-[13px] font-medium">{a}</b>
               <span className="flex items-center gap-1.5 font-mono text-[11px] text-mute">
-                <motion.i animate={{ backgroundColor: busy ? '#6d4aff' : '#5aa45a', scale: busy ? [1, 1.35, 1] : 1 }} transition={{ duration: 0.35 }} className="size-1.5 rounded-full" />
+                <motion.i animate={{ backgroundColor: busy ? '#111114' : '#5aa45a', scale: busy ? [1, 1.35, 1] : 1 }} transition={{ duration: 0.35 }} className="size-1.5 rounded-full" />
                 {states[i]}
               </span>
             </motion.div>

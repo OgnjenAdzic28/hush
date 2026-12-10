@@ -8,14 +8,14 @@ const CODE = `export function Pricing() {
   )
 }`
 
-// Just enough highlighting to read as code: keywords in violet, JSX tags in green.
+// Just enough highlighting to read as code: keywords in gray, JSX tags in green.
 const TOKEN = /(\b(?:export|function|const|return)\b|<\/?[A-Z]\w*|\/>)/
 
 function Line({ text }: { text: string }) {
   return (
     <>
       {text.split(TOKEN).map((t, i) =>
-        i % 2 ? <span key={i} className={t.startsWith('<') || t === '/>' ? 'text-[#2f7d5f]' : 'text-violet'}>{t}</span> : <Fragment key={i}>{t}</Fragment>,
+        i % 2 ? <span key={i} className={t.startsWith('<') || t === '/>' ? 'text-[#2f7d5f]' : 'text-mute'}>{t}</span> : <Fragment key={i}>{t}</Fragment>,
       )}
     </>
   )
@@ -62,7 +62,7 @@ export function Editor(rig: Rig) {
             {lines.map((l, i) => (
               <div key={i}>
                 <Line text={l} />
-                {i === lines.length - 1 && <span className="inline-block h-[1.15em] w-[2px] animate-pulse bg-violet align-[-.2em]" />}
+                {i === lines.length - 1 && <span className="inline-block h-[1.15em] w-[2px] animate-pulse bg-ink align-[-.2em]" />}
               </div>
             ))}
           </div>

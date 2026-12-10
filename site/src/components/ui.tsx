@@ -81,12 +81,12 @@ export function CopyButton({ text, label = 'Copy', className = '', icon }: { tex
 const segClass: Record<Seg[0], string> = {
   '': '',
   c: 'text-[#6f6d78]',
-  r: 'text-[#9db4ff]',
+  r: 'text-white',
   s: 'text-[#e6c98a]',
   add: 'text-[#9fd48f]',
   chg: 'text-[#f0b46b]',
-  h: 'text-[#b9a6ff]',
-  f: 'text-[#a9a4ff]',
+  h: 'text-white font-medium',
+  f: 'text-[#cbcad1]',
   d: 'text-[#6f6d78]',
 }
 

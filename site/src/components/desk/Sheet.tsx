@@ -54,14 +54,14 @@ export function Sheet(rig: Rig) {
             <Row key={name} n={i + 2} name={name}>
               <div ref={el => { cells.current[i] = el }} className={`${cell} relative justify-end tabular-nums`}>
                 {vals[i] && `$${vals[i]}`}
-                {active === i && <motion.span layoutId="sheet-sel" transition={{ type: 'spring', stiffness: 500, damping: 36 }} className="absolute inset-[-1px] rounded-[.2cqw] border-[.2cqw] border-violet" />}
+                {active === i && <motion.span layoutId="sheet-sel" transition={{ type: 'spring', stiffness: 500, damping: 36 }} className="absolute inset-[-1px] rounded-[.2cqw] border-[.2cqw] border-ink" />}
               </div>
             </Row>
           ))}
           <div className={`${cell} justify-center bg-[#f5f4f1] text-[.95cqw] text-[#8a8892]`}>6</div>
           <div className={`${cell} font-semibold`}>Total</div>
           <div ref={el => { cells.current[ROWS.length] = el }} className={`${cell} justify-end font-semibold tabular-nums`}>
-            <motion.span key={total} initial={{ color: total ? '#6d4aff' : '#2b2a33' }} animate={{ color: '#2b2a33' }} transition={{ duration: 0.9 }}>${total}</motion.span>
+            <motion.span key={total} initial={{ opacity: total ? 0.35 : 1 }} animate={{ opacity: 1 }} transition={{ duration: 0.9 }}>${total}</motion.span>
           </div>
         </div>
         <div className="flex items-center gap-[.6cqw] px-[.9cqw] py-[.6cqw] font-mono text-[.95cqw] text-[#8a8892]">
