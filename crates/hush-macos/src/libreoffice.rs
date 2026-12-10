@@ -147,6 +147,42 @@ pub(crate) fn formula_in_the_way(pid: i32, window: &Element, text: &str) -> Opti
     })
 }
 
+/// How long the Name Box has to show the cell Hush just selected. It
+/// showed it within one read; a sheet that hasn't by then isn't going to.
+const CELL_SHOWS: Duration = Duration::from_millis(300);
+
+/// Why `set` with `value` on `cell` would destroy a formula, if it would.
+/// The cell must be selected already. Clearing a cell (an empty value) and
+/// setting a formula pass; so does a cell the Name Box never came to show,
+/// since then the input line can't be trusted to be this cell's.
+pub(crate) fn formula_in_cell(
+    pid: i32,
+    window: &Element,
+    cell: &Element,
+    value: &str,
+) -> Option<Error> {
+    if value.is_empty() || value.trim_start().starts_with('=') {
+        return None;
+    }
+    let (toolbar, line) = input_line(pid, window)?;
+    let address = cell.string("AXTitle").filter(|title| !title.is_empty())?;
+    let name_box = bare(&toolbar, "AXComboBox", IN_TOOLBAR)?;
+    let deadline = Instant::now() + CELL_SHOWS;
+    while name_box.string("AXValue").as_deref() != Some(address.as_str()) {
+        if Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::yield_now();
+    }
+    let formula = line
+        .string("AXValue")
+        .filter(|shown| shown.starts_with('='))?;
+    Some(Error::Failed(format!(
+        "{address} holds a formula, {formula}, and this would replace it with plain text. \
+         Leave it to compute, or clear it first (set it to \"\") to replace it on purpose"
+    )))
+}
+
 /// Apps whose keyboard Hush last put in a text field (the Name Box), by
 /// pid. The field doesn't report that focus until its window is key, so
 /// Hush keeps track: keys typed there don't touch the selected cell.
@@ -194,7 +230,7 @@ fn input_line(pid: i32, window: &Element) -> Option<(Element, Element)> {
     }
     let (toolbar, line) = under(window, "AXToolbar", DEEP)
         .into_iter()
-        .find_map(|toolbar| bare_text(&toolbar, IN_TOOLBAR).map(|line| (toolbar, line)))?;
+        .find_map(|toolbar| bare(&toolbar, "AXTextArea", IN_TOOLBAR).map(|line| (toolbar, line)))?;
     known.push((pid, window.clone(), toolbar.clone(), line.clone()));
     Some((toolbar, line))
 }
@@ -226,16 +262,20 @@ fn under(root: &Element, wanted: &str, depth: usize) -> Vec<Element> {
 /// unnamed groups down (LibreOffice 26.8).
 const IN_TOOLBAR: usize = 7;
 
-/// The first text area under `root` that no combo box holds.
-fn bare_text(root: &Element, depth: usize) -> Option<Element> {
+/// The first element with role `wanted` under `root`, looking through
+/// groups only: a text area found this way is one no combo box holds.
+fn bare(root: &Element, wanted: &str, depth: usize) -> Option<Element> {
     if depth == 0 {
         return None;
     }
     root.elements("AXChildren").into_iter().find_map(|child| {
-        match child.string("AXRole").unwrap_or_default().as_str() {
-            "AXTextArea" => Some(child),
-            "AXGroup" => bare_text(&child, depth - 1),
-            _ => None,
+        let kind = child.string("AXRole").unwrap_or_default();
+        if kind == wanted {
+            Some(child)
+        } else if kind == "AXGroup" {
+            bare(&child, wanted, depth - 1)
+        } else {
+            None
         }
     })
 }

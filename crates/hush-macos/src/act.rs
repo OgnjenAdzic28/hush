@@ -356,6 +356,12 @@ fn type_into_cell(
     }
     let _ = select(element);
     let _ = set(element, "AXFocused", CFBoolean::new(true));
+    if apps::fields_need_typing(target.app)
+        && let Some(refused) =
+            libreoffice::formula_in_cell(pid, target.window_element, element, value)
+    {
+        return Err(refused);
+    }
     with_keys(target, app_element, || {
         if value.is_empty() {
             // Forward Delete clears a cell; Backspace asks what to delete.
@@ -369,6 +375,12 @@ fn type_into_cell(
             keys::post_combo(pid, KeyCombo::parse("return").expect("a key name"), 1);
         }
     })?;
+    // A formula shows its result, not what was typed, so there is nothing
+    // to read back: `set field "D7" =1+1` was reported as failed with the
+    // cell showing 2. The report's diff shows the agent what it computes.
+    if value.trim_start().starts_with('=') {
+        return Ok(());
+    }
     // A leading ' makes a spreadsheet keep the rest as text and isn't shown.
     let shown = value.strip_prefix('\'').unwrap_or(value);
     if reads_back(element, shown) {
