@@ -4,7 +4,6 @@ import { BENCH, INSTALL, REPO, SKILLS } from '../lib/data'
 import { AppIcon, Mascot } from './Mascot'
 import { Desk } from './Desk'
 import { GitHubMark, Stars } from './Stars'
-import { ThemeToggle } from './Theme'
 import { ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
 
 const pad = 'px-[clamp(24px,5.6vw,100px)]'
@@ -21,11 +20,10 @@ export function Nav() {
         <span className="transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-[21px] w-[19px]" /></span>
         hush
       </a>
-      <nav className="flex items-center gap-7 text-[15px] max-sm:gap-3">
+      <nav className="flex items-center gap-7 text-[15px]">
         <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
         <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
         <a className={`flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-[13px] text-mute" /></a>
-        <ThemeToggle />
         <ButtonLink href="#install" size="sm">Install</ButtonLink>
       </nav>
     </header>

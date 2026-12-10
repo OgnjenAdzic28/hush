@@ -37,9 +37,9 @@
 
 @layer base {
   :root { color-scheme: light; }
-  /* System dark unless the visitor picked light, or dark when they picked it (index.html applies the pick before paint). */
+  /* Dark follows the device setting, and switches live when it changes. */
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
+    :root {
       color-scheme: dark;
       --color-ink: #f2f0ea; --color-on-ink: #111110; --color-surface: #111110;
       --color-mute: #9d9a92; --color-soft: #6b6862;
@@ -53,19 +53,6 @@
       --tag-bg: rgba(255, 255, 255, 0.08); --tag-fg: #a5a29b; --tag-dot: #d4d2cc;
     }
   }
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-    --color-ink: #f2f0ea; --color-on-ink: #111110; --color-surface: #111110;
-    --color-mute: #9d9a92; --color-soft: #6b6862;
-    --color-paper: #1b1b19; --color-paper-2: #282826; --color-line: #2e2d2a; --color-track: #3d3c38;
-    --color-tile: #2c2c29; --color-tile-2: #1f1f1d;
-    --color-dark: #0b0b0a; --color-dark-2: #1a1a18; --color-dark-line: #2a2a27;
-    --color-wall: #232321; --color-desk-fg: #e9e7e1; --color-desk-2: #b3b0a8; --color-desk-3: #8a8781;
-    --color-desk-line: #31302d; --color-desk-cell: #262624; --color-desk-chip: #34332f; --color-desk-input: #2a2a28;
-    --color-desk-ring: rgba(255, 255, 255, 0.1); --color-ok-bg: #1f3320; --color-ok-fg: #8fd18a;
-    --win: #1e1e1c; --win-bar: #282826; --win-line: #34332f; --win-dot: #4b4a46; --win-title: #a5a29b;
-    --tag-bg: rgba(255, 255, 255, 0.08); --tag-fg: #a5a29b; --tag-dot: #d4d2cc;
-  }
 
   /* No rubber-band bounce at the ends of the page (macOS trackpads, iOS). */
   html, body { overscroll-behavior: none; }
@@ -77,9 +64,6 @@
   ::selection { background: var(--color-ink); color: var(--color-on-ink); }
   code, pre, kbd { letter-spacing: 0; }
 }
-
-/* Set for a moment while the theme switches, so colors cross-fade instead of snapping. */
-.theme-fade, .theme-fade * { transition: background-color .35s ease, color .35s ease, border-color .35s ease, fill .35s ease !important; }
 
 /* Quiet mode (type "hush"): everything fades back while the agent keeps working. */
 body > #root > :not(.toast-layer) { transition: filter 0.6s, opacity 0.6s; }
