@@ -12,7 +12,7 @@ use objc2_core_foundation::{CFBoolean, CFNumber, CFRange, CFRetained, CFString, 
 
 use crate::ax::Element;
 use crate::private::SyntheticFocus;
-use crate::{apps, cf, keys, menu, pointer};
+use crate::{apps, cf, keys, libreoffice, menu, pointer};
 
 /// What an operation needs to know about where it lands.
 pub(crate) struct Target<'a> {
@@ -48,6 +48,11 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
         // The platform handles them: they need the app's other windows.
         Op::Lane | Op::Unlane | Op::HandOver => {
             Err(Error::Unsupported("lane needs the whole app".into()))
+        }
+        Op::Press(element)
+            if apps::clicks_follow_the_real_pointer(app) && libreoffice::is_sheet_tab(element) =>
+        {
+            libreoffice::show_sheet(target, &app_element, element)
         }
         Op::Press(element) => perform_action(element, "AXPress"),
         Op::ShowMenu(element) => perform_action(element, "AXShowMenu"),
@@ -112,6 +117,9 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
             })
         }
         Op::Menu(path) => menu::press_path(&app_element, path),
+        Op::Click { .. } if apps::clicks_follow_the_real_pointer(app) => {
+            Err(libreoffice::no_click_by_position(target))
+        }
         Op::Click {
             x,
             y,
@@ -444,7 +452,11 @@ fn type_text(
 /// the window is made key inside the app first (the user's app keeps focus),
 /// and keys are posted only once Accessibility confirms it: a key that lands
 /// in another window or field is worse than a refused step.
-fn with_keys(target: &Target<'_>, app_element: &Element, post: impl FnOnce()) -> Result<()> {
+pub(crate) fn with_keys(
+    target: &Target<'_>,
+    app_element: &Element,
+    post: impl FnOnce(),
+) -> Result<()> {
     if !apps::keys_need_key_window(target.app) || target.app.frontmost {
         post();
         return Ok(());
