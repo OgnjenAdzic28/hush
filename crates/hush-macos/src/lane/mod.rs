@@ -416,6 +416,11 @@ pub(crate) fn agents_windows_opened(pid: i32) {
 /// Open dialog stayed on the user's screen for whole bench trials. This runs
 /// whenever Hush lists the app's windows, which every step does.
 pub(crate) fn keep_agents_in(pid: i32, frames: &[Rect]) {
+    // Before anything that takes the lane's lock: this runs on every
+    // listing, and most are of the user's own apps.
+    if !crate::workspace::is_agents(pid) || lock(&HANDED).contains(&pid) {
+        return;
+    }
     let bounds = in_use();
     let out = |frame: &Rect| {
         let at = CGPoint {
@@ -424,8 +429,7 @@ pub(crate) fn keep_agents_in(pid: i32, frames: &[Rect]) {
         };
         !bounds.is_some_and(|bounds| within(at, bounds))
     };
-    if !frames.iter().any(out) || !crate::workspace::is_agents(pid) || lock(&HANDED).contains(&pid)
-    {
+    if !frames.iter().any(out) {
         return;
     }
     // One at a time for an app: a window that can't be moved would
