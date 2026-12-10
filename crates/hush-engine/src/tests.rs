@@ -893,6 +893,36 @@ fn a_window_replaced_by_one_with_the_same_title_is_shown_whole() {
 }
 
 #[test]
+fn a_first_look_names_the_apps_other_windows() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().second = Some(String::new());
+    let first = engine
+        .observe(
+            "Editor",
+            ObserveOptions {
+                window: Some("Doc 2"),
+                ..ObserveOptions::default()
+            },
+        )
+        .unwrap();
+    assert!(
+        first.contains("# Editor also has window \"Doc\" open (name one with window)"),
+        "{first}"
+    );
+    // A later look that shows only what changed doesn't repeat it.
+    let again = engine
+        .observe(
+            "Editor",
+            ObserveOptions {
+                window: Some("Doc 2"),
+                ..ObserveOptions::default()
+            },
+        )
+        .unwrap();
+    assert!(!again.contains("also has window"), "{again}");
+}
+
+#[test]
 fn a_named_window_with_a_newer_one_in_front_says_so() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();

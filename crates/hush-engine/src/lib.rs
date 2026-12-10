@@ -201,6 +201,31 @@ impl<P: Platform> Engine<P> {
         };
         self.worked_in.insert(app.pid.unwrap_or(0), window.id);
         let snapshot = self.read_noting(&app, &window)?;
+        // With a window shown whole, the app's other windows are named. An
+        // agent that saw only LibreOffice's Welcome dialog spent fifteen
+        // turns in File > Open on a workbook that was open behind it.
+        let whole = options.focus.is_none()
+            && (options.full || !self.mirrors.contains_key(&key(&app, &window)));
+        let others: Vec<String> = if whole {
+            self.platform
+                .windows(&app)
+                .unwrap_or_default()
+                .iter()
+                .filter(|w| w.id != window.id && !w.minimized)
+                .map(|w| format!("\"{}\"", w.title))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let also = if others.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "# {} also has window {} open (name one with window)\n",
+                app.name,
+                others.join(", ")
+            )
+        };
         let (mirror, first_look) = match self.mirrors.entry(key(&app, &window)) {
             Entry::Occupied(entry) => {
                 let mirror = entry.into_mut();
@@ -233,7 +258,7 @@ impl<P: Platform> Engine<P> {
         if options.focus.is_none() {
             mirror.mark_seen();
         }
-        Ok(note.unwrap_or_default() + &front + &text)
+        Ok(note.unwrap_or_default() + &front + &also + &text)
     }
 
     /// Every menu command of the app with its shortcut, one line per menu.
