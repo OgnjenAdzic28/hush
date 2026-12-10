@@ -44,6 +44,35 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
     let app = target.app;
     let pid = target.pid()?;
     let app_element = Element::application(pid);
+    if apps::fields_need_typing(app) {
+        // Where LibreOffice's keyboard is after this: see `libreoffice`.
+        let into_field = match &op {
+            Op::Focus(element) | Op::Press(element) | Op::SetValue(element, _) => {
+                is_text(element) && !is_cell(element)
+            }
+            Op::Type { text, into: None } => {
+                libreoffice::in_field(pid) && !text.contains(['\t', '\n', '\r'])
+            }
+            _ => false,
+        };
+        let typing = matches!(op, Op::Type { into: None, .. });
+        let result = perform_in(target, &app_element, pid, op);
+        if !typing || result.is_ok() {
+            libreoffice::keyboard_moved(pid, into_field);
+        }
+        return result;
+    }
+    perform_in(target, &app_element, pid, op)
+}
+
+fn perform_in(
+    target: &Target<'_>,
+    app_element: &Element,
+    pid: i32,
+    op: Op<'_, Element>,
+) -> Result<()> {
+    let app = target.app;
+    let app_element = app_element.clone();
     match op {
         // The platform handles them: they need the app's other windows.
         Op::Lane | Op::Unlane | Op::HandOver => {
@@ -433,6 +462,13 @@ fn type_text(
     into: Option<&Element>,
     text: &str,
 ) -> Result<()> {
+    if into.is_none()
+        && apps::fields_need_typing(target.app)
+        && let Some(refused) =
+            libreoffice::formula_in_the_way(target.pid()?, target.window_element, text)
+    {
+        return Err(refused);
+    }
     let field = match into {
         Some(element) => {
             let _ = set(element, "AXFocused", CFBoolean::new(true));
