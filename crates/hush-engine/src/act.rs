@@ -422,7 +422,7 @@ impl<P: Platform> Engine<P> {
         // A step may close the window (Save, OK, Close); the report of what
         // ran still matters more than the read that can't happen.
         let mut read = self.read_noting(&app, &window);
-        if read.is_err()
+        if matches!(read, Err(Error::Stale(_)))
             && let Some(next) = self.successor(&app, &window)
         {
             // The same window under a new id: GnuCash's Reconcile dialog
