@@ -59,6 +59,16 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
                 other => other,
             })
         }
+        // LibreOffice ignores focus on a combo box, and a press on one, and
+        // takes focus on the text inside. A click on its Name Box left focus
+        // on the sheet, and the address typed next went into cell A1. Not
+        // read back: the box reports the focus only once its window is key
+        // inside the app, which the keys that follow see to.
+        Op::Focus(element) | Op::Press(element)
+            if apps::fields_need_typing(app) && is_text(element) && !is_cell(element) =>
+        {
+            set(&text_inside(element), "AXFocused", CFBoolean::new(true))
+        }
         Op::Press(element) => perform_action(element, "AXPress"),
         Op::ShowMenu(element) => perform_action(element, "AXShowMenu"),
         Op::ScrollIntoView(element) => perform_action(element, "AXScrollToVisible"),
@@ -340,6 +350,21 @@ fn type_into_cell(
     }
 }
 
+/// A combo box's text is its child: LibreOffice's Name Box ignored AXFocused
+/// on the box but took it on the text inside. Any other field is its own.
+fn text_inside(element: &Element) -> Element {
+    element
+        .elements("AXChildren")
+        .into_iter()
+        .find(|child| {
+            matches!(
+                child.string("AXRole").as_deref(),
+                Some("AXTextArea" | "AXTextField")
+            )
+        })
+        .unwrap_or_else(|| element.clone())
+}
+
 /// Fills a text field the way a person does: into its text, select all,
 /// then the value typed in. Committing it (Return) is the agent's next
 /// step, as it would be after typing.
@@ -349,18 +374,7 @@ fn type_into_field(
     element: &Element,
     value: &str,
 ) -> Result<()> {
-    // A combo box's text is its child: LibreOffice's Name Box ignored
-    // AXFocused on the box but took it on the text inside.
-    let text = element
-        .elements("AXChildren")
-        .into_iter()
-        .find(|child| {
-            matches!(
-                child.string("AXRole").as_deref(),
-                Some("AXTextArea" | "AXTextField")
-            )
-        })
-        .unwrap_or_else(|| element.clone());
+    let text = text_inside(element);
     let pid = target.pid()?;
     with_keys(target, app_element, || {
         // Once the window is key inside the app: LibreOffice put focus set
