@@ -185,12 +185,37 @@ def lane_once(binary: Path, app: str, window: str | None = None) -> tuple[bool, 
 def hush_open(binary: Path, bundle: str, env: dict[str, str], args: list[str]) -> str:
     """Opens a task app the way an agent would: `hush open` starts it in the background, moves
     its windows to the lane as they open and gives the user's focus back if it takes it."""
-    done = subprocess.run(
-        [str(binary), "open", bundle, "--new", *[x for k, v in env.items() for x in ("--env", f"{k}={v}")],
-         "--", *args], capture_output=True, text=True, timeout=60, env=HUSH_ENV)
+    command = [str(binary), "open", bundle, "--new",
+               *[x for k, v in env.items() for x in ("--env", f"{k}={v}")], "--", *args]
+    # Only what a hung attempt started is stopped: the owner may have the same app open.
+    before = app_pids([bundle])
+    for attempt in (1, 2):
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, timeout=60, env=HUSH_ENV)
+            break
+        except subprocess.TimeoutExpired:
+            # Seen twice in about 150 opens, each time as the lane display was being made, and
+            # not reproduced in 45 more. The sample says where the host was stuck.
+            saved = sample_host(binary)
+            stop(app_pids([bundle]) - before)
+            if attempt == 2:
+                raise SystemExit(f"hush open {bundle} hung twice; the host's stacks are in {saved}")
+            print(f"hush open {bundle} hung for 60 s; the host's stacks are in {saved}; trying again",
+                  flush=True)
     if done.returncode != 0:
         raise SystemExit(f"hush open {bundle} failed: {done.stdout}{done.stderr}")
     return done.stdout.strip()
+
+
+def sample_host(binary: Path) -> Path:
+    """Writes the stacks of the bench's Hush host, for 3 s, to a file and returns its path."""
+    saved = Path(HUSH_ENV["TMPDIR"]) / f"open-hang-{time.strftime('%Y%m%d-%H%M%S')}.txt"
+    listed = subprocess.run(["/bin/ps", "-Ao", "pid=,command="], capture_output=True, text=True).stdout
+    for line in listed.splitlines():
+        pid, _, command = line.strip().partition(" ")
+        if command.strip() == f"{binary} daemon":
+            subprocess.run(["/usr/bin/sample", pid, "3", "-file", str(saved)], capture_output=True)
+    return saved
 
 
 def lane(binary: Path, app: str, deadline: float) -> str:
