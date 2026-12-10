@@ -67,23 +67,23 @@ export function Mail(rig: Rig) {
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -10, filter: 'blur(4px)', transition: { duration: 0.2 } }}
             transition={{ type: 'spring', stiffness: 300, damping: 30, filter: { duration: 0.35 } }}
-            className="flex h-full flex-col px-[1.6cqw] pb-[4.4cqw] pt-[1.3cqw] text-[#2b2a28]"
+            className="flex h-full flex-col px-[1.6cqw] pb-[4.4cqw] pt-[1.3cqw] text-desk-fg"
           >
             <div className="flex items-center gap-[.9cqw]">
-              <span className="grid size-[2.8cqw] shrink-0 place-items-center rounded-full bg-[#e9e6de] text-[1cqw] font-semibold text-[#56544f]">{t.initials}</span>
+              <span className="grid size-[2.8cqw] shrink-0 place-items-center rounded-full bg-desk-chip text-[1cqw] font-semibold text-desk-2">{t.initials}</span>
               <div className="min-w-0 leading-[1.3]">
                 <div className="text-[1.15cqw] font-semibold">{t.from}</div>
-                <div className="truncate text-[1.05cqw] text-[#6f6c66]">{t.subject}</div>
+                <div className="truncate text-[1.05cqw] text-desk-3">{t.subject}</div>
               </div>
-              <span className="ml-auto self-start text-[.95cqw] text-[#8a8781] tabular-nums">{t.time}</span>
+              <span className="ml-auto self-start text-[.95cqw] text-desk-3 tabular-nums">{t.time}</span>
             </div>
-            <p className="mt-[1cqw] text-[1.15cqw] leading-[1.55] text-[#56544f]">{t.body}</p>
+            <p className="mt-[1cqw] text-[1.15cqw] leading-[1.55] text-desk-2">{t.body}</p>
 
-            <div ref={box} className="relative mt-auto rounded-[.9cqw] bg-white px-[1.1cqw] pb-[3cqw] pt-[.8cqw] shadow-[0_0_0_.5px_rgba(17,17,20,.18)]">
-              <div className="text-[.95cqw] text-[#8a8781]">Re: {t.subject}</div>
+            <div ref={box} className="relative mt-auto rounded-[.9cqw] bg-desk-input px-[1.1cqw] pb-[3cqw] pt-[.8cqw] shadow-[0_0_0_.5px_var(--color-desk-ring)]">
+              <div className="text-[.95cqw] text-desk-3">Re: {t.subject}</div>
               <div className="mt-[.3cqw] min-h-[1.6em] text-[1.15cqw] leading-[1.5]">
                 <Typed key={at} text={draft} />
-                {writing && <span className="inline-block h-[1.05em] w-[1.5px] animate-pulse bg-[#2b2a28] align-[-.15em]" />}
+                {writing && <span className="inline-block h-[1.05em] w-[1.5px] animate-pulse bg-desk-fg align-[-.15em]" />}
               </div>
               <span className="absolute bottom-[.7cqw] right-[.8cqw] flex items-center">
                 <AnimatePresence mode="popLayout" initial={false}>
@@ -93,7 +93,7 @@ export function Mail(rig: Rig) {
                       initial={{ opacity: 0, scale: 0.6, filter: 'blur(3px)' }}
                       animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
                       transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                      className="flex items-center gap-[.35cqw] rounded-full bg-[#e7f2e4] px-[.9cqw] py-[.3cqw] text-[1cqw] font-medium text-[#3f8f3f]"
+                      className="flex items-center gap-[.35cqw] rounded-full bg-ok-bg px-[.9cqw] py-[.3cqw] text-[1cqw] font-medium text-ok-fg"
                     >
                       <svg viewBox="0 0 12 12" className="size-[.9cqw]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.5l2.3 2.2L9.5 3.5" /></svg>
                       Sent
@@ -103,7 +103,7 @@ export function Mail(rig: Rig) {
                       key="send"
                       ref={send}
                       exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.12 } }}
-                      className={`rounded-full bg-ink px-[1.1cqw] py-[.3cqw] text-[1cqw] font-medium text-white transition-[filter] ${pressed ? 'brightness-[.7]' : ''}`}
+                      className={`rounded-full bg-ink px-[1.1cqw] py-[.3cqw] text-[1cqw] font-medium text-on-ink transition-[filter] ${pressed ? 'brightness-[.7]' : ''}`}
                     >
                       Send
                     </motion.span>

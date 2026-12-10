@@ -12,7 +12,7 @@ type Props = {
   track?: boolean
 }
 
-export function Mascot({ className = '', eye = '#fff', track = false }: Props) {
+export function Mascot({ className = '', eye = 'var(--color-surface)', track = false }: Props) {
   const reduce = useReducedMotion()
   const svg = useRef<SVGSVGElement>(null)
   const [scope, animate] = useAnimate<SVGGElement>()
@@ -57,7 +57,7 @@ export function Mascot({ className = '', eye = '#fff', track = false }: Props) {
     >
       <path fill="currentColor" d={BODY} />
       <motion.g style={{ x: ex, y: ey }}>
-        <g ref={scope} fill={eye} style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
+        <g ref={scope} style={{ fill: eye, transformBox: 'fill-box', transformOrigin: 'center' }}>
           <ellipse cx="481.3" cy="829.0" rx="95.0" ry="135.0" transform="rotate(-10 481.3 829.0)" />
           <ellipse cx="806.3" cy="771.7" rx="95.0" ry="135.0" transform="rotate(-10 806.3 771.7)" />
         </g>
@@ -72,12 +72,12 @@ export function AppIcon({ size = 76, track = false }: { size?: number; track?: b
     <motion.div
       whileHover={{ rotate: -4, scale: 1.03 }}
       transition={{ type: 'spring', stiffness: 400, damping: 18 }}
-      className="grid shrink-0 place-items-center bg-gradient-to-b from-white to-[#eeebe4] text-ink shadow-[0_0_0_1px_rgba(17,17,20,.07)]"
+      className="grid shrink-0 place-items-center bg-gradient-to-b from-tile to-tile-2 text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_8%,transparent)]"
       style={{ width: size, height: size, borderRadius: size * 0.235 }}
       role="img"
       aria-label="Hush"
     >
-      <Mascot className="h-[60%] w-[52%]" track={track} />
+      <Mascot className="h-[60%] w-[52%]" eye="var(--color-tile)" track={track} />
     </motion.div>
   )
 }

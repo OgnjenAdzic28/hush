@@ -2,8 +2,8 @@ import { useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Cursor, Money, Tag, Typed, Win, jitter, ms, usePilot, useScript, type Rig } from './kit'
 
-const cell = 'flex h-[2.7cqw] items-center border-b border-r border-[#ecebe6] px-[.9cqw]'
-const gutter = `${cell} justify-center bg-[#f5f4f1] text-[.95cqw] text-[#8a8781]`
+const cell = 'flex h-[2.7cqw] items-center border-b border-r border-desk-line px-[.9cqw]'
+const gutter = `${cell} justify-center bg-desk-cell text-[.95cqw] text-desk-3`
 const ROWS = [['Taxi to airport', 38.2], ['Hotel, 2 nights', 212], ['Team lunch', 64.5], ['Figma', 15]] as const
 const fmt = (v: number) => v.toFixed(2)
 
@@ -56,7 +56,7 @@ export function Sheet(rig: Rig) {
   return (
     <>
       <Win title="Expenses Dec.xlsx" tag={<Tag>agent 3</Tag>} delay={0.1} className="left-[62.5%] top-[11%] w-[34%]">
-        <div className="grid grid-cols-[2.4cqw_1.7fr_1fr] text-[1.15cqw] text-[#2b2a28]">
+        <div className="grid grid-cols-[2.4cqw_1.7fr_1fr] text-[1.15cqw] text-desk-fg">
           {['', 'A', 'B'].map((h, i) => <div key={i} className={gutter.replace('h-[2.7cqw]', 'h-[2.1cqw]')}>{h}</div>)}
           <div className={gutter}>1</div>
           <div className={`${cell} font-semibold`}>Receipt</div>
@@ -75,8 +75,8 @@ export function Sheet(rig: Rig) {
             <Money value={total} />
           </div>
         </div>
-        <div className="flex items-center gap-[.6cqw] px-[.9cqw] py-[.6cqw] font-mono text-[.95cqw] text-[#8a8781]">
-          <span className="rounded-[.3cqw] bg-[#f0eee9] px-[.5cqw]">fx</span> =SUM(B2:B5)
+        <div className="flex items-center gap-[.6cqw] px-[.9cqw] py-[.6cqw] font-mono text-[.95cqw] text-desk-3">
+          <span className="rounded-[.3cqw] bg-desk-chip px-[.5cqw]">fx</span> =SUM(B2:B5)
         </div>
       </Win>
 
@@ -92,9 +92,9 @@ export function Sheet(rig: Rig) {
           >
             <span className="relative block h-[5.4cqw] w-[4.3cqw] rounded-[.5cqw] bg-white shadow-[0_0_0_.5px_rgba(17,17,20,.15),0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]">
               {[24, 38, 52].map(t => <span key={t} className="absolute left-[18%] h-[.35cqw] w-[64%] rounded-full bg-[#e2dfd7]" style={{ top: `${t}%` }} />)}
-              <span className="absolute bottom-[10%] left-[18%] rounded-[.2cqw] bg-ink px-[.3cqw] text-[.65cqw] font-semibold leading-[1.4] text-white">PDF</span>
+              <span className="absolute bottom-[10%] left-[18%] rounded-[.2cqw] bg-[#111114] px-[.3cqw] text-[.65cqw] font-semibold leading-[1.4] text-white">PDF</span>
             </span>
-            <span className="whitespace-nowrap rounded-[.4cqw] bg-white/70 px-[.5cqw] text-[1cqw] font-medium text-[#2b2a28]">Expenses Dec.pdf</span>
+            <span className="whitespace-nowrap rounded-[.4cqw] bg-surface/70 px-[.5cqw] text-[1cqw] font-medium text-desk-fg">Expenses Dec.pdf</span>
           </motion.div>
         )}
       </AnimatePresence>

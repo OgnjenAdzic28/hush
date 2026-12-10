@@ -134,13 +134,13 @@ export function Video(rig: Rig) {
                 ))}
               </div>
               <div className="mt-auto flex items-center gap-[.5cqw] text-[.9cqw]">
-                <span ref={titleBtn} className={`rounded-[.4cqw] px-[.7cqw] py-[.25cqw] font-semibold transition-colors ${titleClip ? 'bg-white text-ink' : 'bg-[#3b3a37]'}`}>T</span>
+                <span ref={titleBtn} className={`rounded-[.4cqw] px-[.7cqw] py-[.25cqw] font-semibold transition-colors ${titleClip ? 'bg-white text-[#111114]' : 'bg-[#3b3a37]'}`}>T</span>
                 <span ref={play} className="grid size-[1.9cqw] place-items-center rounded-full bg-[#3b3a37]">
                   {playing
                     ? <span className="flex gap-[.18cqw]"><i className="h-[.7cqw] w-[.2cqw] bg-white" /><i className="h-[.7cqw] w-[.2cqw] bg-white" /></span>
                     : <svg viewBox="0 0 10 10" className="ml-[.1cqw] size-[.7cqw]" fill="#fff"><path d="M2 1l7 4-7 4z" /></svg>}
                 </span>
-                <span ref={exportBtn} className="relative ml-auto overflow-hidden rounded-full bg-paper px-[1cqw] py-[.3cqw] font-medium text-ink tabular-nums">
+                <span ref={exportBtn} className="relative ml-auto overflow-hidden rounded-full bg-[#f4f2ec] px-[1cqw] py-[.3cqw] font-medium text-[#111114] tabular-nums">
                   {progress >= 0 && progress < 100 && <span className="absolute inset-y-0 left-0 bg-[#d9d5cb]" style={{ width: `${progress}%` }} />}
                   <span className="relative">{progress < 0 ? 'Export' : progress < 100 ? `Exporting ${progress}%` : 'Exported ✓'}</span>
                 </span>
@@ -160,7 +160,7 @@ export function Video(rig: Rig) {
                   {name === 'T' && (
                     <AnimatePresence>
                       {titleClip && (
-                        <motion.div initial={{ opacity: 0, scaleX: 0 }} animate={{ opacity: 1, scaleX: 1 }} exit={{ opacity: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 30 }} className="absolute inset-y-0 left-0 w-[24%] origin-left truncate rounded-[.25cqw] bg-paper px-[.4cqw] text-[.7cqw] font-medium leading-[1.3cqw] text-ink">
+                        <motion.div initial={{ opacity: 0, scaleX: 0 }} animate={{ opacity: 1, scaleX: 1 }} exit={{ opacity: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 30 }} className="absolute inset-y-0 left-0 w-[24%] origin-left truncate rounded-[.25cqw] bg-[#f4f2ec] px-[.4cqw] text-[.7cqw] font-medium leading-[1.3cqw] text-[#111114]">
                           {title || 'Title'}
                         </motion.div>
                       )}

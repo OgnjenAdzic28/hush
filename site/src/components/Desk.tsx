@@ -36,8 +36,8 @@ export function Desk() {
 
   const rig: Rig = { screen, live, log, reduce }
   return (
-    <div ref={desk} className="desk relative grid h-full min-h-[520px] place-items-center overflow-hidden rounded-[22px] bg-[#e6e2d8] max-[1080px]:min-h-0 max-[1080px]:pb-4 max-[1080px]:pt-[4cqw] max-sm:rounded-[18px]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(17,17,20,.07)_1px,transparent_0)] bg-[size:22px_22px]" />
+    <div ref={desk} className="desk relative grid h-full min-h-[520px] place-items-center overflow-hidden rounded-[22px] bg-wall max-[1080px]:min-h-0 max-[1080px]:pb-4 max-[1080px]:pt-[4cqw] max-sm:rounded-[18px]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--color-ink)_7%,transparent)_1px,transparent_0)] bg-[size:22px_22px]" />
       <Menubar total={total} />
       <div ref={screen} className="relative aspect-[16/11] w-full min-[1081px]:aspect-auto min-[1081px]:self-stretch">
         <Folder />
@@ -47,7 +47,7 @@ export function Desk() {
         <Video {...rig} />
         <Hud calls={calls} total={total} />
       </div>
-      <div className="pointer-events-none absolute bottom-4 left-1/2 z-40 -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-full bg-ink/90 px-3 py-1.5 text-[13px] text-white opacity-0 transition duration-200 [.desk:hover_&]:translate-y-0 [.desk:hover_&]:opacity-100">
+      <div className="pointer-events-none absolute bottom-4 left-1/2 z-40 -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-full bg-ink/90 px-3 py-1.5 text-[13px] text-on-ink opacity-0 transition duration-200 [.desk:hover_&]:translate-y-0 [.desk:hover_&]:opacity-100">
         Three agents at work. Your call never left the front.
       </div>
     </div>
@@ -62,15 +62,15 @@ function Menubar({ total }: { total: number }) {
   }, [])
   const clock = now.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
   return (
-    <div className="absolute inset-x-0 top-0 z-30 flex h-[2.6cqw] items-center gap-[1.6cqw] bg-white/55 px-[1.8cqw] text-[1.1cqw] text-[#3c3b38] backdrop-blur-md">
+    <div className="absolute inset-x-0 top-0 z-30 flex h-[2.6cqw] items-center gap-[1.6cqw] bg-surface/55 px-[1.8cqw] text-[1.1cqw] text-desk-fg backdrop-blur-md">
       {/* The front app never changes, which is the whole point. */}
       <b className="font-semibold text-ink">Call</b>
       {['File', 'Edit', 'View', 'Window'].map(m => <span key={m}>{m}</span>)}
       <span className="ml-auto flex items-center gap-[.6cqw]">
         <motion.span key={total} initial={{ scale: 1.3 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} className="flex">
-          <Mascot className="h-[1.45cqw] w-[1.35cqw] text-ink" eye="#efece6" />
+          <Mascot className="h-[1.45cqw] w-[1.35cqw] text-ink" eye="var(--color-paper)" />
         </motion.span>
-        <span className="text-[#6f6c66]">3 agents</span>
+        <span className="text-desk-3">3 agents</span>
       </span>
       <span className="tabular-nums">{clock}</span>
     </div>
@@ -91,7 +91,7 @@ function Folder() {
         <span className="absolute left-0 top-0 h-[1.2cqw] w-[2.4cqw] rounded-t-[.5cqw] bg-[#b9b2a4]" />
         <span className="absolute inset-x-0 bottom-0 top-[.7cqw] rounded-[.5cqw] bg-[#c9c2b4] shadow-[0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]" />
       </span>
-      <span className="rounded-[.4cqw] bg-white/70 px-[.5cqw] text-[1cqw] font-medium text-[#2b2a28]">Receipts</span>
+      <span className="rounded-[.4cqw] bg-surface/70 px-[.5cqw] text-[1cqw] font-medium text-desk-fg">Receipts</span>
     </motion.div>
   )
 }

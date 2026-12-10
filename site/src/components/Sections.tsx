@@ -4,6 +4,7 @@ import { BENCH, INSTALL, REPO, SKILLS } from '../lib/data'
 import { AppIcon, Mascot } from './Mascot'
 import { Desk } from './Desk'
 import { GitHubMark, Stars } from './Stars'
+import { ThemeToggle } from './Theme'
 import { ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
 
 const pad = 'px-[clamp(24px,5.6vw,100px)]'
@@ -15,15 +16,16 @@ export function Nav() {
   const [scrolled, setScrolled] = useState(false)
   useMotionValueEvent(scrollY, 'change', v => setScrolled(v > 4))
   return (
-    <header className={`sticky top-0 z-40 flex h-16 items-center justify-between border-b bg-white/80 px-[clamp(20px,5.6vw,100px)] backdrop-blur-md backdrop-saturate-150 transition-colors ${scrolled ? 'border-line' : 'border-transparent'}`}>
+    <header className={`sticky top-0 z-40 flex h-16 items-center justify-between border-b bg-surface/80 px-[clamp(20px,5.6vw,100px)] backdrop-blur-md backdrop-saturate-150 transition-colors ${scrolled ? 'border-line' : 'border-transparent'}`}>
       <a href="#" className="group flex items-center gap-2 text-[22px] font-semibold tracking-[-0.045em]">
         <span className="transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-[21px] w-[19px]" /></span>
         hush
       </a>
-      <nav className="flex items-center gap-7 text-[15px]">
+      <nav className="flex items-center gap-7 text-[15px] max-sm:gap-3">
         <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
         <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
         <a className={`flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-[13px] text-mute" /></a>
+        <ThemeToggle />
         <ButtonLink href="#install" size="sm">Install</ButtonLink>
       </nav>
     </header>
@@ -85,9 +87,9 @@ export function Speed() {
           return (
             <div key={b.name} className="grid grid-cols-[180px_1fr_90px] items-center gap-5 text-[15px] max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:gap-y-1.5">
               <span className={me ? 'text-ink' : 'text-mute'}>{b.name}</span>
-              <div className="h-2.5 rounded-full bg-black/5 max-sm:col-span-2 max-sm:row-start-2">
+              <div className="h-2.5 rounded-full bg-ink/[.06] max-sm:col-span-2 max-sm:row-start-2">
                 <motion.div
-                  className={`h-full min-w-2.5 origin-left rounded-full ${me ? 'bg-ink' : 'bg-[#cdcac3]'}`}
+                  className={`h-full min-w-2.5 origin-left rounded-full ${me ? 'bg-ink' : 'bg-track'}`}
                   style={{ width: `${(b.ms / max) * 100}%` }}
                   initial={{ scaleX: 0 }}
                   animate={inView ? { scaleX: 1 } : {}}
@@ -100,13 +102,13 @@ export function Speed() {
         })}
       </div>
       <Reveal>
-        <p className="mt-7 text-sm text-mute">One round of read, click, type, read. Same window, same machine. <a className="border-b border-[#cdcac3] text-ink transition-colors hover:border-ink" href={`${REPO}/blob/main/docs/comparison.md`}>How it was measured</a></p>
+        <p className="mt-7 text-sm text-mute">One round of read, click, type, read. Same window, same machine. <a className="border-b border-track text-ink transition-colors hover:border-ink" href={`${REPO}/blob/main/docs/comparison.md`}>How it was measured</a></p>
       </Reveal>
     </section>
   )
 }
 
-const dot = { yes: 'bg-ink', no: 'shadow-[inset_0_0_0_1.5px_#cdcac3]', mostly: 'bg-[linear-gradient(90deg,var(--color-ink)_50%,transparent_0)] shadow-[inset_0_0_0_1.5px_var(--color-ink)]' }
+const dot = { yes: 'bg-ink', no: 'shadow-[inset_0_0_0_1.5px_var(--color-track)]', mostly: 'bg-[linear-gradient(90deg,var(--color-ink)_50%,transparent_0)] shadow-[inset_0_0_0_1.5px_var(--color-ink)]' }
 const word = { yes: 'Yes', no: 'No', mostly: 'Mostly' }
 
 export function Compare() {
@@ -137,7 +139,7 @@ export function Compare() {
 }
 
 const FEATS: { h: string; p: string; icon: ReactNode }[] = [
-  { h: 'Background', p: 'Works on hidden windows and other Spaces.', icon: <><rect x="6" y="12" width="30" height="22" rx="3" /><rect x="16" y="20" width="30" height="22" rx="3" fill="#f4f2ec" /></> },
+  { h: 'Background', p: 'Works on hidden windows and other Spaces.', icon: <><rect x="6" y="12" width="30" height="22" rx="3" /><rect x="16" y="20" width="30" height="22" rx="3" fill="var(--color-paper)" /></> },
   { h: 'Settles, then answers', p: "Hush learns each app's pace.", icon: <><circle cx="26" cy="26" r="18" /><path d="M26 15v11l7 5" /></> },
   { h: 'Only the diff', p: 'Short refs that survive re-renders.', icon: <><path d="M10 16h32M10 26h20M10 36h12" /><path d="M36 32l4 4 6-8" /></> },
   { h: 'Exact typing', p: 'Emoji, right-to-left and combining marks.', icon: <><rect x="8" y="14" width="36" height="24" rx="4" /><path d="M16 22h2M23 22h2M30 22h2M37 22h-1M16 30h20" /></> },
@@ -177,7 +179,7 @@ export function Closing() {
       <Reveal className="mx-[calc(clamp(24px,5.6vw,100px)+10px)] -mt-10 flex items-center gap-3 rounded-[14px] bg-paper py-3.5 pl-5 pr-3.5 font-mono text-sm max-sm:mx-4 max-sm:-mt-6">
         <span className="select-none text-soft">$</span>
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">{INSTALL}</code>
-        <CopyButton text={INSTALL} className="shrink-0 rounded-full bg-white px-3.5 py-1.5 font-sans text-[13px] shadow-[0_0_0_1px_var(--color-line)] transition-colors hover:bg-[#fbfaf7]" />
+        <CopyButton text={INSTALL} className="shrink-0 rounded-full bg-surface px-3.5 py-1.5 font-sans text-[13px] shadow-[0_0_0_1px_var(--color-line)] transition-colors hover:bg-paper-2" />
       </Reveal>
       <p className="mx-[calc(clamp(24px,5.6vw,100px)+10px)] mt-3 text-sm text-mute max-sm:mx-4">
         Then ask your agent to do something in an app. Prefer to pick your agents? <code className="font-mono text-[13px] text-ink">{SKILLS}</code>
@@ -197,7 +199,7 @@ export function Footer() {
         <a className="hover:underline hover:underline-offset-4" href={`${REPO}/blob/main/LICENSE`}>MIT</a>
         <span className="group relative cursor-default">
           © 2026
-          <span className="pointer-events-none absolute bottom-[150%] right-0 translate-y-1 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-sans text-xs text-white opacity-0 transition duration-200 group-hover:translate-y-0 group-hover:opacity-100">0 focus steals</span>
+          <span className="pointer-events-none absolute bottom-[150%] right-0 translate-y-1 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-sans text-xs text-on-ink opacity-0 transition duration-200 group-hover:translate-y-0 group-hover:opacity-100">0 focus steals</span>
         </span>
       </nav>
     </footer>

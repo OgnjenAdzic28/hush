@@ -65,7 +65,7 @@ function Piano() {
         ))}
       </div>
       <p className="mt-6.5 text-center text-[13px] text-mute">
-        Your turn. Click the keys or type <kbd className="rounded-[5px] bg-white px-1.5 py-px font-mono text-xs shadow-[0_0_0_1px_#dedbd3]">A</kbd> to <kbd className="rounded-[5px] bg-white px-1.5 py-px font-mono text-xs shadow-[0_0_0_1px_#dedbd3]">K</kbd>.
+        Your turn. Click the keys or type <kbd className="rounded-[5px] bg-surface px-1.5 py-px font-mono text-xs shadow-[0_0_0_1px_var(--color-line)]">A</kbd> to <kbd className="rounded-[5px] bg-surface px-1.5 py-px font-mono text-xs shadow-[0_0_0_1px_var(--color-line)]">K</kbd>.
       </p>
     </div>
   )
@@ -98,12 +98,11 @@ function Fleet() {
           return (
             <motion.div
               key={a}
-              animate={{ boxShadow: busy ? '0 0 0 1px rgba(17,17,20,.35)' : '0 0 0 1px #e6e3dc' }}
-              className="flex aspect-[1/.95] flex-col justify-between rounded-xl bg-white p-3 max-sm:aspect-auto max-sm:flex-row max-sm:items-center max-sm:px-3 max-sm:py-2.5"
+              className={`flex aspect-[1/.95] flex-col justify-between rounded-xl bg-surface p-3 transition-shadow duration-300 ${busy ? 'shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_35%,transparent)]' : 'shadow-[0_0_0_1px_var(--color-line)]'} max-sm:aspect-auto max-sm:flex-row max-sm:items-center max-sm:px-3 max-sm:py-2.5`}
             >
               <b className="text-[13px] font-medium">{a}</b>
               <span className="flex items-center gap-1.5 font-mono text-[11px] text-mute">
-                <motion.i animate={{ backgroundColor: busy ? '#111114' : '#5aa45a', scale: busy ? [1, 1.35, 1] : 1 }} transition={{ duration: 0.35 }} className="size-1.5 rounded-full" />
+                <motion.i animate={{ scale: busy ? [1, 1.35, 1] : 1 }} transition={{ duration: 0.35 }} className={`size-1.5 rounded-full transition-colors duration-300 ${busy ? 'bg-ink' : 'bg-[#5aa45a]'}`} />
                 {states[i]}
               </span>
             </motion.div>

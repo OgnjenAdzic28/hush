@@ -22,8 +22,8 @@ export function Reveal({ delay = 0, className, children, ...rest }: HTMLMotionPr
 
 type Variant = 'dark' | 'soft' | 'soft-dark'
 const variants: Record<Variant, string> = {
-  dark: 'bg-ink text-white hover:bg-black',
-  soft: 'bg-paper-2 text-ink hover:bg-[#e0ddd4]',
+  dark: 'bg-ink text-on-ink hover:bg-ink/85',
+  soft: 'bg-paper-2 text-ink hover:bg-line',
   'soft-dark': 'bg-[#272725] text-[#edece8] hover:bg-[#31312e]',
 }
 const sizes = { sm: 'h-9 px-4 text-sm', md: 'h-11 px-5 text-base', lg: 'h-14 px-7 text-[19px]' }
@@ -126,7 +126,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-              className="rounded-full bg-ink px-4.5 py-2.5 text-sm text-white shadow-[0_12px_30px_-12px_rgba(17,17,20,.5)]"
+              className="rounded-full bg-ink px-4.5 py-2.5 text-sm text-on-ink shadow-[0_12px_30px_-12px_rgba(0,0,0,.5)]"
             >
               {msg.text}
             </motion.div>

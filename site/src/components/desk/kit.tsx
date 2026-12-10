@@ -116,14 +116,14 @@ export function Cursor({ pilot, label, you = false, carry }: { pilot: Pilot; lab
           </motion.div>
         )}
       </AnimatePresence>
-      <em className={`absolute left-[1.4cqw] top-[1.8cqw] whitespace-nowrap rounded-full px-[.65cqw] py-[.15cqw] text-[1cqw] font-medium not-italic ${you ? 'bg-white text-ink shadow-[0_0_0_.5px_rgba(17,17,20,.25)]' : 'bg-ink text-white'}`}>{label}</em>
+      <em className={`absolute left-[1.4cqw] top-[1.8cqw] whitespace-nowrap rounded-full px-[.65cqw] py-[.15cqw] text-[1cqw] font-medium not-italic ${you ? 'bg-white text-[#111114] shadow-[0_0_0_.5px_rgba(17,17,20,.25)]' : 'bg-[#111114] text-white'}`}>{label}</em>
     </div>
   )
 }
 
 export function Tag({ you = false, children }: { you?: boolean; children: ReactNode }) {
   return (
-    <span className={`relative z-[1] ml-auto flex items-center gap-[.4cqw] rounded-full px-[.6cqw] py-[.1cqw] font-mono text-[.95cqw] font-medium ${you ? 'bg-[#e7f2e4] text-[#3f8f3f]' : 'tag-agent'}`}>
+    <span className={`relative z-[1] ml-auto flex items-center gap-[.4cqw] rounded-full px-[.6cqw] py-[.1cqw] font-mono text-[.95cqw] font-medium ${you ? 'bg-ok-bg text-ok-fg' : 'tag-agent'}`}>
       <span className={`size-[.55cqw] rounded-full ${you ? 'animate-pulse bg-[#4caf50]' : 'tag-dot'}`} />
       {children}
     </span>
@@ -142,7 +142,7 @@ export function Win({ title, url, tag, dark = false, delay = 0, className = '', 
     >
       <div className="titlebar">
         <i /><i /><i />
-        <b>{url ? <span className="flex items-center gap-[.4cqw] rounded-[.5cqw] bg-white px-[2.2cqw] py-[.15cqw] font-normal shadow-[0_0_0_.5px_rgba(17,17,20,.14)]"><Lock />{url}</span> : title}</b>
+        <b>{url ? <span className="flex items-center gap-[.4cqw] rounded-[.5cqw] bg-desk-input px-[2.2cqw] py-[.15cqw] font-normal shadow-[0_0_0_.5px_var(--color-desk-ring)]"><Lock />{url}</span> : title}</b>
         {tag}
       </div>
       {children}
