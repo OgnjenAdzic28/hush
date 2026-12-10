@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use hush_core::timeline::Input;
 use hush_core::{
     Activity, AppInfo, Error, Image, MenuEntry, Op, Opening, Platform, Played, Poll, Rect, Result,
-    Rules, ScriptLanguage, Settle, Snapshot, Timed, WindowInfo,
+    Role, Rules, ScriptLanguage, Settle, Snapshot, Timed, WindowInfo,
 };
 
 use crate::ax::{self, Element};
@@ -258,6 +258,18 @@ impl Platform for MacPlatform {
         let menus = read::menu_titles(&Self::app_element(app)?);
         let snapshot =
             read::window(app, window, &element, menus).map_err(|_| not_responding(app))?;
+        // A window that just closed still answers for a moment, as an
+        // element with no role and nothing in it. GnuCash's Reconcile dialog
+        // read that way after its OK, and the agent was told its pixels
+        // couldn't be read instead of that the window was gone.
+        let is_window = snapshot
+            .nodes
+            .first()
+            .is_some_and(|root| root.role == Role::Window);
+        if !is_window && !on_server(window) {
+            lock(&self.windows).remove(&window.id);
+            return Err(Error::Stale(format!("window \"{}\" is gone", window.title)));
+        }
         Ok(seen::with_pixels(snapshot, window))
     }
 
@@ -469,4 +481,11 @@ fn needs_key_window<H>(op: &Op<'_, H>) -> bool {
             | Op::Scroll { .. }
             | Op::Focus(_)
     )
+}
+
+/// Whether the window server still has the window.
+fn on_server(window: &WindowInfo) -> bool {
+    crate::server::windows(crate::server::Which::All)
+        .iter()
+        .any(|w| u64::from(w.id) == window.id)
 }

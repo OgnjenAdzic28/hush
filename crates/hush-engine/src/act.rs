@@ -421,7 +421,31 @@ impl<P: Platform> Engine<P> {
         }
         // A step may close the window (Save, OK, Close); the report of what
         // ran still matters more than the read that can't happen.
-        let snapshot = match self.read_noting(&app, &window) {
+        let mut read = self.read_noting(&app, &window);
+        if read.is_err()
+            && let Some(next) = self.successor(&app, &window)
+        {
+            // The same window under a new id: GnuCash's Reconcile dialog
+            // closes on OK and its Reconcile window opens with the same
+            // title. The agent named it and gets it, whole.
+            self.mirrors.remove(&key);
+            let next_key = crate::key(&app, &next);
+            self.mirrors.remove(&next_key);
+            if let Ok(snapshot) = self.platform.read(&app, &next) {
+                self.mirrors
+                    .insert(next_key, Mirror::new(snapshot, &self.options));
+                let _ = writeln!(
+                    out,
+                    "# window \"{}\" closed and a new one with the same title opened; this is the new one",
+                    window.title
+                );
+                self.follow(&app, &window, &next);
+                window = next;
+                key = next_key;
+                read = self.read_noting(&app, &window);
+            }
+        }
+        let snapshot = match read {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 self.mirrors.remove(&key);
