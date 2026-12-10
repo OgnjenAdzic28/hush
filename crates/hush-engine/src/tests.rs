@@ -902,8 +902,8 @@ fn a_window_that_opens_during_an_act_on_a_named_window_is_reported() {
         .unwrap();
     assert!(
         report.contains(
-            "# Editor opened window \"Doc 2\" during this (name it with window to work there)"
-        ),
+            "# Editor opened window \"Doc 2\" during this; this is it (to work there, name it with window)"
+        ) && report.contains("field \"Name\""),
         "{report}"
     );
     // The window was there before the next act began: not reported again.

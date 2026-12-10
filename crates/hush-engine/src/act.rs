@@ -43,6 +43,24 @@ const CONDITION_POLL: Duration = Duration::from_millis(50);
 /// walks the whole window (14 to 84 ms measured).
 const CHANGE_POLL: Duration = Duration::from_millis(500);
 
+/// How a report refers to a window: by its title, or as untitled.
+fn called(title: &str) -> String {
+    if title.is_empty() {
+        "a window with no title".to_owned()
+    } else {
+        format!("window \"{title}\"")
+    }
+}
+
+/// What to pass as `window` to work in a window with this title.
+fn naming(title: &str) -> String {
+    if title.is_empty() {
+        "pass window \"\", an empty name".to_owned()
+    } else {
+        "name it with window".to_owned()
+    }
+}
+
 impl<P: Platform> Engine<P> {
     /// Runs `steps` (one command each, see `hush_core::step::SYNTAX`) on the
     /// window and returns a report: steps done, time, and the change.
@@ -178,9 +196,7 @@ impl<P: Platform> Engine<P> {
         let (app, mut window, front) = self.target_noting(app, window)?;
         // In a window the agent named, a batch doesn't follow a window a
         // step opens (see `follows`), so the report says one opened instead.
-        let newest_before = window_title
-            .is_some()
-            .then(|| self.window_ids(&app).into_iter().max().unwrap_or(0));
+        let before = window_title.is_some().then(|| self.window_ids(&app));
         self.limits.check(&app, Access::Act)?;
         self.claim(&app, &window)?;
         let mut key = key(&app, &window);
@@ -427,21 +443,53 @@ impl<P: Platform> Engine<P> {
         // An agent that named GnuCash's register ran a menu command there,
         // which raised a "Save changes" dialog, and then spent six turns
         // looking for a window it had never been told about.
-        if let Some(newest) = newest_before
+        if let Some(before) = &before
             && moved.is_none()
         {
-            for opened in self
-                .platform
-                .windows(&app)
-                .unwrap_or_default()
-                .iter()
-                .filter(|w| w.id > newest && w.id != window.id && !w.minimized)
-            {
+            let now = self.platform.windows(&app).unwrap_or_default();
+            // With the named window gone, what opened took its place: the
+            // read below says so.
+            let still_here = now.iter().any(|w| w.id == window.id);
+            let opened: Vec<WindowInfo> = now
+                .into_iter()
+                .filter(|w| still_here && !before.contains(&w.id) && !w.minimized)
+                .collect();
+            // One new window is almost always a dialog that wants an answer:
+            // the report shows it, whole, in place of the window named.
+            // Told only that a window with no title had opened, an agent
+            // spent ten turns trying names for it.
+            let shown = match opened.as_slice() {
+                [one] if self.claim(&app, one).is_ok() => self
+                    .platform
+                    .read(&app, one)
+                    .ok()
+                    .map(|snapshot| (one.clone(), snapshot)),
+                _ => None,
+            };
+            if let Some((next, snapshot)) = shown {
+                let next_key = crate::key(&app, &next);
+                self.mirrors
+                    .insert(next_key, Mirror::new(snapshot, &self.options));
                 let _ = writeln!(
                     out,
-                    "# {} opened window \"{}\" during this (name it with window to work there)",
-                    app.name, opened.title
+                    "# {} opened {} during this; this is it (to work there, {})",
+                    app.name,
+                    called(&next.title),
+                    naming(&next.title)
                 );
+                self.follow(&app, &window, &next);
+                window = next;
+                key = next_key;
+            } else {
+                for opened in &opened {
+                    let _ = writeln!(
+                        out,
+                        "# {} opened {} during this (to work there, {})",
+                        app.name,
+                        called(&opened.title),
+                        naming(&opened.title)
+                    );
+                }
             }
         }
         // A step may close the window (Save, OK, Close); the report of what
