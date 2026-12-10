@@ -44,6 +44,8 @@ struct World {
     reopens: bool,
     /// The other window with the same title was open before this one.
     older: bool,
+    /// The window that opens when Save closes this one has another title.
+    renamed: bool,
     /// The app has no windows until File > New opens one.
     windowless: bool,
     /// The app is installed but not running until it is launched.
@@ -179,6 +181,9 @@ impl Platform for Fake {
         let mut windows = vec![window()];
         if self.world.borrow().closed && self.world.borrow().reopens {
             windows[0].id = if self.world.borrow().older { 3 } else { 9 };
+            if self.world.borrow().renamed {
+                windows[0].title = "Next".into();
+            }
         }
         if self.world.borrow().second.is_some() {
             windows[0].main = false;
@@ -885,6 +890,40 @@ fn a_window_replaced_by_one_with_the_same_title_is_shown_whole() {
     // The new window is the one this session now works in, already seen.
     let again = engine.observe("Editor", ObserveOptions::default()).unwrap();
     assert!(again.contains("no change since the last look"), "{again}");
+}
+
+#[test]
+fn a_named_window_with_a_newer_one_in_front_says_so() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    // A dialog opens over the window and becomes the app's main window.
+    engine.platform().world.borrow_mut().second = Some(String::new());
+    let report = engine
+        .act("Editor", Some("Doc"), &steps(&["focus t1"]))
+        .unwrap();
+    assert!(
+        report
+            .contains("# Editor has a newer window in front, \"Doc 2\"; steps here may do nothing"),
+        "{report}"
+    );
+}
+
+#[test]
+fn a_dialog_that_closes_as_the_next_window_opens_is_followed_there() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().closes_on_save = true;
+    engine.platform().world.borrow_mut().reopens = true;
+    engine.platform().world.borrow_mut().renamed = true;
+    let report = engine
+        .act("Editor", Some("Doc"), &steps(&["click b1"]))
+        .unwrap();
+    assert!(
+        report.contains("# window \"Doc\" closed and window \"Next\" opened; this is the new one")
+            && report.contains("t1 field \"Name\"")
+            && !report.contains("is gone"),
+        "{report}"
+    );
 }
 
 #[test]

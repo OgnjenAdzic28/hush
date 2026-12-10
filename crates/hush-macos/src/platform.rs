@@ -277,7 +277,18 @@ impl Platform for MacPlatform {
             .nodes
             .first()
             .is_some_and(|root| root.role == Role::Window);
-        if !is_window && !on_server(window) {
+        // GTK hides a dialog it is done with instead of destroying it, so
+        // the server still lists it: an element with no role and nothing in
+        // it, for a window that isn't on any screen, is gone too. GnuCash's
+        // "Save changes" dialog read that way after its answer.
+        let empty = snapshot.nodes.len() <= 1
+            && snapshot
+                .nodes
+                .first()
+                .is_none_or(|root| root.role == Role::Other);
+        if (!is_window && !on_server(window, crate::server::Which::All))
+            || (empty && !on_server(window, crate::server::Which::OnScreen))
+        {
             lock(&self.windows).remove(&window.id);
             return Err(Error::Stale(format!("window \"{}\" is gone", window.title)));
         }
@@ -514,9 +525,9 @@ fn needs_key_window<H>(op: &Op<'_, H>) -> bool {
     )
 }
 
-/// Whether the window server still has the window.
-fn on_server(window: &WindowInfo) -> bool {
-    crate::server::windows(crate::server::Which::All)
+/// Whether the window server still has the window, anywhere or on a screen.
+fn on_server(window: &WindowInfo, which: crate::server::Which) -> bool {
+    crate::server::windows(which)
         .iter()
         .any(|w| u64::from(w.id) == window.id)
 }
