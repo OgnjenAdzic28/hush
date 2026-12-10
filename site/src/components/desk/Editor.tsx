@@ -53,9 +53,9 @@ export function Editor(rig: Rig) {
   const lines = CODE.slice(0, n).split('\n')
   return (
     <>
-      <Win title="pricing.tsx" tag={<Tag you>you · in front</Tag>} delay={0.45} className="left-[21%] top-[54%] z-20 h-[36%] w-[46%] shadow-[0_0_0_.5px_rgba(17,17,20,.2),0_3cqw_6cqw_-1.5cqw_rgba(30,20,60,.35)]">
-        <div ref={body} className="flex h-full py-[1.4cqw] font-mono text-[1.2cqw] leading-[1.75] text-[#2b2a33]">
-          <div className="w-[3.6cqw] shrink-0 select-none pr-[1cqw] text-right text-[#b9b6bf]">
+      <Win title="pricing.tsx" tag={<Tag you>you · in front</Tag>} delay={0.45} className="left-[21%] top-[54%] z-20 h-[36%] w-[46%] shadow-[0_0_0_.5px_rgba(17,17,20,.2),0_3cqw_6cqw_-1.5cqw_rgba(0,0,0,.35)]">
+        <div ref={body} className="flex h-full py-[1.4cqw] font-mono text-[1.2cqw] leading-[1.75] text-[#2b2a28]">
+          <div className="w-[3.6cqw] shrink-0 select-none pr-[1cqw] text-right text-[#bbb8b1]">
             {CODE.split('\n').map((_, i) => <div key={i}>{i + 1}</div>)}
           </div>
           <div className="whitespace-pre">

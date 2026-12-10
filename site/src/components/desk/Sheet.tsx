@@ -1,33 +1,36 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Cursor, Money, Tag, Typed, Win, jitter, ms, usePilot, useScript, type Rig } from './kit'
 
 const cell = 'flex h-[2.7cqw] items-center border-b border-r border-[#ecebe6] px-[.9cqw]'
-const ROWS = [['Hosting', 48], ['Domain', 0], ['Design', 120], ['Coffee', 36]] as const
+const gutter = `${cell} justify-center bg-[#f5f4f1] text-[.95cqw] text-[#8a8781]`
+const ROWS = [['Taxi to airport', 38.2], ['Hotel, 2 nights', 212], ['Team lunch', 64.5], ['Figma', 15]] as const
+const fmt = (v: number) => v.toFixed(2)
 
-/** Agent 3 fills in a budget, and the total keeps up. */
+/** Agent 3 turns the receipts folder into an expense report, then exports it to the desktop. */
 export function Sheet(rig: Rig) {
   const p = usePilot(rig.screen, [82, 30])
   const cells = useRef<(HTMLDivElement | null)[]>([])
-  const [vals, setVals] = useState<string[]>(() => ROWS.map(([, v]) => (rig.reduce ? String(v) : '')))
+  const [vals, setVals] = useState<string[]>(() => ROWS.map(([, v]) => (rig.reduce ? fmt(v) : '')))
   const [done, setDone] = useState(rig.reduce ? ROWS.length : 0)
   const [active, setActive] = useState(-1)
+  const [exports, setExports] = useState(rig.reduce ? 1 : 0)
   const total = ROWS.slice(0, done).reduce((s, [, v]) => s + v, 0)
 
   useScript(async pause => {
     await pause(3000)
     for (;;) {
-      rig.log(3, 'observe Budget', ms(19))
-      await pause(400)
+      rig.log(3, 'observe Finder "Receipts"', ms(26))
+      await pause(500)
       for (const [i, [, v]] of ROWS.entries()) {
         await p.moveTo(cells.current[i] ?? null, 0.7, 0.5, 1.3)
         await p.click()
         setActive(i)
-        rig.log(3, `type b${i + 2} "${v}" key return`, ms(22))
-        const s = String(v)
+        const s = fmt(v)
+        rig.log(3, `type b${i + 2} "${s}" key return`, ms(22))
         for (let n = 1; n <= s.length; n++) {
           setVals(vs => vs.map((x, j) => (j === i ? s.slice(0, n) : x)))
-          await pause(jitter(120))
+          await pause(jitter(100))
         }
         await pause(180)
         setDone(i + 1)
@@ -35,7 +38,11 @@ export function Sheet(rig: Rig) {
       }
       setActive(-1)
       await p.moveTo(cells.current[ROWS.length] ?? null, 0.3, 0.5, 0.8)
-      await pause(3600)
+      await pause(900)
+      rig.log(3, 'menu File > Export as PDF', ms(34))
+      await pause(500)
+      setExports(n => n + 1)
+      await pause(4200)
       rig.log(3, 'key delete b2:b5', ms(16))
       setVals(ROWS.map(() => '')); setDone(0)
       await pause(900)
@@ -44,12 +51,12 @@ export function Sheet(rig: Rig) {
 
   return (
     <>
-      <Win title="Budget" tag={<Tag>agent 3</Tag>} delay={0.35} className="left-[62.5%] top-[11%] w-[34%]">
-        <div className="grid grid-cols-[2.4cqw_1fr_1fr] text-[1.15cqw] text-[#2b2a33]">
-          {['', 'A', 'B'].map((h, i) => <div key={i} className={`${cell.replace('h-[2.7cqw]', 'h-[2.1cqw]')} justify-center bg-[#f5f4f1] text-[.95cqw] text-[#8a8892]`}>{h}</div>)}
-          <div className={`${cell} justify-center bg-[#f5f4f1] text-[.95cqw] text-[#8a8892]`}>1</div>
-          <div className={`${cell} font-semibold`}>Item</div>
-          <div className={`${cell} justify-end font-semibold`}>Cost</div>
+      <Win title="Expenses Dec.xlsx" tag={<Tag>agent 3</Tag>} delay={0.35} className="left-[62.5%] top-[11%] w-[34%]">
+        <div className="grid grid-cols-[2.4cqw_1.7fr_1fr] text-[1.15cqw] text-[#2b2a28]">
+          {['', 'A', 'B'].map((h, i) => <div key={i} className={gutter.replace('h-[2.7cqw]', 'h-[2.1cqw]')}>{h}</div>)}
+          <div className={gutter}>1</div>
+          <div className={`${cell} font-semibold`}>Receipt</div>
+          <div className={`${cell} justify-end font-semibold`}>Amount</div>
           {ROWS.map(([name], i) => (
             <Row key={name} n={i + 2} name={name}>
               <div ref={el => { cells.current[i] = el }} className={`${cell} relative justify-end tabular-nums`}>
@@ -58,16 +65,35 @@ export function Sheet(rig: Rig) {
               </div>
             </Row>
           ))}
-          <div className={`${cell} justify-center bg-[#f5f4f1] text-[.95cqw] text-[#8a8892]`}>6</div>
+          <div className={gutter}>6</div>
           <div className={`${cell} font-semibold`}>Total</div>
           <div ref={el => { cells.current[ROWS.length] = el }} className={`${cell} justify-end font-semibold tabular-nums`}>
             <Money value={total} />
           </div>
         </div>
-        <div className="flex items-center gap-[.6cqw] px-[.9cqw] py-[.6cqw] font-mono text-[.95cqw] text-[#8a8892]">
+        <div className="flex items-center gap-[.6cqw] px-[.9cqw] py-[.6cqw] font-mono text-[.95cqw] text-[#8a8781]">
           <span className="rounded-[.3cqw] bg-[#f0eee9] px-[.5cqw]">fx</span> =SUM(B2:B5)
         </div>
       </Win>
+
+      {/* The exported report lands on the desktop, and bounces again on every later export. */}
+      <AnimatePresence>
+        {exports > 0 && (
+          <motion.div
+            key={exports}
+            initial={exports === 1 ? { y: -24, scale: 0.5, opacity: 0, filter: 'blur(6px)' } : { y: -6, scale: 0.92 }}
+            animate={{ y: 0, scale: 1, opacity: 1, filter: 'blur(0px)' }}
+            transition={{ type: 'spring', stiffness: 380, damping: 15, opacity: { duration: 0.2 }, filter: { duration: 0.3 } }}
+            className="absolute left-[6.5%] top-[57%] flex w-[9cqw] flex-col items-center gap-[.5cqw]"
+          >
+            <span className="relative block h-[5.4cqw] w-[4.3cqw] rounded-[.5cqw] bg-white shadow-[0_0_0_.5px_rgba(17,17,20,.15),0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]">
+              {[24, 38, 52].map(t => <span key={t} className="absolute left-[18%] h-[.35cqw] w-[64%] rounded-full bg-[#e2dfd7]" style={{ top: `${t}%` }} />)}
+              <span className="absolute bottom-[10%] left-[18%] rounded-[.2cqw] bg-ink px-[.3cqw] text-[.65cqw] font-semibold leading-[1.4] text-white">PDF</span>
+            </span>
+            <span className="whitespace-nowrap rounded-[.4cqw] bg-white/70 px-[.5cqw] text-[1cqw] font-medium text-[#2b2a28]">Expenses Dec.pdf</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <Cursor pilot={p} label="agent 3" />
     </>
   )
@@ -76,8 +102,8 @@ export function Sheet(rig: Rig) {
 function Row({ n, name, children }: { n: number; name: string; children: ReactNode }) {
   return (
     <>
-      <div className={`${cell} justify-center bg-[#f5f4f1] text-[.95cqw] text-[#8a8892]`}>{n}</div>
-      <div className={cell}>{name}</div>
+      <div className={gutter}>{n}</div>
+      <div className={`${cell} min-w-0`}><span className="truncate">{name}</span></div>
       {children}
     </>
   )

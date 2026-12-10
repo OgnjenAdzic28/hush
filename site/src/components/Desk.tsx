@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react'
 import { Mascot } from './Mascot'
-import { Calc } from './desk/Calc'
+import { Calendar } from './desk/Calendar'
 import { Editor } from './desk/Editor'
-import { Notes } from './desk/Notes'
+import { Mail } from './desk/Mail'
 import { Sheet } from './desk/Sheet'
 import type { Rig } from './desk/kit'
 
 type Call = { id: number; agent: number; text: string; ms: number }
 
 const SEED: Call[] = [
-  { id: -5, agent: 1, text: 'open Standup.rtf', ms: 41 },
-  { id: -4, agent: 3, text: 'open Budget', ms: 37 },
-  { id: -3, agent: 2, text: 'observe Calculator', ms: 14 },
-  { id: -2, agent: 3, text: 'observe Budget', ms: 19 },
-  { id: -1, agent: 1, text: 'observe Notes', ms: 22 },
+  { id: -5, agent: 1, text: 'open Mail', ms: 41 },
+  { id: -4, agent: 3, text: 'open Expenses Dec.xlsx', ms: 37 },
+  { id: -3, agent: 2, text: 'open Calendar', ms: 33 },
+  { id: -2, agent: 3, text: 'observe Finder "Receipts"', ms: 24 },
+  { id: -1, agent: 1, text: 'observe Mail', ms: 22 },
 ]
 
 /** A live desktop: three agents each drive an app in the background while you keep typing in front. */
@@ -41,8 +41,8 @@ export function Desk() {
       <Menubar total={total} />
       <div ref={screen} className="relative aspect-[16/11] w-full min-[1081px]:aspect-auto min-[1081px]:self-stretch">
         <Folder />
-        <Notes {...rig} />
-        <Calc {...rig} />
+        <Mail {...rig} />
+        <Calendar {...rig} />
         <Sheet {...rig} />
         <Editor {...rig} />
         <Hud calls={calls} total={total} />
@@ -62,7 +62,7 @@ function Menubar({ total }: { total: number }) {
   }, [])
   const clock = now.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
   return (
-    <div className="absolute inset-x-0 top-0 z-30 flex h-[2.6cqw] items-center gap-[1.6cqw] bg-white/55 px-[1.8cqw] text-[1.1cqw] text-[#3b3a42] backdrop-blur-md">
+    <div className="absolute inset-x-0 top-0 z-30 flex h-[2.6cqw] items-center gap-[1.6cqw] bg-white/55 px-[1.8cqw] text-[1.1cqw] text-[#3c3b38] backdrop-blur-md">
       {/* The front app never changes, which is the whole point. */}
       <b className="font-semibold text-ink">Editor</b>
       {['File', 'Edit', 'View', 'Window'].map(m => <span key={m}>{m}</span>)}
@@ -70,7 +70,7 @@ function Menubar({ total }: { total: number }) {
         <motion.span key={total} initial={{ scale: 1.3 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} className="flex">
           <Mascot className="h-[1.45cqw] w-[1.35cqw] text-ink" eye="#efece6" />
         </motion.span>
-        <span className="text-[#6e6b78]">3 agents</span>
+        <span className="text-[#6f6c66]">3 agents</span>
       </span>
       <span className="tabular-nums">{clock}</span>
     </div>
@@ -89,9 +89,9 @@ function Folder() {
     <motion.div {...enter(0.1)} className="absolute left-[6.5%] top-[76%] flex w-[9cqw] flex-col items-center gap-[.5cqw]">
       <span className="relative block h-[4.2cqw] w-[5.4cqw]">
         <span className="absolute left-0 top-0 h-[1.2cqw] w-[2.4cqw] rounded-t-[.5cqw] bg-[#b9b2a4]" />
-        <span className="absolute inset-x-0 bottom-0 top-[.7cqw] rounded-[.5cqw] bg-[#c9c2b4] shadow-[0_.6cqw_1.2cqw_-.4cqw_rgba(30,20,60,.25)]" />
+        <span className="absolute inset-x-0 bottom-0 top-[.7cqw] rounded-[.5cqw] bg-[#c9c2b4] shadow-[0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]" />
       </span>
-      <span className="rounded-[.4cqw] bg-white/70 px-[.5cqw] text-[1cqw] font-medium text-[#2b2a33]">Screenshots</span>
+      <span className="rounded-[.4cqw] bg-white/70 px-[.5cqw] text-[1cqw] font-medium text-[#2b2a28]">Receipts</span>
     </motion.div>
   )
 }
@@ -99,11 +99,11 @@ function Folder() {
 /** The Hush activity panel: every tool call as it lands. */
 function Hud({ calls, total }: { calls: Call[]; total: number }) {
   return (
-    <motion.div {...enter(0.55)} className="absolute left-[70.5%] top-[57%] z-20 w-[26.5%] rounded-[1.2cqw] bg-[#16161a] px-[1.3cqw] pb-[1cqw] pt-[1.1cqw] font-mono text-[1.02cqw] text-[#d2d1d8] shadow-[0_2cqw_5cqw_-1cqw_rgba(17,17,20,.45)]">
+    <motion.div {...enter(0.55)} className="absolute left-[70.5%] top-[57%] z-20 w-[26.5%] rounded-[1.2cqw] bg-[#171716] px-[1.3cqw] pb-[1cqw] pt-[1.1cqw] font-mono text-[1.02cqw] text-[#d4d2cc] shadow-[0_2cqw_5cqw_-1cqw_rgba(17,17,20,.45)]">
       <div className="mb-[.7cqw] flex items-center gap-[.6cqw] border-b border-white/10 pb-[.9cqw] font-sans">
-        <Mascot className="h-[1.5cqw] w-[1.4cqw] text-white" eye="#16161a" />
+        <Mascot className="h-[1.5cqw] w-[1.4cqw] text-white" eye="#171716" />
         <span className="text-[1.3cqw] font-semibold tracking-[-0.04em] text-white">hush</span>
-        <span className="ml-auto flex items-center gap-[.4cqw] text-[1cqw] text-[#8c8998]">
+        <span className="ml-auto flex items-center gap-[.4cqw] text-[1cqw] text-[#8d8a83]">
           <span className="size-[.55cqw] animate-pulse rounded-full bg-[#5aa45a]" />live
         </span>
       </div>
@@ -119,14 +119,14 @@ function Hud({ calls, total }: { calls: Call[]; total: number }) {
               transition={{ type: 'spring', stiffness: 380, damping: 32, filter: { duration: 0.3 } }}
               className="flex h-[1.9cqw] shrink-0 items-center gap-[.7cqw]"
             >
-              <span className="text-[#8c8998]">a{c.agent}</span>
+              <span className="text-[#8d8a83]">a{c.agent}</span>
               <span className="min-w-0 truncate">{c.text}</span>
               <span className="ml-auto shrink-0 text-[#9fd48f] tabular-nums">{c.ms} ms</span>
             </motion.li>
           ))}
         </AnimatePresence>
       </ul>
-      <div className="mt-[.7cqw] flex justify-between border-t border-white/10 pt-[.8cqw] text-[.95cqw] text-[#8c8998]">
+      <div className="mt-[.7cqw] flex justify-between border-t border-white/10 pt-[.8cqw] text-[.95cqw] text-[#8d8a83]">
         <span className="tabular-nums">{total.toLocaleString('en-US')} calls</span>
         <span>0 focus steals</span>
       </div>

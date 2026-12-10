@@ -55,7 +55,7 @@ function Piano() {
                 <motion.button
                   aria-label={`Note ${bk.toUpperCase()}`}
                   onPointerDown={() => press(bk, bhz)}
-                  animate={down[bk] ? { y: 3, boxShadow: '0 1px 0 #000', backgroundColor: '#3a393f' } : { y: 0, boxShadow: '0 4px 0 #000', backgroundColor: '#111114' }}
+                  animate={down[bk] ? { y: 3, boxShadow: '0 1px 0 #000', backgroundColor: '#3b3a37' } : { y: 0, boxShadow: '0 4px 0 #000', backgroundColor: '#111114' }}
                   transition={{ type: 'spring', stiffness: 900, damping: 30 }}
                   className="absolute -right-[17px] outline-none focus-visible:ring-2 focus-visible:ring-ink top-0 z-10 h-[60%] w-[34px] rounded-b-[7px] max-sm:-right-[11px] max-sm:w-[22px]"
                 />
@@ -98,7 +98,7 @@ function Fleet() {
           return (
             <motion.div
               key={a}
-              animate={{ boxShadow: busy ? '0 0 0 1px rgba(109,74,255,.38)' : '0 0 0 1px #e6e3dc' }}
+              animate={{ boxShadow: busy ? '0 0 0 1px rgba(17,17,20,.35)' : '0 0 0 1px #e6e3dc' }}
               className="flex aspect-[1/.95] flex-col justify-between rounded-xl bg-white p-3 max-sm:aspect-auto max-sm:flex-row max-sm:items-center max-sm:px-3 max-sm:py-2.5"
             >
               <b className="text-[13px] font-medium">{a}</b>

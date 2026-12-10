@@ -24,7 +24,7 @@ type Variant = 'dark' | 'soft' | 'soft-dark'
 const variants: Record<Variant, string> = {
   dark: 'bg-ink text-white hover:bg-black',
   soft: 'bg-paper-2 text-ink hover:bg-[#e0ddd4]',
-  'soft-dark': 'bg-[#26262c] text-[#ecebf0] hover:bg-[#303037]',
+  'soft-dark': 'bg-[#272725] text-[#edece8] hover:bg-[#31312e]',
 }
 const sizes = { sm: 'h-9 px-4 text-sm', md: 'h-11 px-5 text-base', lg: 'h-14 px-7 text-[19px]' }
 
@@ -80,14 +80,14 @@ export function CopyButton({ text, label = 'Copy', className = '', icon }: { tex
 
 const segClass: Record<Seg[0], string> = {
   '': '',
-  c: 'text-[#6f6d78]',
+  c: 'text-[#6f6c66]',
   r: 'text-white',
   s: 'text-[#e6c98a]',
   add: 'text-[#9fd48f]',
   chg: 'text-[#f0b46b]',
   h: 'text-white font-medium',
-  f: 'text-[#cbcad1]',
-  d: 'text-[#6f6d78]',
+  f: 'text-[#cccac4]',
+  d: 'text-[#6f6c66]',
 }
 
 export function Segs({ line }: { line: Line }) {
