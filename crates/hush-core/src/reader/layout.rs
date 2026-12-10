@@ -17,17 +17,29 @@ const CUT: usize = 3;
 
 /// Which cells hold text that is cut off, from each one's margins left and
 /// right. A cell that fits keeps the table's padding on the side its text is
-/// aligned to, so the smaller of a cell's two margins is that padding, and
-/// the middle one of those across the table is the table's. Text that is cut
-/// off starts at the padding on the left and runs into it on the right.
+/// aligned to, so the smaller of a cell's two margins is that padding. Cells
+/// that fit agree on it to a pixel, while centered text and text that is cut
+/// off each have their own, so the table's padding is the smaller margin
+/// most cells share. Text that is cut off starts at the padding on the left
+/// and runs into it on the right.
 fn cut_off(margins: &[Option<(usize, usize)>]) -> Vec<bool> {
-    let mut smaller: Vec<usize> = margins
+    let smaller: Vec<usize> = margins
         .iter()
         .flatten()
         .map(|&(left, right)| left.min(right))
         .collect();
-    smaller.sort_unstable();
-    let padding = smaller.get(smaller.len() / 2).copied().unwrap_or(0);
+    let shared = |padding: usize| {
+        smaller
+            .iter()
+            .filter(|&&margin| margin == padding || margin == padding + 1)
+            .count()
+    };
+    // The larger of two equally common ones: cut-off text has the smaller.
+    let padding = smaller
+        .iter()
+        .copied()
+        .max_by_key(|&margin| (shared(margin), margin))
+        .unwrap_or(0);
     margins
         .iter()
         .map(|cell| cell.is_some_and(|(left, right)| right + CUT <= padding && left <= padding + 2))
@@ -242,6 +254,18 @@ mod tests {
         // A grid of right-aligned amounts in wide columns: none is cut off.
         let amounts = [Some((40, 10)), Some((52, 10)), Some((31, 9))];
         assert_eq!(cut_off(&amounts), [false, false, false]);
+        // Centered marks and words have wide margins on both sides; they
+        // don't raise the padding the left-aligned text is held to.
+        let centered = [
+            Some((30, 31)),
+            Some((24, 25)),
+            Some((40, 41)),
+            Some((18, 19)),
+            Some((8, 40)),
+            Some((8, 22)),
+            Some((9, 55)),
+        ];
+        assert_eq!(cut_off(&centered), [false; 7]);
         // Most cells cut off: the padding can't be told, so none is marked.
         let narrow = [Some((10, 5)), Some((10, 5)), Some((10, 5))];
         assert_eq!(cut_off(&narrow), [false, false, false]);
