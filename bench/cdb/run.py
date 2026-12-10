@@ -24,6 +24,7 @@ It reads the bench from a Cua checkout (FSL-1.1-MIT, not copied here):
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import importlib.util
 import json
@@ -440,6 +441,19 @@ def remembered_displays() -> int | None:
         return None
 
 
+def footprint_mb(pid: int) -> float:
+    """The memory macOS charges to a process (Activity Monitor's Memory column). Resident size
+    won't do: it counts the reclaimable picture cache Apple's text recognition maps into the
+    Hush host, which read as 1,057 MB when the host's footprint was 27 MB."""
+    usage = (ctypes.c_uint64 * 64)()  # rusage_info_v2 and room to spare
+    if _LIBPROC.proc_pid_rusage(pid, 2, ctypes.byref(usage)) != 0:
+        return 0.0
+    return usage[9] / (1024 * 1024)  # ri_phys_footprint, after the 16-byte uuid and 7 counters
+
+
+_LIBPROC = ctypes.CDLL("/usr/lib/libproc.dylib")
+
+
 class Watchdog:
     """Samples the Mac's resources every few seconds while a trial runs, and ends the trial when
     Hush or the system it leans on stays past a limit: a trial must never make the owner's Mac
@@ -448,11 +462,11 @@ class Watchdog:
     EVERY = 5.0
     # Over the limit for this many samples in a row (15 s) trips it: a launch spikes briefly.
     SUSTAINED = 3
-    LIMITS = {"hush_cpu": 150.0, "colorsync_cpu": 150.0, "hush_rss_mb": 2048.0}
+    LIMITS = {"hush_cpu": 150.0, "colorsync_cpu": 150.0, "hush_mem_mb": 2048.0}
 
     def __init__(self, hush: Path):
         self.hush = str(hush)
-        self.peaks = {"hush_cpu": 0.0, "hush_rss_mb": 0.0, "colorsync_cpu": 0.0,
+        self.peaks = {"hush_cpu": 0.0, "hush_mem_mb": 0.0, "colorsync_cpu": 0.0,
                       "windowserver_cpu": 0.0, "load": 0.0}
         self.over = {name: 0 for name in self.LIMITS}
         self.tripped: str | None = None
@@ -465,17 +479,17 @@ class Watchdog:
         self._thread.start()
 
     def sample(self) -> dict:
-        listed = subprocess.run(["/bin/ps", "-Ao", "pcpu=,rss=,command="], capture_output=True,
+        listed = subprocess.run(["/bin/ps", "-Ao", "pcpu=,pid=,command="], capture_output=True,
                                 text=True).stdout
-        now = {"hush_cpu": 0.0, "hush_rss_mb": 0.0, "colorsync_cpu": 0.0, "windowserver_cpu": 0.0}
+        now = {"hush_cpu": 0.0, "hush_mem_mb": 0.0, "colorsync_cpu": 0.0, "windowserver_cpu": 0.0}
         for line in listed.splitlines():
             parts = line.split(None, 2)
             if len(parts) < 3:
                 continue
-            cpu, rss, command = float(parts[0]), float(parts[1]) / 1024, parts[2]
+            cpu, pid, command = float(parts[0]), int(parts[1]), parts[2]
             if command.startswith(self.hush):
                 now["hush_cpu"] += cpu
-                now["hush_rss_mb"] += rss
+                now["hush_mem_mb"] += footprint_mb(pid)
             elif "colorsync" in command:
                 now["colorsync_cpu"] += cpu
             elif "/WindowServer" in command.split(" ", 1)[0]:
