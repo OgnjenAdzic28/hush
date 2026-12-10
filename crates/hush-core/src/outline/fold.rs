@@ -119,11 +119,12 @@ impl<'v> Fold<'v> {
         hidden
     }
 
-    /// Hides the items of long lists that show an empty value and hold
-    /// nothing, as long as others don't: a sheet's blank cells.
+    /// Hides the items of long tables that show an empty value and hold
+    /// nothing, as long as others don't: a sheet's blank cells. Only in
+    /// tables: an empty field in a form is one the agent is there to fill.
     fn drop_empty(&mut self) {
         for container in 0..self.lines.len() {
-            if self.hidden[container] {
+            if self.hidden[container] || !self.is_table(container) {
                 continue;
             }
             let children = self.children(container);
@@ -157,7 +158,7 @@ impl<'v> Fold<'v> {
 
     /// Whether the line is a table, whose items are what the window is for.
     fn is_table(&self, index: usize) -> bool {
-        self.lines[index].head.split(' ').nth(1) == Some("table")
+        self.lines[index].head.split(' ').next() == Some("table")
     }
 
     /// Hides the middle of the longest lists first. With `spare_tables`,
@@ -299,14 +300,15 @@ mod tests {
         );
     }
 
-    /// A spreadsheet window: a toolbar of 300 buttons and a sheet of 35
-    /// rows by 8 columns with its first 7 rows filled.
+    /// A spreadsheet window: a toolbar of 150 buttons (fewer than the
+    /// sheet's filled cells, so the sheet is the longest list) and a sheet of 35
+    /// rows by 8 columns with its first 20 rows filled.
     fn sheet() -> View {
         let mut nodes = vec![
             node(1, Role::Window, "Book", None),
             node(2, Role::Toolbar, "Standard", Some(0)),
         ];
-        for i in 0..300 {
+        for i in 0..150 {
             nodes.push(node(5000 + i, Role::Button, &format!("Tool {i}"), Some(1)));
         }
         let table = nodes.len();
@@ -320,7 +322,7 @@ mod tests {
                     &name,
                     Some(table),
                 );
-                cell.value = Some(if row <= 7 {
+                cell.value = Some(if row <= 20 {
                     format!("v{name}")
                 } else {
                     String::new()
@@ -339,7 +341,7 @@ mod tests {
     #[test]
     fn a_sheets_filled_cells_all_show_and_its_blank_ones_and_toolbar_fold() {
         let text = sheet().render_within(1500);
-        for row in 1..=7 {
+        for row in 1..=20 {
             for column in ["A", "D", "H"] {
                 let cell = format!("field \"{column}{row}\" = \"v{column}{row}\"");
                 assert!(text.contains(&cell), "{cell} missing:\n{text}");
@@ -348,17 +350,51 @@ mod tests {
         assert!(!text.contains("field \"A35\""), "{text}");
         assert!(
             text.contains(
-                "… 224 empty ones not shown; a step can still name one, like field \"A8\""
+                "… 120 empty ones not shown; a step can still name one, like field \"A21\""
             ),
             "{text}"
         );
         assert!(text.contains("toolbar \"Standard\""), "{text}");
-        assert!(!text.contains("Tool 150"), "{text}");
+        assert!(!text.contains("Tool 75"), "{text}");
         assert!(
             crate::approx_tokens(&text) <= 1500,
             "{}",
             crate::approx_tokens(&text)
         );
+    }
+
+    #[test]
+    fn empty_fields_outside_a_table_stay() {
+        let mut nodes = vec![
+            node(1, Role::Window, "Sign up", None),
+            node(2, Role::Group, "Form", Some(0)),
+        ];
+        for i in 0..20 {
+            let mut field = node(10 + i, Role::TextField, &format!("Field {i}"), Some(1));
+            field.value = Some(if i == 0 {
+                "ada@example.com".into()
+            } else {
+                String::new()
+            });
+            nodes.push(field);
+        }
+        nodes.push(node(3, Role::Group, "Products", Some(0)));
+        for i in 0..300 {
+            nodes.push(node(
+                1000 + i,
+                Role::Button,
+                &format!("Product {i}"),
+                Some(22),
+            ));
+        }
+        let view = View::build(
+            &snapshot(nodes),
+            &mut RefTable::default(),
+            &OutlineOptions::default(),
+        )
+        .0;
+        let text = view.render_within(1500);
+        assert!(!text.contains("empty ones not shown"), "{text}");
     }
 
     #[test]
