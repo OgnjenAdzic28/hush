@@ -198,6 +198,9 @@ pub(crate) fn showing(pid: i32) -> bool {
 /// didn't move here, which an app reopens where it last was, goes to the
 /// same place on the main display.
 pub(crate) fn restore(pid: i32, window: &Element) -> Result<()> {
+    // Handed to the user on purpose: `keep_agents_in` leaves this app's
+    // windows where they are from now on.
+    lock(&HANDED).insert(pid);
     let Some(bounds) = in_use() else {
         return Ok(());
     };
@@ -407,6 +410,43 @@ pub(crate) fn agents_windows_opened(pid: i32) {
     thread::spawn(move || take_agents(pid, &Element::application(pid).elements("AXWindows")));
 }
 
+/// An agent's app has windows at `frames`: any that isn't in the lane goes
+/// there now. The app's own word that it opened a window is what usually
+/// brings one in (`window_opened`), but it doesn't always come: LibreOffice's
+/// Open dialog stayed on the user's screen for whole bench trials. This runs
+/// whenever Hush lists the app's windows, which every step does.
+pub(crate) fn keep_agents_in(pid: i32, frames: &[Rect]) {
+    let bounds = in_use();
+    let out = |frame: &Rect| {
+        let at = CGPoint {
+            x: frame.x,
+            y: frame.y,
+        };
+        !bounds.is_some_and(|bounds| within(at, bounds))
+    };
+    if !frames.iter().any(out) || !crate::workspace::is_agents(pid) || lock(&HANDED).contains(&pid)
+    {
+        return;
+    }
+    // One at a time for an app: a window that can't be moved would
+    // otherwise start a thread on every listing.
+    if !lock(&KEEPING).insert(pid) {
+        return;
+    }
+    thread::spawn(move || {
+        take_agents(pid, &Element::application(pid).elements("AXWindows"));
+        lock(&KEEPING).remove(&pid);
+    });
+}
+
+/// Apps with a window an agent handed to the user (`ask`), by pid.
+static HANDED: Mutex<std::collections::BTreeSet<i32>> =
+    Mutex::new(std::collections::BTreeSet::new());
+
+/// Apps whose stray windows are being brought in (see `keep_agents_in`).
+static KEEPING: Mutex<std::collections::BTreeSet<i32>> =
+    Mutex::new(std::collections::BTreeSet::new());
+
 /// How long an app Hush opened may take to show its first window (LibreOffice
 /// takes about 5 s from launch to its document window).
 const FIRST_WINDOW: Duration = Duration::from_secs(15);
@@ -437,9 +477,17 @@ fn take_agents(pid: i32, windows: &[Element]) {
         return;
     };
     // Hiding never activates anything. Through the app, not Accessibility, so
-    // an app slow to answer it is hidden too.
-    if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+    // an app slow to answer it is hidden too. Only while the lane has to be
+    // made: into a lane that is there, the window moves at once, and hiding
+    // the app would take its other windows out of the lane with it.
+    if in_use().is_none()
+        && let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+    {
         app.hide();
+        // `park` shows a hidden app's windows in the lane; asked before the
+        // hide took effect, it left the app hidden (LibreOffice then took no
+        // keys).
+        wait(LIMIT, || apps::is_hidden(pid));
     }
     let _ = park(pid, first, || {
         Ok(Element::application(pid).elements("AXWindows"))

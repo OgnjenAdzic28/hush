@@ -239,6 +239,12 @@ impl Platform for MacPlatform {
             off_space.retain(|(owner, _), _| *owner != pid);
             off_space.extend(known);
         }
+        let frames: Vec<Rect> = listed
+            .iter()
+            .filter(|(info, _)| !info.minimized)
+            .map(|(info, _)| info.frame)
+            .collect();
+        crate::lane::keep_agents_in(pid, &frames);
         let mut cache = lock(&self.windows);
         cache.retain(|_, (owner, _)| *owner != pid);
         Ok(listed
