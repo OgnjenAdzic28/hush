@@ -443,6 +443,110 @@ pub(crate) fn keep_agents_in(pid: i32, frames: &[Rect]) {
     });
 }
 
+/// How long after a step an agent app's windows are watched for one that
+/// opens on the user's screen. LibreOffice's Open dialog came 100 to 200 ms
+/// after its key; nothing measured came later than 300 ms.
+const AFTER_STEP: Duration = Duration::from_millis(400);
+
+/// Windows of `pid` on the user's screens now: on screen and in no lane.
+/// Smaller than a menu item, a window is one of the app's helper surfaces.
+fn strays(pid: i32) -> Vec<u32> {
+    let lane = display::existing().map(display::frame);
+    server::windows(Which::OnScreen)
+        .iter()
+        .filter(|w| w.pid == pid && w.width >= 40.0 && w.height >= 16.0)
+        .filter(|w| {
+            let at = CGPoint {
+                x: w.x + 1.0,
+                y: w.y + 1.0,
+            };
+            !lane.is_some_and(|bounds| within(at, bounds))
+        })
+        .map(|w| w.id)
+        .collect()
+}
+
+/// A step just ran on `pid`: for a moment after it, a window the app opens
+/// on the user's screen is moved to the lane as soon as it shows. Listing
+/// the app's windows brings one in too (`keep_agents_in`), but only when
+/// the next call lists them: the Open dialog showed for 0.2 s that way.
+pub(crate) fn watch_after_step(pid: i32) {
+    if !crate::workspace::is_agents(pid) || lock(&HANDED).contains(&pid) {
+        return;
+    }
+    // One watcher for an app; a step during its watch makes it last longer.
+    let running = lock(&WATCHED)
+        .insert(pid, Instant::now() + AFTER_STEP)
+        .is_some();
+    if running {
+        return;
+    }
+    thread::spawn(move || {
+        // A window that can't be moved isn't asked again and again.
+        let mut refused: Vec<u32> = Vec::new();
+        loop {
+            let out: Vec<u32> = strays(pid)
+                .into_iter()
+                .filter(|id| !refused.contains(id))
+                .collect();
+            if !out.is_empty() {
+                take_agents(pid, &Element::application(pid).elements("AXWindows"));
+                refused.extend(strays(pid));
+            }
+            let mut watched = lock(&WATCHED);
+            if watched
+                .get(&pid)
+                .is_none_or(|until| Instant::now() >= *until)
+            {
+                watched.remove(&pid);
+                return;
+            }
+            drop(watched);
+            // The polling interval: a window shows for about this long. Each
+            // look at the window server's list costs 0.3 ms.
+            thread::sleep(Duration::from_millis(10));
+        }
+    });
+}
+
+/// Apps being watched after a step, by pid, and until when.
+static WATCHED: Mutex<std::collections::BTreeMap<i32, Instant>> =
+    Mutex::new(std::collections::BTreeMap::new());
+
+/// How long a right-click has to put a menu on the user's screen. GnuCash's
+/// came within 60 ms.
+const MENU_SHOWS: Duration = Duration::from_millis(250);
+
+/// A right-click by position just went to `pid`: whether it put a window on
+/// the user's screen that Accessibility doesn't list, so it can't be moved.
+/// GTK opens its context menu at the real pointer, on the user's screen,
+/// where the agent can't use it and the user sees it.
+pub(crate) fn menu_at_the_users_pointer(pid: i32) -> bool {
+    if !crate::workspace::is_agents(pid) {
+        return false;
+    }
+    let mut out = Vec::new();
+    wait(MENU_SHOWS, || {
+        out = strays(pid);
+        !out.is_empty()
+    });
+    if out.is_empty() {
+        return false;
+    }
+    let listed: Vec<u32> = Element::application(pid)
+        .elements("AXWindows")
+        .iter()
+        .filter_map(private::window_id)
+        .collect();
+    out.iter().any(|id| !listed.contains(id))
+}
+
+/// Waits for `pid`'s windows to leave the user's screens, for as long as a
+/// menu takes to close.
+pub(crate) fn wait_out_of_sight(pid: i32) {
+    wait(MENU_SHOWS, || strays(pid).is_empty());
+}
+
 /// Apps with a window an agent handed to the user (`ask`), by pid.
 static HANDED: Mutex<std::collections::BTreeSet<i32>> =
     Mutex::new(std::collections::BTreeSet::new());
