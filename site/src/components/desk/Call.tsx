@@ -31,7 +31,7 @@ export function Call(rig: Rig) {
 
   // Your pointer rests on the call and drifts now and then, like a real hand on a trackpad.
   useScript(async pause => {
-    await pause(1200)
+    await pause(600)
     for (;;) {
       await p.moveTo(grid.current, 0.2 + Math.random() * 0.6, 0.25 + Math.random() * 0.6, 0.45)
       await pause(jitter(3200, 0.5))
@@ -41,7 +41,7 @@ export function Call(rig: Rig) {
   const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   return (
     <>
-      <Win dark title="" tag={<Tag you>you · on a call</Tag>} delay={0.25} className="left-[42.5%] top-[7%] z-20 w-[17.5%]">
+      <Win dark title="" tag={<Tag you>you · on a call</Tag>} delay={0.05} className="left-[42.5%] top-[7%] z-20 w-[17.5%]">
         <div className="flex items-center justify-between px-[.9cqw] pt-[.7cqw] text-[.9cqw]">
           <span className="font-medium text-white">Weekly sync</span>
           <span className="font-mono text-[#8d8a83] tabular-nums">{clock}</span>

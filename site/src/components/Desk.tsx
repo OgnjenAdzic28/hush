@@ -81,12 +81,12 @@ function Menubar({ total }: { total: number }) {
 const enter = (delay: number) => ({
   initial: { opacity: 0, y: 18, scale: 0.965, filter: 'blur(10px)' },
   animate: { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' },
-  transition: { delay, type: 'spring', stiffness: 220, damping: 26, opacity: { delay, duration: 0.5 }, filter: { delay, duration: 0.6 } },
+  transition: { delay, type: 'spring', stiffness: 260, damping: 28, opacity: { delay, duration: 0.35 }, filter: { delay, duration: 0.4 } },
 }) as const
 
 function Folder() {
   return (
-    <motion.div {...enter(0.1)} className="absolute left-[6.5%] top-[76%] flex w-[9cqw] flex-col items-center gap-[.5cqw]">
+    <motion.div {...enter(0.05)} className="absolute left-[6.5%] top-[76%] flex w-[9cqw] flex-col items-center gap-[.5cqw]">
       <span className="relative block h-[4.2cqw] w-[5.4cqw]">
         <span className="absolute left-0 top-0 h-[1.2cqw] w-[2.4cqw] rounded-t-[.5cqw] bg-[#b9b2a4]" />
         <span className="absolute inset-x-0 bottom-0 top-[.7cqw] rounded-[.5cqw] bg-[#c9c2b4] shadow-[0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]" />
@@ -99,7 +99,7 @@ function Folder() {
 /** The Hush activity panel: every tool call as it lands. */
 function Hud({ calls, total }: { calls: Call[]; total: number }) {
   return (
-    <motion.div {...enter(0.55)} className="absolute left-[70.5%] top-[57%] z-20 w-[26.5%] rounded-[1.2cqw] bg-[#171716] px-[1.3cqw] pb-[1cqw] pt-[1.1cqw] font-mono text-[1.02cqw] text-[#d4d2cc] shadow-[0_2cqw_5cqw_-1cqw_rgba(17,17,20,.45)]">
+    <motion.div {...enter(0.2)} className="absolute left-[70.5%] top-[57%] z-20 w-[26.5%] rounded-[1.2cqw] bg-[#171716] px-[1.3cqw] pb-[1cqw] pt-[1.1cqw] font-mono text-[1.02cqw] text-[#d4d2cc] shadow-[0_2cqw_5cqw_-1cqw_rgba(17,17,20,.45)]">
       <div className="mb-[.7cqw] flex items-center gap-[.6cqw] border-b border-white/10 pb-[.9cqw] font-sans">
         <Mascot className="h-[1.5cqw] w-[1.4cqw] text-white" eye="#171716" />
         <span className="text-[1.3cqw] font-semibold tracking-[-0.04em] text-white">hush</span>

@@ -18,10 +18,10 @@ export function Sheet(rig: Rig) {
   const total = ROWS.slice(0, done).reduce((s, [, v]) => s + v, 0)
 
   useScript(async pause => {
-    await pause(3000)
+    await pause(650)
     for (;;) {
       rig.log(3, 'observe Finder "Receipts"', ms(26))
-      await pause(500)
+      await pause(250)
       for (const [i, [, v]] of ROWS.entries()) {
         await p.moveTo(cells.current[i] ?? null, 0.7, 0.5, 1.3)
         await p.click()
@@ -34,24 +34,28 @@ export function Sheet(rig: Rig) {
         }
         await pause(180)
         setDone(i + 1)
-        await pause(jitter(500))
+        await pause(jitter(300))
       }
       setActive(-1)
       await p.moveTo(cells.current[ROWS.length] ?? null, 0.3, 0.5, 0.8)
-      await pause(900)
-      rig.log(3, 'menu File > Export as PDF', ms(34))
       await pause(500)
+      rig.log(3, 'menu File > Export as PDF', ms(34))
+      await pause(300)
       setExports(n => n + 1)
-      await pause(4200)
+      await pause(2200)
       rig.log(3, 'key delete b2:b5', ms(16))
-      setVals(ROWS.map(() => '')); setDone(0)
-      await pause(900)
+      // Clear bottom-up, a row at a time, so the reset reads as the agent's own action.
+      for (let i = ROWS.length - 1; i >= 0; i--) {
+        setVals(vs => vs.map((x, j) => (j === i ? '' : x))); setDone(i)
+        await pause(90)
+      }
+      await pause(400)
     }
   }, rig)
 
   return (
     <>
-      <Win title="Expenses Dec.xlsx" tag={<Tag>agent 3</Tag>} delay={0.35} className="left-[62.5%] top-[11%] w-[34%]">
+      <Win title="Expenses Dec.xlsx" tag={<Tag>agent 3</Tag>} delay={0.1} className="left-[62.5%] top-[11%] w-[34%]">
         <div className="grid grid-cols-[2.4cqw_1.7fr_1fr] text-[1.15cqw] text-[#2b2a28]">
           {['', 'A', 'B'].map((h, i) => <div key={i} className={gutter.replace('h-[2.7cqw]', 'h-[2.1cqw]')}>{h}</div>)}
           <div className={gutter}>1</div>

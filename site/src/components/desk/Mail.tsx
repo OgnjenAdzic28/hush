@@ -34,11 +34,11 @@ export function Mail(rig: Rig) {
   const t = THREADS[at]
 
   useScript(async pause => {
-    await pause(1300)
+    await pause(250)
     for (let i = 0; ; i = (i + 1) % THREADS.length) {
       setAt(i); setDraft(''); setSent(false)
       rig.log(1, 'observe Browser "Inbox"', ms(22))
-      await pause(1400)
+      await pause(i === 0 ? 350 : 800)
       await p.moveTo(box.current, 0.3, 0.45)
       await p.click()
       setWriting(true)
@@ -46,20 +46,20 @@ export function Mail(rig: Rig) {
       rig.log(1, `type t4 "${text.slice(0, 18)}…"`, ms(19))
       for (let n = 1; n <= text.length; n++) { setDraft(text.slice(0, n)); await pause(jitter(46)) }
       setWriting(false)
-      await pause(450)
+      await pause(300)
       await p.moveTo(send.current)
       await p.click()
       setPressed(true); await pause(130); setPressed(false)
       setSent(true)
       rig.log(1, 'click "Send"', ms(13))
       await p.moveTo(box.current, 0.85, 0.2, 0.7)
-      await pause(3200)
+      await pause(1800)
     }
   }, rig)
 
   return (
     <>
-      <Win title="Inbox" url="mail.acme.co" tag={<Tag>agent 1</Tag>} delay={0.15} className="left-[3%] top-[8%] h-[40%] w-[37%]">
+      <Win title="Inbox" url="mail.acme.co" tag={<Tag>agent 1</Tag>} delay={0} className="left-[3%] top-[8%] h-[40%] w-[37%]">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
             key={at}

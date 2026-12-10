@@ -33,7 +33,7 @@ export function useScript(script: (pause: (ms: number) => Promise<void>) => Prom
     let on = true
     const pause = async (ms: number) => {
       await sleep(ms)
-      while (on && !live.current) await sleep(200)
+      while (on && !live.current) await sleep(50)
       if (!on) throw STOP
     }
     run.current(pause).catch(e => { if (e !== STOP) console.error(e) })
@@ -137,7 +137,7 @@ export function Win({ title, url, tag, dark = false, delay = 0, className = '', 
     <motion.div
       initial={{ opacity: 0, y: 18, scale: 0.965, filter: 'blur(10px)' }}
       animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-      transition={{ delay, type: 'spring', stiffness: 220, damping: 26, opacity: { delay, duration: 0.5 }, filter: { delay, duration: 0.6 } }}
+      transition={{ delay, type: 'spring', stiffness: 260, damping: 28, opacity: { delay, duration: 0.35 }, filter: { delay, duration: 0.4 } }}
       className={`win ${dark ? 'dark' : ''} ${className}`}
     >
       <div className="titlebar">

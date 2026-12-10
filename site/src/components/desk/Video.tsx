@@ -47,10 +47,10 @@ export function Video(rig: Rig) {
   const shot = clips.find(c => at >= c.from && at < c.to) ?? clips[clips.length - 1]
 
   useScript(async pause => {
-    await pause(2600)
+    await pause(450)
     for (;;) {
       rig.log(2, 'observe "Launch teaser"', ms(28))
-      await pause(700)
+      await pause(250)
       // Drag the b-roll from the media bin onto the end of the timeline.
       await p.moveTo(bin.current, 0.5, 0.82)
       await p.click()
@@ -59,7 +59,7 @@ export function Video(rig: Rig) {
       await p.moveTo(track.current, 0.66, 0.5, 0.75)
       setCarry(false)
       setClips([...BASE, BROLL])
-      await pause(700)
+      await pause(400)
       // Trim its tail.
       await p.moveTo(track.current, 0.855, 0.5, 1.4)
       await p.click()
@@ -92,18 +92,18 @@ export function Video(rig: Rig) {
       rig.log(2, 'click "Export"', ms(14))
       await tween(0, 100, { duration: 2.4, ease: [0.4, 0, 0.6, 1], onUpdate: v => setProgress(Math.round(v)) })
       await p.moveTo(viewer.current, 0.85, 0.3, 0.7)
-      await pause(3600)
+      await pause(2000)
       // Reset for the next pass.
       setProgress(-1); setTitle(''); setTitleClip(false); setClips(BASE)
       head.set(0); setAt(0)
-      await pause(900)
+      await pause(500)
     }
   }, rig)
 
   const showTitle = title && (!playing || at < 24)
   return (
     <>
-      <Win dark title="Launch teaser" tag={<Tag>agent 2</Tag>} delay={0.45} className="left-[21%] top-[54%] h-[36%] w-[46%]">
+      <Win dark title="Launch teaser" tag={<Tag>agent 2</Tag>} delay={0.15} className="left-[21%] top-[54%] h-[36%] w-[46%]">
         <div className="flex h-[calc(100%-3cqw)] flex-col gap-[.8cqw] p-[.9cqw] text-[#d4d2cc]">
           <div className="flex min-h-0 flex-1 gap-[.9cqw]">
             {/* Viewer */}
