@@ -15,7 +15,10 @@ use crate::refs::Ref;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Locator {
-    pub role: Role,
+    /// `None` matches an element of any role by its name: what an agent
+    /// writes when it names a thing without saying what it is, as in
+    /// `click Discard Transaction`.
+    pub role: Option<Role>,
     /// `None` matches every element of the role, so it needs `nth` unless
     /// there is only one.
     pub name: Option<String>,
@@ -61,7 +64,27 @@ impl Locator {
             None if nth.is_some() => None,
             None => return None,
         };
-        Some((Locator { role, name, nth }, rest.trim_start()))
+        Some((
+            Locator {
+                role: Some(role),
+                name,
+                nth,
+            },
+            rest.trim_start(),
+        ))
+    }
+
+    /// The locator for whatever is called `name`, of any role.
+    pub fn named(name: &str) -> Locator {
+        Locator {
+            role: None,
+            name: Some(name.to_owned()),
+            nth: None,
+        }
+    }
+
+    fn takes(&self, role: Role) -> bool {
+        self.role.is_none_or(|wanted| wanted == role)
     }
 
     /// The one line this locator names.
@@ -72,7 +95,8 @@ impl Locator {
                 lines
                     .iter()
                     .filter(|line| {
-                        split_head(&line.head).is_some_and(|(role, _)| role == self.role)
+                        self.role.is_some()
+                            && split_head(&line.head).is_some_and(|(role, _)| self.takes(role))
                     })
                     .take(8)
                     .map(|line| format!("{} {}", line.r, line.head))
@@ -90,7 +114,7 @@ impl Locator {
         let line = lines.iter().find(|line| line.r == r)?;
         let (role, name) = split_head(&line.head)?;
         let mut locator = Locator {
-            role,
+            role: Some(role),
             name: (!name.is_empty()).then(|| name.trim_end_matches('…').to_owned()),
             nth: None,
         };
@@ -110,7 +134,7 @@ impl Locator {
             .iter()
             .filter_map(|line| {
                 let (role, name) = split_head(&line.head)?;
-                (role == self.role).then_some((line.r, name))
+                self.takes(role).then_some((line.r, name))
             })
             .collect();
         let Some(wanted) = &self.name else {
@@ -144,12 +168,14 @@ impl Locator {
 
 impl fmt::Display for Locator {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.role.word())?;
+        if let Some(role) = self.role {
+            f.write_str(role.word())?;
+        }
         if let Some(n) = self.nth {
             write!(f, "[{n}]")?;
         }
         if let Some(name) = &self.name {
-            f.write_str(" \"")?;
+            f.write_str(if self.role.is_some() { " \"" } else { "\"" })?;
             for c in name.chars() {
                 match c {
                     '"' => f.write_str("\\\"")?,
@@ -168,12 +194,12 @@ impl Miss {
     /// Says what went wrong for `locator`, and what to write instead.
     pub fn explain(&self, locator: &Locator) -> String {
         match self {
-            Miss::None(others) if others.is_empty() => {
-                format!(
-                    "no {locator} in the window, and no {} at all",
-                    locator.role.word()
-                )
-            }
+            Miss::None(others) if others.is_empty() => match locator.role {
+                Some(role) => format!("no {locator} in the window, and no {} at all", role.word()),
+                None => format!(
+                    "nothing in the window is called {locator}; observe it, or use a point from see"
+                ),
+            },
             Miss::None(others) => {
                 format!("no {locator} in the window; it has {}", others.join(", "))
             }
@@ -250,6 +276,28 @@ mod tests {
         let (locator, rest) = Locator::parse(text).unwrap();
         assert!(rest.is_empty(), "{text} left {rest}");
         locator
+    }
+
+    #[test]
+    fn a_name_alone_finds_an_element_of_any_role() {
+        let window = lines(&[
+            r#"window "Save changes""#,
+            r#"seen "O Discard Transaction""#,
+            r#"button "Cancel""#,
+            r#"seen "Cancel the operation""#,
+        ]);
+        assert_eq!(
+            Locator::named("Discard Transaction").find(&window),
+            Ok(r("e2"))
+        );
+        // The exact name wins over one that only contains it.
+        assert_eq!(Locator::named("Cancel").find(&window), Ok(r("e3")));
+        let missing = Locator::named("Reconcile");
+        let miss = missing.find(&window).unwrap_err();
+        assert_eq!(
+            miss.explain(&missing),
+            r#"nothing in the window is called "Reconcile"; observe it, or use a point from see"#
+        );
     }
 
     #[test]

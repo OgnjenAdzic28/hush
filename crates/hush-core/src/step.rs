@@ -140,7 +140,7 @@ scroll REF up|down|left|right [N] · show REF · drag REF|X,Y to REF|X,Y (to a r
 ask [until COND] [within 5m] (hand the window to the user and wait till they switch to the app and back; tell them in chat what you need) · \
 keep NAME REF (then {NAME} in any later step, any app: the value never passes through you) · \
 lane (move the window off screen, where it still renders and takes clicks; in the user's app, opens your own window there) · unlane (put it back) · \
-REF can also be an outline line's head: button \"Save\", field[2]";
+REF can also be an outline line's head: button \"Save\", field[2]; click, double and right also take just a name: click Cancel";
 
 /// Finds the ref a locator names, in the window the step will run on.
 pub type Resolve<'a> = dyn FnMut(&Locator) -> Result<Ref, String> + 'a;
@@ -189,7 +189,7 @@ impl Step {
                     let hint = match (&locator.name, locator.nth, after.is_empty()) {
                         (Some(name), None, true) => format!(
                             "; to type \"{name}\" into a {role} with no name, write {role}[1] \"{name}\"",
-                            role = locator.role.word()
+                            role = locator.role.map_or("field", Role::word)
                         ),
                         _ => String::new(),
                     };
@@ -493,7 +493,13 @@ struct Parser<'r, 'a> {
 
 impl Parser<'_, '_> {
     fn click(&mut self, rest: &str, button: Button, count: u8) -> Result<Step, String> {
-        let (target, after) = self.target(rest)?;
+        let (target, after) = match (self.target(rest), plain_name(rest)) {
+            (Ok(found), _) => found,
+            // Agents name the thing they see: `click Discard Transaction`,
+            // `click "Cancel"`. Whatever in the window is called that is it.
+            (Err(_), Some(name)) => (Target::Ref((self.resolve)(&Locator::named(&name))?), ""),
+            (Err(error), None) => return Err(error),
+        };
         expect_end(after)?;
         Ok(Step::Click {
             target,
@@ -713,6 +719,22 @@ fn element_is_value(condition: &str) -> Option<(Element, String)> {
     Some((element, text(value)))
 }
 
+/// `rest` as the name of something to click, when it is plain words or one
+/// quoted text and not a ref, a point or a locator that names a role.
+fn plain_name(rest: &str) -> Option<String> {
+    let rest = rest.trim();
+    let (word, _) = split_word(rest);
+    if Locator::parse(rest).is_some() || bare_role(word).is_some() || Ref::parse(word).is_some() {
+        return None;
+    }
+    let name = match crate::locator::take_quoted(rest) {
+        Some((name, after)) if after.trim().is_empty() => name,
+        Some(_) => return None,
+        None => rest.to_owned(),
+    };
+    name.chars().any(char::is_alphabetic).then_some(name)
+}
+
 /// A ref or a locator, left unresolved, and nothing after it.
 fn only_element(text: &str) -> Result<Element, String> {
     let text = text.trim();
@@ -927,6 +949,39 @@ mod tests {
     }
 
     #[test]
+    fn a_click_takes_a_plain_name_and_keeps_refs_points_and_locators() {
+        let mut asked = Vec::new();
+        let mut resolve = |locator: &Locator| {
+            asked.push(locator.to_string());
+            Ok(r("b9"))
+        };
+        for line in [
+            "click Discard Transaction",
+            r#"click "Cancel""#,
+            "double OK",
+            r#"click button "Save""#,
+            "click b3",
+            "click 120,48",
+            "click 120, 48",
+        ] {
+            Step::parse_with(line, &mut resolve).unwrap_or_else(|e| panic!("{line}: {e}"));
+        }
+        assert_eq!(
+            asked,
+            [
+                r#""Discard Transaction""#,
+                r#""Cancel""#,
+                r#""OK""#,
+                r#"button "Save""#
+            ]
+        );
+        // A role with nothing after it is still a mistake, and so are numbers.
+        let mut never = |_: &Locator| -> Result<Ref, String> { panic!("not a name") };
+        assert!(Step::parse_with("click button", &mut never).is_err());
+        assert!(Step::parse_with("click 120 48", &mut never).is_err());
+    }
+
+    #[test]
     fn locators_resolve_where_refs_go_and_waits_keep_them() {
         let mut asked = Vec::new();
         let mut resolve = |locator: &Locator| {
@@ -1103,7 +1158,7 @@ mod tests {
     fn errors_name_what_was_expected() {
         assert!(Step::parse("fly b1").unwrap_err().contains("unknown step"));
         assert!(
-            Step::parse("click save")
+            Step::parse("scroll save")
                 .unwrap_err()
                 .contains("ref like b3")
         );

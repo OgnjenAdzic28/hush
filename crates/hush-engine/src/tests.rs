@@ -991,6 +991,20 @@ fn a_window_that_was_already_open_does_not_replace_one_that_closed() {
 }
 
 #[test]
+fn a_click_on_a_plain_name_presses_the_element_called_that() {
+    let mut engine = Engine::new(Fake::new());
+    engine.act("Editor", None, &steps(&["click Save"])).unwrap();
+    assert_eq!(engine.platform().ops(), ["Press(Save)"]);
+    let missing = engine
+        .act("Editor", None, &steps(&["click Discard"]))
+        .unwrap();
+    assert!(
+        missing.contains("nothing in the window is called \"Discard\""),
+        "{missing}"
+    );
+}
+
+#[test]
 fn pick_chooses_from_the_menu_it_opened_not_another_one() {
     let mut engine = Engine::new(Fake::new());
     engine.platform().world.borrow_mut().stray_item = true;
