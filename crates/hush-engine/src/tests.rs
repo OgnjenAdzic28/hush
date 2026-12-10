@@ -42,6 +42,8 @@ struct World {
     closed: bool,
     /// When Save closes the window, a new one with the same title opens.
     reopens: bool,
+    /// The other window with the same title was open before this one.
+    older: bool,
     /// The app has no windows until File > New opens one.
     windowless: bool,
     /// The app is installed but not running until it is launched.
@@ -176,7 +178,7 @@ impl Platform for Fake {
         }
         let mut windows = vec![window()];
         if self.world.borrow().closed && self.world.borrow().reopens {
-            windows[0].id = 9;
+            windows[0].id = if self.world.borrow().older { 3 } else { 9 };
         }
         if self.world.borrow().second.is_some() {
             windows[0].main = false;
@@ -205,7 +207,7 @@ impl Platform for Fake {
     fn read(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<H>> {
         self.world.borrow_mut().reads += 1;
         let world = self.world.borrow();
-        if world.closed && !(world.reopens && window.id == 9) {
+        if world.closed && !(world.reopens && matches!(window.id, 3 | 9)) {
             return Err(Error::Stale("window \"Doc\" is gone".into()));
         }
         let mut nodes = vec![element(H::Window, Role::Window, "Doc", None)];
@@ -883,6 +885,19 @@ fn a_window_replaced_by_one_with_the_same_title_is_shown_whole() {
     // The new window is the one this session now works in, already seen.
     let again = engine.observe("Editor", ObserveOptions::default()).unwrap();
     assert!(again.contains("no change since the last look"), "{again}");
+}
+
+#[test]
+fn a_window_that_was_already_open_does_not_replace_one_that_closed() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().closes_on_save = true;
+    engine.platform().world.borrow_mut().reopens = true;
+    engine.platform().world.borrow_mut().older = true;
+    let report = engine
+        .act("Editor", Some("Doc"), &steps(&["click b1"]))
+        .unwrap();
+    assert!(report.contains("window \"Doc\" is gone"), "{report}");
 }
 
 #[test]

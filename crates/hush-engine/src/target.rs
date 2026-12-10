@@ -125,13 +125,16 @@ impl<P: Platform> Engine<P> {
         new
     }
 
-    /// The window that took the place of `gone`: the app's only other
-    /// window with the same title, claimed for this session.
+    /// The window that took the place of `gone`: the app's only window
+    /// with the same title that opened after it, claimed for this session.
+    /// Window ids grow as windows open, so a window that was already there
+    /// (the user's own, with the same title) has a smaller one and is left
+    /// alone.
     pub(crate) fn successor(&mut self, app: &AppInfo, gone: &WindowInfo) -> Option<WindowInfo> {
         let windows = self.platform.windows(app).ok()?;
         let mut same = windows
             .into_iter()
-            .filter(|w| w.id != gone.id && !w.minimized && w.title == gone.title);
+            .filter(|w| w.id > gone.id && !w.minimized && w.title == gone.title);
         let next = same.next().filter(|_| same.next().is_none())?;
         self.claim(app, &next).ok()?;
         Some(next)
