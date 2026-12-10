@@ -189,6 +189,11 @@ impl Drop for MacPlatform {
     }
 }
 
+/// How long `/usr/bin/open` may take to answer. It returns once the app's
+/// process has started, not when it has finished launching: 0.2 s as a
+/// rule, a few seconds for a cold start of a large app.
+const OPEN_LIMIT: Duration = Duration::from_secs(15);
+
 impl Platform for MacPlatform {
     type Handle = Handle;
 
@@ -392,17 +397,37 @@ impl Platform for MacPlatform {
             crate::workspace::expect_agents(app);
             crate::lane::prepare();
         }
-        let output = open
-            .output()
-            .map_err(|e| Error::Failed(format!("couldn't start {}: {e}", app.name)))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(Error::Failed(format!(
-                "couldn't start {}: {}",
-                app.name,
-                String::from_utf8_lossy(&output.stderr).trim()
-            )))
+        let failed = |why: &dyn std::fmt::Display| {
+            Error::Failed(format!("couldn't start {}: {why}", app.name))
+        };
+        let child = open
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| failed(&e))?;
+        let open_pid = child.id();
+        // `open` usually answers in 0.2 s, but twice in about 200 bench
+        // launches it never did, though the app had started: a sample showed
+        // Hush still reading its output a minute later. The wait is bounded,
+        // on another thread, because reading that output is what blocks.
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(child.wait_with_output());
+        });
+        match receiver.recv_timeout(OPEN_LIMIT) {
+            Ok(Ok(output)) if output.status.success() => Ok(()),
+            Ok(Ok(output)) => Err(failed(&String::from_utf8_lossy(&output.stderr).trim())),
+            Ok(Err(e)) => Err(failed(&e)),
+            Err(_) => {
+                // The caller waits for the app's window next and says if
+                // none came, so a launch that did happen isn't reported as
+                // a failure.
+                let _ = std::process::Command::new("/bin/kill")
+                    .args(["-KILL", &open_pid.to_string()])
+                    .output();
+                Ok(())
+            }
         }
     }
 
