@@ -513,40 +513,6 @@ pub(crate) fn watch_after_step(pid: i32) {
 static WATCHED: Mutex<std::collections::BTreeMap<i32, Instant>> =
     Mutex::new(std::collections::BTreeMap::new());
 
-/// How long a right-click has to put a menu on the user's screen. GnuCash's
-/// came within 60 ms.
-const MENU_SHOWS: Duration = Duration::from_millis(250);
-
-/// A right-click by position just went to `pid`: whether it put a window on
-/// the user's screen that Accessibility doesn't list, so it can't be moved.
-/// GTK opens its context menu at the real pointer, on the user's screen,
-/// where the agent can't use it and the user sees it.
-pub(crate) fn menu_at_the_users_pointer(pid: i32) -> bool {
-    if !crate::workspace::is_agents(pid) {
-        return false;
-    }
-    let mut out = Vec::new();
-    wait(MENU_SHOWS, || {
-        out = strays(pid);
-        !out.is_empty()
-    });
-    if out.is_empty() {
-        return false;
-    }
-    let listed: Vec<u32> = Element::application(pid)
-        .elements("AXWindows")
-        .iter()
-        .filter_map(private::window_id)
-        .collect();
-    out.iter().any(|id| !listed.contains(id))
-}
-
-/// Waits for `pid`'s windows to leave the user's screens, for as long as a
-/// menu takes to close.
-pub(crate) fn wait_out_of_sight(pid: i32) {
-    wait(MENU_SHOWS, || strays(pid).is_empty());
-}
-
 /// Apps with a window an agent handed to the user (`ask`), by pid.
 static HANDED: Mutex<std::collections::BTreeSet<i32>> =
     Mutex::new(std::collections::BTreeSet::new());
