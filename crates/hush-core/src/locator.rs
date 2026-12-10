@@ -150,7 +150,16 @@ impl Locator {
                         .is_some_and(|start| wanted.starts_with(start))
             },
             &|name| name.to_lowercase() == lower,
-            &|name| name.to_lowercase().contains(&lower),
+            // With a role, part of the name is enough. Without one, every
+            // element is a candidate, so the text must be whole words of
+            // the name: `OK` is not in "Book", and is in "OK, got it".
+            &|name| {
+                let name = name.to_lowercase();
+                match self.role {
+                    Some(_) => name.contains(&lower),
+                    None => whole_words(&name, &lower),
+                }
+            },
         ];
         for level in levels {
             let found: Vec<Ref> = candidates
@@ -203,6 +212,13 @@ impl Miss {
             Miss::None(others) => {
                 format!("no {locator} in the window; it has {}", others.join(", "))
             }
+            Miss::Many(refs) if locator.role.is_none() => {
+                let list: Vec<String> = refs.iter().take(8).map(Ref::to_string).collect();
+                format!(
+                    "{locator} matches {}; use one of those refs",
+                    list.join(", ")
+                )
+            }
             Miss::Many(refs) => {
                 let list: Vec<String> = refs.iter().take(8).map(Ref::to_string).collect();
                 let first = Locator {
@@ -217,6 +233,16 @@ impl Miss {
             Miss::Past(count) => format!("{locator}: only {count} match"),
         }
     }
+}
+
+/// Whether `text` is in `name` as whole words: not starting or ending in
+/// the middle of one.
+fn whole_words(name: &str, text: &str) -> bool {
+    name.match_indices(text).any(|(at, _)| {
+        let before = name[..at].chars().next_back();
+        let after = name[at + text.len()..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    })
 }
 
 /// An outline head (`button "Save"`, `textarea`) as its role and name, with
@@ -292,6 +318,14 @@ mod tests {
         );
         // The exact name wins over one that only contains it.
         assert_eq!(Locator::named("Cancel").find(&window), Ok(r("e3")));
+        // Part of a word is not a match, and two matches name their refs.
+        let book = lines(&[r#"text "Book of record""#, r#"button "OK""#, r#"text "OK""#]);
+        assert!(Locator::named("ook").find(&book).is_err());
+        let ok = Locator::named("OK");
+        assert_eq!(
+            ok.find(&book).unwrap_err().explain(&ok),
+            r#""OK" matches e2, e3; use one of those refs"#
+        );
         let missing = Locator::named("Reconcile");
         let miss = missing.find(&window).unwrap_err();
         assert_eq!(
