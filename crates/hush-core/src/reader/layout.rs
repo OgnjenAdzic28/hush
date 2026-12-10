@@ -15,6 +15,25 @@ type Drawn = (usize, usize, Option<(usize, usize)>);
 /// How far into a table's padding text must run to count as cut off.
 const CUT: usize = 3;
 
+/// Which cells hold text that is cut off, from each one's margins left and
+/// right. A cell that fits keeps the table's padding on the side its text is
+/// aligned to, so the smaller of a cell's two margins is that padding, and
+/// the middle one of those across the table is the table's. Text that is cut
+/// off starts at the padding on the left and runs into it on the right.
+fn cut_off(margins: &[Option<(usize, usize)>]) -> Vec<bool> {
+    let mut smaller: Vec<usize> = margins
+        .iter()
+        .flatten()
+        .map(|&(left, right)| left.min(right))
+        .collect();
+    smaller.sort_unstable();
+    let padding = smaller.get(smaller.len() / 2).copied().unwrap_or(0);
+    margins
+        .iter()
+        .map(|cell| cell.is_some_and(|(left, right)| right + CUT <= padding && left <= padding + 2))
+        .collect()
+}
+
 /// The tables in the picture, each cell holding the labels whose middle is
 /// inside it, which leave `labels`. A cell with something drawn in it and no
 /// label (a single character) is read by its shape.
@@ -95,21 +114,12 @@ pub(super) fn tables(
             rows.push(cells);
         }
         // Text cut off by a narrow column ends in part of a letter, which
-        // reads as anything: GnuCash's `GNC-512` came back as `GNC-5'`. A
-        // table pads its text the same way in every cell (9 or 10 pixels in
-        // GnuCash), and text that is cut off runs into that padding on the
-        // right (5 pixels from the line). The part letter is dropped and the
-        // cut is shown.
-        let padding = drawn
-            .iter()
-            .filter_map(|(_, _, margins)| margins.map(|(left, _)| left))
-            .min()
-            .unwrap_or(0);
-        for (row, cell, margins) in drawn {
-            if let Some((_, right)) = margins
-                && right + CUT <= padding
-            {
-                let text = &mut rows[row][cell].text;
+        // reads as anything: GnuCash's `GNC-512` came back as `GNC-5'`. The
+        // part letter is dropped and the cut is shown.
+        let margins: Vec<Option<(usize, usize)>> = drawn.iter().map(|d| d.2).collect();
+        for ((row, cell, _), cut) in drawn.iter().zip(cut_off(&margins)) {
+            if cut {
+                let text = &mut rows[*row][*cell].text;
                 text.pop();
                 text.push('…');
             }
@@ -216,6 +226,26 @@ pub fn elements(read: &Read) -> Vec<Element> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_that_runs_into_the_padding_is_cut_off_and_aligned_text_is_not() {
+        // GnuCash's register: left-aligned text 10 from the line, numbers
+        // right-aligned 10 from it, and a narrow column's text 5 from it.
+        let register = [
+            Some((10, 60)),
+            Some((50, 10)),
+            Some((10, 5)),
+            Some((9, 72)),
+            None,
+        ];
+        assert_eq!(cut_off(&register), [false, false, true, false, false]);
+        // A grid of right-aligned amounts in wide columns: none is cut off.
+        let amounts = [Some((40, 10)), Some((52, 10)), Some((31, 9))];
+        assert_eq!(cut_off(&amounts), [false, false, false]);
+        // Most cells cut off: the padding can't be told, so none is marked.
+        let narrow = [Some((10, 5)), Some((10, 5)), Some((10, 5))];
+        assert_eq!(cut_off(&narrow), [false, false, false]);
+    }
 
     #[test]
     fn a_table_becomes_rows_of_cells_named_by_their_column() {
