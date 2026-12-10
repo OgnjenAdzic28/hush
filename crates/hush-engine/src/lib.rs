@@ -71,6 +71,9 @@ pub struct Engine<P: Platform> {
     /// just before: an act whose app has reported nothing since a recent
     /// read starts from it instead of reading again (see `run_batch`).
     read_at: HashMap<(u32, u64), (u64, std::time::Instant)>,
+    /// How many acts in a row changed nothing a window shows (see
+    /// `run_batch`).
+    unchanged: HashMap<(u32, u64), u8>,
 }
 
 impl<P: Platform> std::fmt::Debug for Engine<P> {
@@ -98,6 +101,7 @@ impl<P: Platform> Engine<P> {
             laned: std::collections::HashSet::new(),
             worked_in: HashMap::new(),
             read_at: HashMap::new(),
+            unchanged: HashMap::new(),
         }
     }
 

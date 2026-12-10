@@ -901,6 +901,28 @@ fn a_window_that_was_already_open_does_not_replace_one_that_closed() {
 }
 
 #[test]
+fn acts_that_keep_changing_nothing_are_called_out() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let hint = "acts in a row changed nothing here";
+    let first = engine.act("Editor", None, &steps(&["focus t1"])).unwrap();
+    assert!(
+        first.contains("# no visible change") && !first.contains(hint),
+        "{first}"
+    );
+    let second = engine.act("Editor", None, &steps(&["focus t1"])).unwrap();
+    assert!(
+        second.contains("# 2 acts in a row changed nothing here"),
+        "{second}"
+    );
+    // A change starts the count again.
+    let changed = engine.act("Editor", None, &steps(&["click b1"])).unwrap();
+    assert!(!changed.contains("no visible change"), "{changed}");
+    let after = engine.act("Editor", None, &steps(&["focus t1"])).unwrap();
+    assert!(!after.contains(hint), "{after}");
+}
+
+#[test]
 fn pick_chooses_from_the_menu_it_opened_not_another_one() {
     let mut engine = Engine::new(Fake::new());
     engine.platform().world.borrow_mut().stray_item = true;

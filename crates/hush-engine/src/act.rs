@@ -43,6 +43,9 @@ const CONDITION_POLL: Duration = Duration::from_millis(50);
 /// walks the whole window (14 to 84 ms measured).
 const CHANGE_POLL: Duration = Duration::from_millis(500);
 
+/// Acts in a row that change nothing before the report says so.
+const REPEATED: u8 = 2;
+
 impl<P: Platform> Engine<P> {
     /// Runs `steps` (one command each, see `hush_core::step::SYNTAX`) on the
     /// window and returns a report: steps done, time, and the change.
@@ -484,12 +487,31 @@ impl<P: Platform> Engine<P> {
         let mirror = self.mirrors.get_mut(&key).expect("mirror created above");
         mirror.update(snapshot, &self.options);
         let diff = Diff::between(&mirror.seen, &mirror.current);
-        if diff.is_empty() {
+        // Steps that ran and changed nothing, again: an agent that keeps
+        // trying variations of them burns its turns. A bench agent spent ten
+        // on typing `y` into a GnuCash cell that takes no typing, when the
+        // app's Reconcile command was in its menus all along.
+        let acted = stopped.is_none() && parsed.iter().any(|s| !matches!(s, Step::Wait { .. }));
+        if diff.is_empty() && acted {
+            let times = self.unchanged.entry(key).or_insert(0);
+            *times = times.saturating_add(1);
+            out.push_str("# no visible change\n");
+            if *times >= REPEATED {
+                let _ = writeln!(
+                    out,
+                    "# {times} acts in a row changed nothing here: don't repeat them. see shows \
+                     the window; observe with menus lists the app's commands"
+                );
+            }
+        } else if diff.is_empty() {
             out.push_str("# no visible change\n");
         } else if diff.replaces(&mirror.current) {
             out.push_str(&mirror.current.render_within(OUTLINE_BUDGET));
         } else {
             out.push_str(&diff.render());
+        }
+        if !diff.is_empty() {
+            self.unchanged.remove(&key);
         }
         out.push_str(&mirror.new_text_in_full(&self.options));
         mirror.mark_seen();
