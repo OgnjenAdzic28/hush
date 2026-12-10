@@ -9,7 +9,7 @@ const THREADS = [
     time: '9:41',
     subject: 'Move Thursday’s review?',
     body: 'Thursday is packed for me. Any chance we can push the design review to Friday?',
-    reply: 'Friday at 2pm works. The invite is on your calendar.',
+    reply: 'Friday at 2pm works. I just sent you an invite.',
   },
   {
     from: 'Leo Park',
@@ -37,7 +37,7 @@ export function Mail(rig: Rig) {
     await pause(1300)
     for (let i = 0; ; i = (i + 1) % THREADS.length) {
       setAt(i); setDraft(''); setSent(false)
-      rig.log(1, `observe Mail`, ms(22))
+      rig.log(1, 'observe Browser "Inbox"', ms(22))
       await pause(1400)
       await p.moveTo(box.current, 0.3, 0.45)
       await p.click()
@@ -59,7 +59,7 @@ export function Mail(rig: Rig) {
 
   return (
     <>
-      <Win title="Inbox" tag={<Tag>agent 1</Tag>} delay={0.15} className="left-[3%] top-[8%] h-[40%] w-[37%]">
+      <Win title="Inbox" url="mail.acme.co" tag={<Tag>agent 1</Tag>} delay={0.15} className="left-[3%] top-[8%] h-[40%] w-[37%]">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
             key={at}

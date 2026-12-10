@@ -48,6 +48,10 @@ body.quiet > #root > :not(.toast-layer) { filter: grayscale(1) blur(1.5px); opac
   .win.dark { background: #242423; box-shadow: 0 0 0 0.5px rgba(0,0,0,.5), 0 2cqw 5cqw -1cqw rgba(0, 0, 0, 0.3); }
   .win.dark .titlebar { background: #2c2c2a; border-bottom-color: #373734; }
   .win.dark .titlebar i { background: #4b4a46; }
+  .tag-agent { background: rgba(17,17,20,.06); color: #56544f; }
+  .tag-dot { background: #111114; }
+  .win.dark .tag-agent { background: rgba(255,255,255,.08); color: #a5a29b; }
+  .win.dark .tag-dot { background: #d4d2cc; }
   .win.dark .titlebar b { color: #a5a29b; }
   .titlebar b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 500; font-size: 1.1cqw; color: #56544f; pointer-events: none; }
 }

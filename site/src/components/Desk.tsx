@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react'
 import { Mascot } from './Mascot'
-import { Calendar } from './desk/Calendar'
-import { Editor } from './desk/Editor'
+import { Call } from './desk/Call'
 import { Mail } from './desk/Mail'
 import { Sheet } from './desk/Sheet'
+import { Video } from './desk/Video'
 import type { Rig } from './desk/kit'
 
 type Call = { id: number; agent: number; text: string; ms: number }
 
 const SEED: Call[] = [
-  { id: -5, agent: 1, text: 'open Mail', ms: 41 },
+  { id: -5, agent: 1, text: 'open "mail.acme.co"', ms: 41 },
   { id: -4, agent: 3, text: 'open Expenses Dec.xlsx', ms: 37 },
-  { id: -3, agent: 2, text: 'open Calendar', ms: 33 },
+  { id: -3, agent: 2, text: 'open "Launch teaser"', ms: 33 },
   { id: -2, agent: 3, text: 'observe Finder "Receipts"', ms: 24 },
-  { id: -1, agent: 1, text: 'observe Mail', ms: 22 },
+  { id: -1, agent: 1, text: 'observe Browser "Inbox"', ms: 22 },
 ]
 
-/** A live desktop: three agents each drive an app in the background while you keep typing in front. */
+/** A live desktop: three agents each drive an app in the background while you stay on your call in front. */
 export function Desk() {
   const reduce = !!useReducedMotion()
   const desk = useRef<HTMLDivElement>(null)
@@ -42,13 +42,13 @@ export function Desk() {
       <div ref={screen} className="relative aspect-[16/11] w-full min-[1081px]:aspect-auto min-[1081px]:self-stretch">
         <Folder />
         <Mail {...rig} />
-        <Calendar {...rig} />
+        <Call {...rig} />
         <Sheet {...rig} />
-        <Editor {...rig} />
+        <Video {...rig} />
         <Hud calls={calls} total={total} />
       </div>
       <div className="pointer-events-none absolute bottom-4 left-1/2 z-40 -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-full bg-ink/90 px-3 py-1.5 text-[13px] text-white opacity-0 transition duration-200 [.desk:hover_&]:translate-y-0 [.desk:hover_&]:opacity-100">
-        Three agents at work. Your window never left the front.
+        Three agents at work. Your call never left the front.
       </div>
     </div>
   )
@@ -64,7 +64,7 @@ function Menubar({ total }: { total: number }) {
   return (
     <div className="absolute inset-x-0 top-0 z-30 flex h-[2.6cqw] items-center gap-[1.6cqw] bg-white/55 px-[1.8cqw] text-[1.1cqw] text-[#3c3b38] backdrop-blur-md">
       {/* The front app never changes, which is the whole point. */}
-      <b className="font-semibold text-ink">Editor</b>
+      <b className="font-semibold text-ink">Call</b>
       {['File', 'Edit', 'View', 'Window'].map(m => <span key={m}>{m}</span>)}
       <span className="ml-auto flex items-center gap-[.6cqw]">
         <motion.span key={total} initial={{ scale: 1.3 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} className="flex">

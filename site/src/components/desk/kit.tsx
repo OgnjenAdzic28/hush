@@ -95,13 +95,27 @@ export function usePilot(screen: Rig['screen'], at: [number, number]) {
 }
 export type Pilot = ReturnType<typeof usePilot>
 
-export function Cursor({ pilot, label, you = false }: { pilot: Pilot; label: string; you?: boolean }) {
+/** `carry` is something held under the pointer mid-drag, like a clip on its way to the timeline. */
+export function Cursor({ pilot, label, you = false, carry }: { pilot: Pilot; label: string; you?: boolean; carry?: ReactNode }) {
   return (
     <div ref={pilot.scope} className="pointer-events-none absolute z-30 w-[1.6cqw] origin-top-left" style={{ left: `${pilot.at[0]}%`, top: `${pilot.at[1]}%` }}>
       <span ref={pilot.ring} className={`absolute -left-[1.3cqw] -top-[1.3cqw] size-[2.6cqw] rounded-full border-[.2cqw] opacity-0 ${you ? 'border-ink/30' : 'border-ink/60'}`} />
       <motion.svg viewBox="-1 -1 12 21" style={{ rotate: pilot.lean, originX: 0, originY: 0 }} className="relative block w-full overflow-visible drop-shadow-[0_.25cqw_.35cqw_rgba(0,0,0,.25)]">
         <path d={ARROW} fill={you ? '#fff' : '#111114'} stroke={you ? '#111114' : '#fff'} strokeWidth={you ? 0.8 : 1} strokeLinejoin="round" paintOrder="stroke" />
       </motion.svg>
+      <AnimatePresence>
+        {carry && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.6, rotate: -6 }}
+            animate={{ opacity: 0.92, scale: 1, rotate: -4 }}
+            exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.15 } }}
+            transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+            className="absolute left-[.4cqw] top-[.6cqw] -z-[1]"
+          >
+            {carry}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <em className={`absolute left-[1.4cqw] top-[1.8cqw] whitespace-nowrap rounded-full px-[.65cqw] py-[.15cqw] text-[1cqw] font-medium not-italic ${you ? 'bg-white text-ink shadow-[0_0_0_.5px_rgba(17,17,20,.25)]' : 'bg-ink text-white'}`}>{label}</em>
     </div>
   )
@@ -109,15 +123,16 @@ export function Cursor({ pilot, label, you = false }: { pilot: Pilot; label: str
 
 export function Tag({ you = false, children }: { you?: boolean; children: ReactNode }) {
   return (
-    <span className={`relative z-[1] ml-auto flex items-center gap-[.4cqw] rounded-full px-[.6cqw] py-[.1cqw] font-mono text-[.95cqw] font-medium ${you ? 'bg-[#e7f2e4] text-[#3f8f3f]' : 'bg-ink/[.06] text-[#56544f]'}`}>
-      <span className={`size-[.55cqw] rounded-full ${you ? 'animate-pulse bg-[#4caf50]' : 'bg-ink'}`} />
+    <span className={`relative z-[1] ml-auto flex items-center gap-[.4cqw] rounded-full px-[.6cqw] py-[.1cqw] font-mono text-[.95cqw] font-medium ${you ? 'bg-[#e7f2e4] text-[#3f8f3f]' : 'tag-agent'}`}>
+      <span className={`size-[.55cqw] rounded-full ${you ? 'animate-pulse bg-[#4caf50]' : 'tag-dot'}`} />
       {children}
     </span>
   )
 }
 
 /** A window frame that settles in on load. Position and size come from `className`, in percent of the screen. */
-export function Win({ title, tag, dark = false, delay = 0, className = '', children }: { title: string; tag?: ReactNode; dark?: boolean; delay?: number; className?: string; children: ReactNode }) {
+/** With `url`, the window is a browser and the titlebar shows its address instead of a title. */
+export function Win({ title, url, tag, dark = false, delay = 0, className = '', children }: { title: string; url?: string; tag?: ReactNode; dark?: boolean; delay?: number; className?: string; children: ReactNode }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 18, scale: 0.965, filter: 'blur(10px)' }}
@@ -125,7 +140,11 @@ export function Win({ title, tag, dark = false, delay = 0, className = '', child
       transition={{ delay, type: 'spring', stiffness: 220, damping: 26, opacity: { delay, duration: 0.5 }, filter: { delay, duration: 0.6 } }}
       className={`win ${dark ? 'dark' : ''} ${className}`}
     >
-      <div className="titlebar"><i /><i /><i /><b>{title}</b>{tag}</div>
+      <div className="titlebar">
+        <i /><i /><i />
+        <b>{url ? <span className="flex items-center gap-[.4cqw] rounded-[.5cqw] bg-white px-[2.2cqw] py-[.15cqw] font-normal shadow-[0_0_0_.5px_rgba(17,17,20,.14)]"><Lock />{url}</span> : title}</b>
+        {tag}
+      </div>
       {children}
     </motion.div>
   )
@@ -176,4 +195,12 @@ export function Money({ value }: { value: number }) {
   useEffect(() => { v.set(value) }, [v, value])
   const text = useTransform(v, n => `$${n.toFixed(2)}`)
   return <motion.span>{text}</motion.span>
+}
+
+function Lock() {
+  return (
+    <svg viewBox="0 0 10 12" className="h-[.85cqw] w-[.7cqw]" fill="currentColor" aria-hidden>
+      <path d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5h.5A1 1 0 0 1 9 6v4.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1.2 0h2.6V3.5a1.3 1.3 0 0 0-2.6 0z" />
+    </svg>
+  )
 }
