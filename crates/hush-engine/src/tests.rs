@@ -40,6 +40,8 @@ struct World {
     /// Choosing an option leaves the popup's menu open until Escape.
     menu_sticks: bool,
     closed: bool,
+    /// When Save closes the window, a new one with the same title opens.
+    reopens: bool,
     /// The app has no windows until File > New opens one.
     windowless: bool,
     /// The app is installed but not running until it is launched.
@@ -173,6 +175,9 @@ impl Platform for Fake {
             return Ok(Vec::new());
         }
         let mut windows = vec![window()];
+        if self.world.borrow().closed && self.world.borrow().reopens {
+            windows[0].id = 9;
+        }
         if self.world.borrow().second.is_some() {
             windows[0].main = false;
             windows.push(WindowInfo {
@@ -200,7 +205,7 @@ impl Platform for Fake {
     fn read(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<H>> {
         self.world.borrow_mut().reads += 1;
         let world = self.world.borrow();
-        if world.closed {
+        if world.closed && !(world.reopens && window.id == 9) {
             return Err(Error::Stale("window \"Doc\" is gone".into()));
         }
         let mut nodes = vec![element(H::Window, Role::Window, "Doc", None)];
@@ -858,6 +863,26 @@ fn a_closed_window_names_the_windows_the_app_still_has() {
             && report.contains("Editor still has window \"Doc 2\"; observe it"),
         "{report}"
     );
+}
+
+#[test]
+fn a_window_replaced_by_one_with_the_same_title_is_shown_whole() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().closes_on_save = true;
+    engine.platform().world.borrow_mut().reopens = true;
+    let report = engine
+        .act("Editor", Some("Doc"), &steps(&["click b1"]))
+        .unwrap();
+    assert!(
+        report.contains("a new one with the same title opened")
+            && report.contains("t1 field \"Name\"")
+            && !report.contains("is gone"),
+        "{report}"
+    );
+    // The new window is the one this session now works in, already seen.
+    let again = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(again.contains("no change since the last look"), "{again}");
 }
 
 #[test]

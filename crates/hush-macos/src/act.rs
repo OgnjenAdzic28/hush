@@ -52,7 +52,12 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
         Op::Press(element)
             if apps::clicks_follow_the_real_pointer(app) && libreoffice::is_sheet_tab(element) =>
         {
-            libreoffice::show_sheet(target, &app_element, element)
+            // Not `Unsupported`: the engine would then try a click by
+            // position, and its refusal would hide why the sheet didn't show.
+            libreoffice::show_sheet(target, &app_element, element).map_err(|error| match error {
+                Error::Unsupported(why) => Error::Failed(why),
+                other => other,
+            })
         }
         Op::Press(element) => perform_action(element, "AXPress"),
         Op::ShowMenu(element) => perform_action(element, "AXShowMenu"),

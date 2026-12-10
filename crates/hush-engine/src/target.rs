@@ -125,6 +125,18 @@ impl<P: Platform> Engine<P> {
         new
     }
 
+    /// The window that took the place of `gone`: the app's only other
+    /// window with the same title, claimed for this session.
+    pub(crate) fn successor(&mut self, app: &AppInfo, gone: &WindowInfo) -> Option<WindowInfo> {
+        let windows = self.platform.windows(app).ok()?;
+        let mut same = windows
+            .into_iter()
+            .filter(|w| w.id != gone.id && !w.minimized && w.title == gone.title);
+        let next = same.next().filter(|_| same.next().is_none())?;
+        self.claim(app, &next).ok()?;
+        Some(next)
+    }
+
     /// Starts the installed app named exactly `query` when it isn't
     /// running, and waits for it to open a window (or for the limit).
     /// Returns the app it started, if any.
