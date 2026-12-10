@@ -17,6 +17,8 @@
 }
 
 @layer base {
+  /* No rubber-band bounce at the ends of the page (macOS trackpads, iOS). */
+  html, body { overscroll-behavior: none; }
   html { scroll-behavior: smooth; }
   body {
     @apply bg-white text-ink font-sans antialiased;

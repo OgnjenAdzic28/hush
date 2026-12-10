@@ -167,7 +167,7 @@ export function Closing() {
     <section id="install" className="scroll-mt-20">
       <Reveal className="flex flex-wrap items-center gap-7 px-[calc(clamp(24px,5.6vw,100px)+10px)] py-[clamp(64px,9vw,140px)] max-sm:px-7 max-sm:pb-16 max-sm:pt-18">
         <AppIcon size={84} track />
-        <h2 className="min-w-[280px] flex-1 text-[clamp(30px,3.4vw,50px)] leading-[1.05] tracking-[-0.045em]">Give your agent a computer</h2>
+        <h2 className="min-w-[280px] flex-1 text-[clamp(30px,3.4vw,50px)] leading-[1.05] tracking-[-0.045em]">Your agent drives. You keep working.</h2>
         <div className="flex flex-wrap gap-2.5">
           <ButtonLink variant="soft" size="lg" href={`${REPO}#install`}>Docs</ButtonLink>
           <CopyButton text={INSTALL} label="Copy install" className={buttonClass('dark', 'lg')} />
