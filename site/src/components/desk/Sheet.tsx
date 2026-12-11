@@ -90,7 +90,7 @@ export function Sheet(rig: Rig) {
             transition={{ type: 'spring', stiffness: 380, damping: 15, opacity: { duration: 0.2 }, filter: { duration: 0.3 } }}
             className="absolute left-[6.5%] top-[57%] flex w-[9cqw] flex-col items-center gap-[.5cqw]"
           >
-            <span className="relative block h-[5.4cqw] w-[4.3cqw] rounded-[.5cqw] bg-white shadow-[0_0_0_.5px_rgba(17,17,20,.15),0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]">
+            <span data-desk="pdf" className="relative block h-[5.4cqw] w-[4.3cqw] rounded-[.5cqw] bg-white shadow-[0_0_0_.5px_rgba(17,17,20,.15),0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]">
               {[24, 38, 52].map(t => <span key={t} className="absolute left-[18%] h-[.35cqw] w-[64%] rounded-full bg-[#e2dfd7]" style={{ top: `${t}%` }} />)}
               <span className="absolute bottom-[10%] left-[18%] rounded-[.2cqw] bg-[#111114] px-[.3cqw] text-[.65cqw] font-semibold leading-[1.4] text-white">PDF</span>
             </span>

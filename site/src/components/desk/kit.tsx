@@ -22,6 +22,8 @@ export type Rig = {
   /** False while the desk is offscreen, so the scripts hold still. */
   live: RefObject<boolean>
   log: (agent: number, text: string, ms: number) => void
+  /** A notification banner, for a result someone else would see: a reply, an approval. */
+  notify: (app: string, text: string) => void
   reduce: boolean
 }
 
