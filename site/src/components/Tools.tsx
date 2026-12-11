@@ -70,10 +70,10 @@ function Terminal({ open }: { open: number }) {
           exit={{ opacity: 0, scale: 0.94, filter: 'blur(8px)', transition: { duration: 0.23, ease: [0.4, 0, 1, 1] } }}
           className="relative z-10 overflow-hidden rounded-2xl border border-dark-line bg-[#10100f] will-change-transform"
         >
-          <div className="flex items-center justify-between gap-4 border-b border-dark-line px-4.5 py-3.5 text-sm text-[#dddbd5]">
-            What the agent sees <span className="truncate font-mono text-xs text-[#6f6c66]">{tool.note}</span>
+          <div className="flex items-center justify-between gap-4 border-b border-dark-line px-4.5 py-3.5 text-caption text-[#dddbd5]">
+            What the agent sees <span className="truncate font-mono text-code text-[#6f6c66]">{tool.note}</span>
           </div>
-          <pre className="min-h-[420px] whitespace-pre-wrap break-words px-5 pb-6 pt-4.5 font-mono text-[13px] leading-[1.7] text-[#cccac4] max-sm:min-h-[300px] max-sm:text-xs">
+          <pre className="min-h-[420px] whitespace-pre-wrap break-words px-5 pb-6 pt-4.5 font-mono text-code text-[#cccac4] max-sm:min-h-[300px]">
             <Run tool={tool} play={play} />
           </pre>
         </motion.div>
@@ -88,7 +88,7 @@ export function Tools() {
     <section className="relative grid grid-cols-[5fr_6fr] items-start gap-[clamp(32px,5vw,80px)] overflow-hidden rounded-[22px] bg-dark px-(--inset) py-(--section-y) text-[#edece8] max-[1080px]:grid-cols-1 max-sm:rounded-[18px]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,.06)_1px,transparent_0)] bg-[size:22px_22px] [mask-image:linear-gradient(90deg,transparent_35%,#000)]" />
       <Reveal>
-        <h2 className="text-[clamp(30px,2.9vw,44px)] leading-[1.12] tracking-[-0.035em]">A few small tools,<br />made for models</h2>
+        <h2 className="text-heading">A few small tools,<br />made for models</h2>
         <ul className="mt-10">
           {TOOLS.map((t, i) => (
             <li key={t.say} className={open === i ? 'acc-open' : ''}>
@@ -96,7 +96,7 @@ export function Tools() {
                 onClick={() => setOpen(i)}
                 aria-expanded={open === i}
                 aria-controls={`tool-${i}`}
-                className={`flex w-full items-center gap-3.5 py-3 text-left text-[19px] tracking-[-0.015em] transition-colors duration-[350ms] max-sm:text-[17px] ${open === i ? 'text-[#edece8]' : 'text-dark-mute hover:text-[#edece8]'}`}
+                className={`flex w-full items-center gap-3.5 py-3 text-left text-body transition-colors duration-[350ms] ${open === i ? 'text-[#edece8]' : 'text-dark-mute hover:text-[#edece8]'}`}
               >
                 <svg viewBox="0 0 24 24" className="acc-chevron size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="m6 9 6 6 6-6" />
@@ -105,7 +105,7 @@ export function Tools() {
               </button>
               <div id={`tool-${i}`} className="acc-panel" inert={open !== i}>
                 <div className="acc-inner">
-                  <div className="mb-2.5 mt-1 overflow-x-auto whitespace-pre rounded-xl border border-dark-line bg-dark-2 px-4.5 py-3.5 font-mono text-sm leading-relaxed text-[#dddbd5] max-sm:text-xs">
+                  <div className="mb-2.5 mt-1 overflow-x-auto whitespace-pre rounded-xl border border-dark-line bg-dark-2 px-4.5 py-3.5 font-mono text-code text-[#dddbd5]">
                     <span className="text-[#6f6c66]">$ </span><Segs line={t.cmd} />
                   </div>
                 </div>
@@ -113,7 +113,7 @@ export function Tools() {
             </li>
           ))}
         </ul>
-        <p className="mt-9 max-w-[460px] text-[19px] tracking-[-0.015em] text-dark-mute">Use it as a CLI, an MCP server or a skill, from Claude Code, Codex, Cursor, Gemini CLI or your own loop.</p>
+        <p className="mt-9 max-w-[460px] text-body text-dark-mute">Use it as a CLI, an MCP server or a skill, from Claude Code, Codex, Cursor, Gemini CLI or your own loop.</p>
         <div className="mt-6 flex flex-wrap gap-2.5">
           <ButtonLink variant="soft-dark" href={`${REPO}#tools`}>All tools</ButtonLink>
           <ButtonLink variant="soft-dark" href={`${REPO}/blob/main/docs/hush-bench.md`}>Hush Bench</ButtonLink>

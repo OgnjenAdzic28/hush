@@ -8,7 +8,7 @@ import { ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
 
 const pad = 'px-(--inset)'
 const tile = 'rounded-[22px] bg-paper max-sm:rounded-[18px]'
-const lede = 'text-[clamp(22px,2.05vw,30px)] leading-[1.3] tracking-[-0.02em] text-pretty'
+const lede = 'text-lede text-pretty'
 
 /**
  * The header stays out of the way at the top, where the hero already says what this is.
@@ -28,14 +28,14 @@ export function Nav() {
     // The bar slides inside a still header: quiet mode owns the header's own transition.
     <header inert={!shown} className={`fixed inset-x-0 top-0 z-40 ${shown ? '' : 'pointer-events-none'}`}>
       <div className={`flex h-[54px] items-center justify-between bg-surface/75 px-(--edge) shadow-[0_.5px_0_var(--color-line)] backdrop-blur-[10px] backdrop-saturate-[1.4] transition-transform duration-[320ms] ease-glide will-change-transform ${shown ? 'translate-y-0' : '-translate-y-[calc(100%+2px)]'}`}>
-        <a href="#" className="group flex items-center gap-2 text-[22px] font-semibold tracking-[-0.045em]">
+        <a href="#" className="group flex items-center gap-2 text-lede font-semibold tracking-[-0.045em]">
           <span className="transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-[21px] w-[19px]" /></span>
           hush
         </a>
-        <nav className="flex items-center gap-7 text-[15px]">
+        <nav className="flex items-center gap-7 text-caption">
           <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
           <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
-          <a className={`flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-[13px] text-mute" /></a>
+          <a className={`flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-code text-mute" /></a>
           <ButtonLink href="#install" size="sm">Install</ButtonLink>
         </nav>
       </div>
@@ -54,16 +54,16 @@ export function Hero() {
         variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.1 } } }}
         className={`${tile} flex flex-col justify-end px-(--inset) py-[clamp(24px,5.6vw,100px)] max-[1080px]:pt-16 max-sm:pb-9 max-sm:pt-12`}
       >
-        {/* Sizes and gaps follow the Rex page's hero: a 64 px icon, a 34 to 48 px headline, 42 px buttons. */}
+        {/* Sizes and gaps follow the Rex page's hero: a 64 px icon, a display headline, large buttons. */}
         <motion.div variants={rise} id="hero-mark" className="mb-9 w-fit max-sm:mb-7"><AppIcon size={64} track /></motion.div>
-        <motion.h1 variants={rise} className="text-[clamp(34px,2.3vw,48px)] leading-[1.06] tracking-[-0.035em]">
+        <motion.h1 variants={rise} className="text-display">
           Meet Hush. <span className="block text-mute">The fastest computer use ever.</span>
         </motion.h1>
         <motion.div variants={rise} className="mt-7 flex flex-wrap gap-2.5">
-          <ButtonLink href="#install" size="hero">Install</ButtonLink>
-          <ButtonLink href={REPO} variant="soft" size="hero"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
+          <ButtonLink href="#install" size="lg">Install</ButtonLink>
+          <ButtonLink href={REPO} variant="soft" size="lg"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
         </motion.div>
-        <motion.div variants={rise} className="mt-8 flex gap-4.5 font-mono text-[13px] text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
+        <motion.div variants={rise} className="mt-8 flex gap-4.5 font-mono text-code text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
       </motion.div>
       <motion.div initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.9, ease: easeOut, delay: 0.15 }} className="h-full">
         <Desk />
@@ -97,7 +97,7 @@ export function Speed() {
         {BENCH.map((b, i) => {
           const me = i === 0
           return (
-            <div key={b.name} className="grid grid-cols-[180px_1fr_90px] items-center gap-5 text-[15px] max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:gap-y-1.5">
+            <div key={b.name} className="grid grid-cols-[180px_1fr_90px] items-center gap-5 text-body max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:gap-y-1.5">
               <span className={me ? 'text-ink' : 'text-mute'}>{b.name}</span>
               <div className="h-2.5 rounded-full bg-ink/[.06] max-sm:col-span-2 max-sm:row-start-2">
                 <motion.div
@@ -108,13 +108,13 @@ export function Speed() {
                   transition={{ type: 'spring', stiffness: 60, damping: 18, delay: i * 0.08 }}
                 />
               </div>
-              <span className={`text-right font-mono text-sm tabular-nums ${me ? 'font-medium text-ink' : 'text-mute'}`}><Count to={b.ms} run={inView} /> ms</span>
+              <span className={`text-right font-mono text-code tabular-nums ${me ? 'font-medium text-ink' : 'text-mute'}`}><Count to={b.ms} run={inView} /> ms</span>
             </div>
           )
         })}
       </div>
       <Reveal>
-        <p className="mt-7 text-sm text-mute">One round of read, click, type, read. Same window, same machine. <a className="border-b border-track text-ink transition-colors hover:border-ink" href={`${REPO}/blob/main/docs/comparison.md`}>How it was measured</a></p>
+        <p className="mt-7 text-caption text-mute">One round of read, click, type, read. Same window, same machine. <a className="border-b border-track text-ink transition-colors hover:border-ink" href={`${REPO}/blob/main/docs/comparison.md`}>How it was measured</a></p>
       </Reveal>
     </section>
   )
@@ -129,7 +129,7 @@ export function Score() {
   return (
     <section className={`${tile} ${pad} grid grid-cols-[auto_1fr] items-end gap-x-[clamp(40px,6vw,110px)] gap-y-12 py-(--section-y) max-[1080px]:grid-cols-1`}>
       <div>
-        <p className="font-mono text-sm text-mute">Cua Driver Bench v2</p>
+        <p className="font-mono text-code text-mute">Cua Driver Bench v2</p>
         <p className="mt-3 text-[clamp(110px,15vw,240px)] font-medium leading-[0.82] tracking-[-0.07em] tabular-nums grid">
           {/* The final value reserves the width, so the layout holds still while it counts. */}
           <span className="invisible col-start-1 row-start-1" aria-hidden>100%</span>
@@ -153,7 +153,7 @@ export function Score() {
             </span>
           ))}
         </div>
-        <Reveal delay={0.1} className="mt-6 flex flex-wrap gap-x-6 gap-y-1 font-mono text-[13px] text-mute">
+        <Reveal delay={0.1} className="mt-6 flex flex-wrap gap-x-6 gap-y-1 font-mono text-code text-mute">
           <span><span className="text-ink">24/24</span> passed</span>
           <span><span className="text-ink">0</span> disturbances</span>
           <span><span className="text-ink">8</span> tasks, 3 runs each</span>
@@ -172,9 +172,9 @@ export function Compare() {
     <section className={`${tile} ${pad} py-(--section-y)`}>
       <Reveal><p className={lede}>How it compares. <span className="text-mute">Same window, same machine, one round each.</span></p></Reveal>
       <Reveal className="mt-12 overflow-x-auto">
-        <table className="w-full min-w-[680px] border-collapse text-base">
+        <table className="w-full min-w-[680px] border-collapse text-body">
           <thead>
-            <tr className="text-left text-sm text-mute">{['Tool', 'One round', 'Hidden windows', 'Other Spaces', 'MCP tool list'].map(h => <th key={h} className="pb-4 pr-4 font-normal">{h}</th>)}</tr>
+            <tr className="text-left text-caption text-mute">{['Tool', 'One round', 'Hidden windows', 'Other Spaces', 'MCP tool list'].map(h => <th key={h} className="pb-4 pr-4 font-normal">{h}</th>)}</tr>
           </thead>
           <tbody>
             {BENCH.map((b, i) => (
@@ -213,8 +213,8 @@ export function Features() {
           <motion.svg whileHover={{ y: -4 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} viewBox="0 0 52 52" className="mx-auto mb-4.5 size-13 fill-none stroke-ink [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.3]">
             {f.icon}
           </motion.svg>
-          <h3 className="text-xl tracking-[-0.02em] max-sm:text-[17px]">{f.h}</h3>
-          <p className="mx-auto mt-1 max-w-[260px] text-lg leading-[1.38] tracking-[-0.015em] text-mute max-sm:text-[15px]">{f.p}</p>
+          <h3 className="text-body">{f.h}</h3>
+          <p className="mx-auto mt-1 max-w-[260px] text-body text-mute">{f.p}</p>
         </Reveal>
       ))}
     </section>
@@ -226,19 +226,19 @@ export function Closing() {
     <section id="install" className="scroll-mt-16">
       <Reveal className="flex flex-wrap items-center gap-7 px-(--inset) py-[clamp(64px,9vw,140px)] max-sm:pb-16 max-sm:pt-18">
         <AppIcon size={84} track />
-        <h2 className="min-w-[280px] flex-1 text-[clamp(30px,3.4vw,50px)] leading-[1.05] tracking-[-0.045em]">Your agent drives. You keep working.</h2>
+        <h2 className="min-w-[280px] flex-1 text-display">Your agent drives. You keep working.</h2>
         <div className="flex flex-wrap gap-2.5">
           <ButtonLink variant="soft" size="lg" href={`${REPO}#install`}>Docs</ButtonLink>
           <CopyButton text={INSTALL} label="Copy install" className={buttonClass('dark', 'lg')} />
         </div>
       </Reveal>
-      <Reveal className="mx-(--inset) -mt-10 flex items-center gap-3 rounded-[14px] bg-paper py-3.5 pl-5 pr-3.5 font-mono text-sm max-sm:-mt-6">
+      <Reveal className="mx-(--inset) -mt-10 flex items-center gap-3 rounded-[14px] bg-paper py-3.5 pl-5 pr-3.5 font-mono text-code max-sm:-mt-6">
         <span className="select-none text-soft">$</span>
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">{INSTALL}</code>
-        <CopyButton text={INSTALL} className="shrink-0 rounded-full bg-surface px-3.5 py-1.5 font-sans text-[13px] shadow-[0_0_0_1px_var(--color-line)] transition-colors hover:bg-paper-2" />
+        <CopyButton text={INSTALL} className="shrink-0 rounded-full bg-surface px-3.5 py-1.5 font-sans text-caption shadow-[0_0_0_1px_var(--color-line)] transition-colors hover:bg-paper-2" />
       </Reveal>
-      <p className="mx-(--inset) mt-3 text-sm text-mute">
-        Then ask your agent to do something in an app. Prefer to pick your agents? <code className="font-mono text-[13px] text-ink">{SKILLS}</code>
+      <p className="mx-(--inset) mt-3 text-caption text-mute">
+        Then ask your agent to do something in an app. Prefer to pick your agents? <code className="font-mono text-code text-ink">{SKILLS}</code>
       </p>
     </section>
   )
@@ -247,15 +247,15 @@ export function Closing() {
 export function Footer() {
   return (
     <footer className="flex items-center gap-6 px-(--edge) pb-14 pt-18 max-sm:flex-wrap max-sm:pb-10 max-sm:pt-14">
-      <a href="#" className="flex items-center gap-2 text-lg font-semibold tracking-[-0.045em]"><Mascot className="h-[18px] w-4" />hush</a>
+      <a href="#" className="flex items-center gap-2 text-body font-semibold tracking-[-0.045em]"><Mascot className="h-[18px] w-4" />hush</a>
       <div className="h-px flex-1 bg-line max-sm:hidden" />
-      <nav className="flex flex-wrap gap-6.5 font-mono text-sm">
+      <nav className="flex flex-wrap gap-6.5 font-mono text-caption">
         <a className="hover:underline hover:underline-offset-4" href={REPO}>GitHub</a>
         <a className="hover:underline hover:underline-offset-4" href={`${REPO}/releases`}>Releases</a>
         <a className="hover:underline hover:underline-offset-4" href={`${REPO}/blob/main/LICENSE`}>MIT</a>
         <span className="group relative cursor-default">
           © 2026
-          <span className="pointer-events-none absolute bottom-[150%] right-0 translate-y-1 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-sans text-xs text-on-ink opacity-0 transition duration-200 group-hover:translate-y-0 group-hover:opacity-100">0 focus steals</span>
+          <span className="pointer-events-none absolute bottom-[150%] right-0 translate-y-1 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-sans text-caption text-on-ink opacity-0 transition duration-200 group-hover:translate-y-0 group-hover:opacity-100">0 focus steals</span>
         </span>
       </nav>
     </footer>

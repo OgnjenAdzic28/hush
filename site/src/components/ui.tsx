@@ -26,8 +26,8 @@ const variants: Record<Variant, string> = {
   soft: 'bg-paper-2 text-ink hover:bg-line',
   'soft-dark': 'bg-[#272725] text-[#edece8] hover:bg-[#31312e]',
 }
-// `hero` is the Rex page's hero button: 42 px tall with 21 px text.
-const sizes = { sm: 'h-9 px-4 text-sm', md: 'h-11 px-5 text-base', lg: 'h-14 px-7 text-[19px]', hero: 'h-[42px] px-[18px] text-[21px] tracking-[-0.027em]' }
+// `lg` is the Rex page's large button: 42 px tall at 1440, with lede-size text.
+const sizes = { sm: 'h-9 px-4 text-caption', md: 'h-11 px-5 text-body', lg: 'h-[42px] px-[18px] text-lede' }
 
 export function buttonClass(variant: Variant = 'dark', size: keyof typeof sizes = 'md') {
   return `inline-flex items-center justify-center gap-2 rounded-full whitespace-nowrap transition-colors ${variants[variant]} ${sizes[size]}`
@@ -128,7 +128,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-              className="rounded-full bg-ink px-4.5 py-2.5 text-sm text-on-ink shadow-[0_12px_30px_-12px_rgba(0,0,0,.5)]"
+              className="rounded-full bg-ink px-4.5 py-2.5 text-caption text-on-ink shadow-[0_12px_30px_-12px_rgba(0,0,0,.5)]"
             >
               {msg.text}
             </motion.div>
