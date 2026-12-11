@@ -348,6 +348,11 @@ impl Platform for Fake {
                 world.closed = world.closes_on_save;
             }
             Op::Press(H::Font) => self.world.borrow_mut().menu_open = true,
+            Op::Press(H::Courier) => {
+                let mut world = self.world.borrow_mut();
+                world.font = "Courier";
+                world.menu_open = world.menu_sticks;
+            }
             Op::Press(H::Helvetica) => {
                 let mut world = self.world.borrow_mut();
                 world.font = "Helvetica";
@@ -651,6 +656,32 @@ fn a_batch_that_replaces_nothing_reports_as_before() {
         .unwrap();
     assert!(!report.contains("# after step"), "{report}");
     assert!(!report.contains("# at the end"), "{report}");
+}
+
+#[test]
+fn a_value_that_only_goes_back_and_forth_is_named() {
+    // GnuCash's R cell went n, c, n, c under a dozen clicks and keys.
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let mut reports = Vec::new();
+    for option in ["helvetica", "courier", "helvetica"] {
+        let step = format!("pick p1 {option}");
+        reports.push(
+            engine
+                .act("Editor", None, &steps(&[step.as_str()]))
+                .unwrap(),
+        );
+    }
+    assert!(
+        !reports[1].contains("only goes back and forth"),
+        "{}",
+        reports[1]
+    );
+    assert!(
+        reports[2].contains("# p1 only goes back and forth between \"Courier\", \"Helvetica\""),
+        "{}",
+        reports[2]
+    );
 }
 
 #[test]
