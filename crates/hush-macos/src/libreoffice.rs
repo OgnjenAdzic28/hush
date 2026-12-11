@@ -151,19 +151,11 @@ pub(crate) fn formula_in_the_way(pid: i32, window: &Element, text: &str) -> Opti
 /// showed it within one read; a sheet that hasn't by then isn't going to.
 const CELL_SHOWS: Duration = Duration::from_millis(300);
 
-/// Why `set` with `value` on `cell` would destroy a formula, if it would.
-/// The cell must be selected already. Clearing a cell (an empty value) and
-/// setting a formula pass; so does a cell the Name Box never came to show,
-/// since then the input line can't be trusted to be this cell's.
-pub(crate) fn formula_in_cell(
-    pid: i32,
-    window: &Element,
-    cell: &Element,
-    value: &str,
-) -> Option<Error> {
-    if value.is_empty() || value.trim_start().starts_with('=') {
-        return None;
-    }
+/// What the selected `cell` holds as its input line shows it: a formula
+/// with its `=`, text that looks like a number or a time with its leading
+/// `'`. None when the Name Box never came to show the cell, since then the
+/// input line can't be trusted to be this cell's.
+pub(crate) fn cell_content(pid: i32, window: &Element, cell: &Element) -> Option<String> {
     let (toolbar, line) = input_line(pid, window)?;
     let address = cell.string("AXTitle").filter(|title| !title.is_empty())?;
     let name_box = bare(&toolbar, "AXComboBox", IN_TOOLBAR)?;
@@ -174,13 +166,34 @@ pub(crate) fn formula_in_cell(
         }
         std::thread::yield_now();
     }
-    let formula = line
-        .string("AXValue")
-        .filter(|shown| shown.starts_with('='))?;
+    line.string("AXValue")
+}
+
+/// Why `set` with `value` would destroy the formula a cell holds, if it
+/// would; `content` is the cell's, from `cell_content`. Clearing a cell (an
+/// empty value) and setting a formula pass.
+pub(crate) fn formula_in_cell(cell: &Element, content: Option<&str>, value: &str) -> Option<Error> {
+    if value.is_empty() || value.trim_start().starts_with('=') {
+        return None;
+    }
+    let formula = content.filter(|shown| shown.starts_with('='))?;
+    let address = cell.string("AXTitle").unwrap_or_default();
     Some(Error::Failed(format!(
         "{address} holds a formula, {formula}, and this would replace it with plain text. \
          Leave it to compute, or clear it first (set it to \"\") to replace it on purpose"
     )))
+}
+
+/// Whether a value the cell changed as it took it should be typed again
+/// as text: the cell held text that looks like a number or a time (the
+/// input line shows that with a leading `'`), so its column is one of text.
+/// A workbook of times kept as text ("10:00") turned `set C3 11:00` into the
+/// time 11:00:00 AM, and four of six agents spent a turn typing it again
+/// with the `'`.
+pub(crate) fn stays_text(content: Option<&str>, value: &str) -> bool {
+    content.is_some_and(|held| held.starts_with('\''))
+        && !value.starts_with('\'')
+        && !value.trim_start().starts_with('=')
 }
 
 /// Apps whose keyboard Hush last put in a text field (the Name Box), by
@@ -290,4 +303,29 @@ fn flag(element: &Element, attribute: &str) -> bool {
         .ok()
         .and_then(|value| cf::boolean(&value))
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stays_text;
+
+    #[test]
+    fn a_value_is_typed_again_as_text_only_where_the_cell_held_text_that_looks_like_a_number() {
+        // The input line shows such text with a leading '.
+        assert!(stays_text(Some("'10:00"), "11:00"));
+        // Plain text, a number, a formula or an empty cell say nothing
+        // about the column, so the cell keeps what it made of the value.
+        for held in [
+            Some("tentative"),
+            Some("10:00:00 AM"),
+            Some("=B2"),
+            Some(""),
+            None,
+        ] {
+            assert!(!stays_text(held, "11:00"), "{held:?}");
+        }
+        // The agent already asked for text, or for a formula.
+        assert!(!stays_text(Some("'10:00"), "'11:00"));
+        assert!(!stays_text(Some("'10:00"), "=C2"));
+    }
 }
