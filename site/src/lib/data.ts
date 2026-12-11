@@ -15,7 +15,7 @@ export const BENCH: Bench[] = [
 ]
 
 /** A line of terminal text as coloured segments: [kind, text]. */
-export type Seg = [kind: 'c' | 'r' | 's' | 'add' | 'chg' | 'h' | 'f' | 'd' | '', text: string]
+export type Seg = [kind: 'c' | 'r' | 's' | 'add' | 'chg' | 'del' | 'h' | 'f' | 'd' | '', text: string]
 export type Line = Seg[]
 
 export const OBSERVE: Line[] = [
@@ -34,11 +34,54 @@ export const ACT: Line[] = [
   [['add', '+'], ['', '   '], ['r', 'b2'], ['', ' button '], ['s', '"Save"']],
 ]
 
-export const TOOLS: { say: string; cmd: Line }[] = [
-  { say: 'Read a window as a short outline.', cmd: [['h', 'hush'], ['', ' observe TextEdit']] },
-  { say: 'Run a batch of steps, get back what changed.', cmd: [['h', 'hush'], ['', ' act TextEdit '], ['s', `'type t1 " Done."'`], ['', ' '], ['s', `'key cmd+s'`]] },
-  { say: 'Wait for the app, never for a timer.', cmd: [['h', 'hush'], ['', ' act Mail '], ['s', `'click b3'`], ['', ' '], ['s', `'wait text "Sent"'`]] },
-  { say: 'Play keys on a millisecond schedule.', cmd: [['', 'printf '], ['s', `'0 tap a\\n120 tap s\\n'`], ['', ' | '], ['h', 'hush'], ['', ' timeline Piano -']] },
-  { say: 'Look at pixels only when you need to.', cmd: [['h', 'hush'], ['', ' see Preview '], ['f', '--out'], ['', ' shot.jpg']] },
-  { say: 'Hand the window to you for a sign-in.', cmd: [['h', 'hush'], ['', ' act Safari '], ['s', `'ask until gone sheet "Sign In" within 5m'`]] },
+/**
+ * Each tool with the command the accordion shows and what the terminal prints for it.
+ * Output lines follow the CLI's real formats (act header, diff markers, timeline summary,
+ * see's file line, ask's "the user was done"); timings are from the README and Hush Bench.
+ */
+export const TOOLS: { say: string; cmd: Line; out: Line[]; note: string }[] = [
+  {
+    say: 'Read a window as a short outline.',
+    cmd: [['h', 'hush'], ['', ' observe TextEdit']],
+    out: OBSERVE,
+    note: '12 tokens on a repeat read',
+  },
+  {
+    say: 'Run a batch of steps, get back what changed.',
+    cmd: [['h', 'hush'], ['', ' act TextEdit '], ['s', `'type t1 " Done."'`], ['', ' '], ['s', `'key cmd+s'`]],
+    out: ACT,
+    note: 'only what changed comes back',
+  },
+  {
+    say: 'Wait for the app, never for a timer.',
+    cmd: [['h', 'hush'], ['', ' act Mail '], ['s', `'click b3'`], ['', ' '], ['s', `'wait text "Sent"'`]],
+    out: [
+      [['c', '# 2/2 steps · 1.18 s · settled in 34 ms']],
+      [['chg', '~'], ['', ' '], ['r', 's2'], ['', ' text: '], ['s', '"Sending…"'], ['', ' → '], ['s', '"Sent"']],
+      [['del', '-'], ['', ' '], ['r', 'b3'], ['', ' button '], ['s', '"Send"']],
+    ],
+    note: 'caught 23 to 46 ms after the app finished',
+  },
+  {
+    say: 'Play keys on a millisecond schedule.',
+    cmd: [['', 'printf '], ['s', `'0 tap a\\n120 tap s\\n'`], ['', ' | '], ['h', 'hush'], ['', ' timeline Piano -']],
+    out: [[['c', '# played 2 events over 0.12 s · late by 0.41 ms median, 0.62 ms at 99%, 0.62 ms worst']]],
+    note: 'under a millisecond off at the median',
+  },
+  {
+    say: 'Look at pixels only when you need to.',
+    cmd: [['h', 'hush'], ['', ' see Preview '], ['f', '--out'], ['', ' shot.jpg']],
+    out: [[['', 'shot.jpg · 960x640 · 84 KB']]],
+    note: 'one window, never the whole screen',
+  },
+  {
+    say: 'Hand the window to you for a sign-in.',
+    cmd: [['h', 'hush'], ['', ' act Safari '], ['s', `'ask until gone sheet "Sign In" within 5m'`]],
+    out: [
+      [['c', '# 1/1 steps · 41.27 s · the user was done after 41 s']],
+      [['del', '-'], ['', ' '], ['r', 'e7'], ['', ' sheet '], ['s', '"Sign In"']],
+      [['del', '-'], ['', '   '], ['r', 'f2'], ['', ' field '], ['s', '"Password"']],
+    ],
+    note: 'nothing comes to the front',
+  },
 ]

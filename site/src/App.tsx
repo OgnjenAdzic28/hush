@@ -32,7 +32,7 @@ export function App() {
       <ToastProvider>
         <QuietEgg />
         <Nav />
-        <main className="grid grid-cols-[minmax(0,1fr)] gap-2.5 px-2.5 max-sm:gap-2 max-sm:px-2">
+        <main className="grid grid-cols-[minmax(0,1fr)] gap-2.5 px-2.5 pt-2.5 max-sm:gap-2 max-sm:px-2 max-sm:pt-2">
           <Hero />
           <Speed />
           <Score />

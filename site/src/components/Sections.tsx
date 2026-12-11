@@ -10,22 +10,35 @@ const pad = 'px-[clamp(24px,5.6vw,100px)]'
 const tile = 'rounded-[22px] bg-paper max-sm:rounded-[18px]'
 const lede = 'text-[clamp(22px,2.05vw,30px)] leading-[1.3] tracking-[-0.02em] text-pretty'
 
+/**
+ * The header stays out of the way at the top, where the hero already says what this is.
+ * Once the hero's icon has scrolled off, it slides down; scrolling back up past it hides it again.
+ */
 export function Nav() {
   const { scrollY } = useScroll()
-  const [scrolled, setScrolled] = useState(false)
-  useMotionValueEvent(scrollY, 'change', v => setScrolled(v > 4))
+  const [shown, setShown] = useState(false)
+  const check = () => {
+    const mark = document.getElementById('hero-mark')
+    setShown(mark ? mark.getBoundingClientRect().bottom <= 0 : scrollY.get() > 300)
+  }
+  useMotionValueEvent(scrollY, 'change', check)
+  // A reload or a #link can land mid-page with no scroll event yet.
+  useEffect(check, [])
   return (
-    <header className={`sticky top-0 z-40 flex h-16 items-center justify-between border-b bg-surface/80 px-[clamp(20px,5.6vw,100px)] backdrop-blur-md backdrop-saturate-150 transition-colors ${scrolled ? 'border-line' : 'border-transparent'}`}>
-      <a href="#" className="group flex items-center gap-2 text-[22px] font-semibold tracking-[-0.045em]">
-        <span className="transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-[21px] w-[19px]" /></span>
-        hush
-      </a>
-      <nav className="flex items-center gap-7 text-[15px]">
-        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
-        <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
-        <a className={`flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-[13px] text-mute" /></a>
-        <ButtonLink href="#install" size="sm">Install</ButtonLink>
-      </nav>
+    // The bar slides inside a still header: quiet mode owns the header's own transition.
+    <header inert={!shown} className={`fixed inset-x-0 top-0 z-40 ${shown ? '' : 'pointer-events-none'}`}>
+      <div className={`flex h-[54px] items-center justify-between bg-surface/75 px-[clamp(20px,5.6vw,100px)] shadow-[0_.5px_0_var(--color-line)] backdrop-blur-[10px] backdrop-saturate-[1.4] transition-transform duration-[320ms] ease-glide will-change-transform ${shown ? 'translate-y-0' : '-translate-y-[calc(100%+2px)]'}`}>
+        <a href="#" className="group flex items-center gap-2 text-[22px] font-semibold tracking-[-0.045em]">
+          <span className="transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-[21px] w-[19px]" /></span>
+          hush
+        </a>
+        <nav className="flex items-center gap-7 text-[15px]">
+          <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
+          <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
+          <a className={`flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-[13px] text-mute" /></a>
+          <ButtonLink href="#install" size="sm">Install</ButtonLink>
+        </nav>
+      </div>
     </header>
   )
 }
@@ -34,14 +47,14 @@ const rise = { hidden: { opacity: 0, y: 14, filter: 'blur(6px)' }, show: { opaci
 
 export function Hero() {
   return (
-    <section className="grid min-h-[calc(100svh-74px)] grid-cols-[minmax(340px,4fr)_9fr] gap-2.5 max-[1080px]:min-h-0 max-[1080px]:grid-cols-1">
+    <section className="grid min-h-[calc(100svh-20px)] grid-cols-[minmax(340px,4fr)_9fr] gap-2.5 max-[1080px]:min-h-0 max-[1080px]:grid-cols-1">
       <motion.div
         initial="hidden"
         animate="show"
         variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.1 } } }}
         className={`${tile} flex flex-col justify-end px-[clamp(28px,4vw,56px)] py-[clamp(24px,5.6vw,100px)] max-[1080px]:pt-16 max-sm:px-6 max-sm:pb-9 max-sm:pt-12`}
       >
-        <motion.div variants={rise} className="mb-10 max-sm:mb-7"><AppIcon track /></motion.div>
+        <motion.div variants={rise} id="hero-mark" className="mb-10 w-fit max-sm:mb-7"><AppIcon track /></motion.div>
         <motion.h1 variants={rise} className="text-[clamp(38px,3.3vw,54px)] leading-[1.04] tracking-[-0.045em]">
           Meet Hush. <span className="block text-mute">The fastest computer use ever.</span>
         </motion.h1>
@@ -209,7 +222,7 @@ export function Features() {
 
 export function Closing() {
   return (
-    <section id="install" className="scroll-mt-20">
+    <section id="install" className="scroll-mt-16">
       <Reveal className="flex flex-wrap items-center gap-7 px-[calc(clamp(24px,5.6vw,100px)+10px)] py-[clamp(64px,9vw,140px)] max-sm:px-7 max-sm:pb-16 max-sm:pt-18">
         <AppIcon size={84} track />
         <h2 className="min-w-[280px] flex-1 text-[clamp(30px,3.4vw,50px)] leading-[1.05] tracking-[-0.045em]">Your agent drives. You keep working.</h2>

@@ -1,71 +1,83 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react'
-import { ACT, OBSERVE, TOOLS, type Line } from '../lib/data'
+import { REPO, TOOLS, type Line } from '../lib/data'
 import { ButtonLink, Reveal, Segs, easeOut } from './ui'
-import { REPO } from '../lib/data'
 
-const SCRIPT: { cmd?: string; out?: Line[] }[] = [
-  { cmd: 'hush observe TextEdit' },
-  { out: OBSERVE },
-  { cmd: `hush act TextEdit 'type t1 " Done."' 'key cmd+s'` },
-  { out: ACT },
-]
+const plain = (line: Line) => line.map(([, t]) => t).join('')
 
-/** Plays the README's observe/act example, once it scrolls into view. */
-function Terminal() {
-  const ref = useRef<HTMLDivElement>(null)
-  const inView = useInView(ref, { once: true, amount: 0.3 })
+/** Types one tool's command, then lets its output fall in line by line. */
+function Run({ tool, play }: { tool: (typeof TOOLS)[number]; play: boolean }) {
   const reduce = useReducedMotion()
-  const [done, setDone] = useState<{ cmd?: string; out?: Line[] }[]>([])
-  const [typing, setTyping] = useState('')
+  const cmd = plain(tool.cmd)
+  const [typed, setTyped] = useState(reduce ? cmd.length : 0)
+  const done = typed >= cmd.length
 
   useEffect(() => {
-    if (reduce) { setDone(SCRIPT); return }
-    if (!inView) return
-    let alive = true
-    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-    ;(async () => {
-      while (alive) {
-        setDone([])
-        for (const step of SCRIPT) {
-          if (!alive) return
-          if (step.cmd) {
-            for (let i = 1; i <= step.cmd.length && alive; i++) { setTyping(step.cmd.slice(0, i)); await sleep(22 + Math.random() * 26) }
-            setTyping(''); setDone(d => [...d, step]); await sleep(380)
-          } else {
-            setDone(d => [...d, step]); await sleep(2200)
-          }
-        }
-        await sleep(3000)
-      }
-    })()
-    return () => { alive = false }
-  }, [inView, reduce])
+    if (!play || done) return
+    // Fast enough to read as a machine, uneven enough to read as typing.
+    const t = setTimeout(() => setTyped(n => n + 1), typed === 0 ? 260 : 9 + Math.random() * 16)
+    return () => clearTimeout(t)
+  }, [play, typed, done])
 
   return (
-    <div ref={ref} className="relative z-10 overflow-hidden rounded-2xl border border-dark-line bg-[#10100f]">
-      <div className="flex items-center justify-between border-b border-dark-line px-4.5 py-3.5 text-sm text-[#dddbd5]">
-        What the agent sees <span className="font-mono text-xs text-[#6f6c66]">12 tokens on a repeat read</span>
+    <>
+      <div>
+        <span className="text-[#6f6c66]">$ </span>
+        {done ? <Segs line={tool.cmd} /> : cmd.slice(0, typed)}
+        {!done && <Caret />}
       </div>
-      <pre className="min-h-[420px] whitespace-pre-wrap break-words px-5 pb-6 pt-4.5 font-mono text-[13px] leading-[1.7] text-[#cccac4] max-sm:min-h-[400px] max-sm:text-xs">
-        {done.map((s, i) =>
-          s.cmd ? (
-            <div key={i}><span className="text-[#6f6c66]">$ </span>{s.cmd}</div>
-          ) : (
-            <motion.div key={i} className="mb-[1.7em]" initial="hide" animate="show" variants={{ show: { transition: { staggerChildren: 0.05 } } }}>
-              {s.out!.map((l, j) => (
-                <motion.div key={j} variants={{ hide: { opacity: 0, x: -6 }, show: { opacity: 1, x: 0, transition: { duration: 0.3, ease: easeOut } } }}>
-                  <Segs line={l} />
-                </motion.div>
-              ))}
+      {done && (
+        <motion.div
+          className="mt-1"
+          initial="hide"
+          animate="show"
+          variants={{ show: { transition: { staggerChildren: 0.06, delayChildren: 0.12 } } }}
+        >
+          {tool.out.map((l, j) => (
+            <motion.div key={j} variants={{ hide: { opacity: 0, x: -6 }, show: { opacity: 1, x: 0, transition: { duration: 0.3, ease: easeOut } } }}>
+              <Segs line={l} />
             </motion.div>
-          ),
-        )}
-        <div>
-          <span className="text-[#6f6c66]">$ </span>{typing}
-          <span className="ml-px inline-block h-[1.05em] w-2 animate-pulse bg-[#dddbd5] align-[-.15em]" />
-        </div>
-      </pre>
+          ))}
+          <motion.div className="mt-[1.7em]" variants={{ hide: { opacity: 0 }, show: { opacity: 1 } }}>
+            <span className="text-[#6f6c66]">$ </span><Caret />
+          </motion.div>
+        </motion.div>
+      )}
+    </>
+  )
+}
+
+const Caret = () => <span className="ml-px inline-block h-[1.05em] w-2 animate-pulse bg-[#dddbd5] align-[-.15em]" />
+
+/**
+ * The terminal follows the open tool. On a switch it sinks back, blurs and fades, then the
+ * next tool's run rises in on a near-critical spring: the same swap the Rex page uses.
+ */
+function Terminal({ open }: { open: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const play = useInView(ref, { once: true, amount: 0.3 })
+  const tool = TOOLS[open]
+  return (
+    <div ref={ref}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={open}
+          initial={{ opacity: 0, scale: 0.96, filter: 'blur(8px)' }}
+          animate={{
+            opacity: 1, scale: 1, filter: 'blur(0px)',
+            transition: { opacity: { duration: 0.35, ease: easeOut }, filter: { duration: 0.35, ease: easeOut }, scale: { type: 'spring', stiffness: 260, damping: 30 } },
+          }}
+          exit={{ opacity: 0, scale: 0.94, filter: 'blur(8px)', transition: { duration: 0.23, ease: [0.4, 0, 1, 1] } }}
+          className="relative z-10 overflow-hidden rounded-2xl border border-dark-line bg-[#10100f] will-change-transform"
+        >
+          <div className="flex items-center justify-between gap-4 border-b border-dark-line px-4.5 py-3.5 text-sm text-[#dddbd5]">
+            What the agent sees <span className="truncate font-mono text-xs text-[#6f6c66]">{tool.note}</span>
+          </div>
+          <pre className="min-h-[420px] whitespace-pre-wrap break-words px-5 pb-6 pt-4.5 font-mono text-[13px] leading-[1.7] text-[#cccac4] max-sm:min-h-[300px] max-sm:text-xs">
+            <Run tool={tool} play={play} />
+          </pre>
+        </motion.div>
+      </AnimatePresence>
     </div>
   )
 }
@@ -79,31 +91,25 @@ export function Tools() {
         <h2 className="text-[clamp(30px,2.9vw,44px)] leading-[1.12] tracking-[-0.035em]">A few small tools,<br />made for models</h2>
         <ul className="mt-10">
           {TOOLS.map((t, i) => (
-            <li key={t.say}>
+            <li key={t.say} className={open === i ? 'acc-open' : ''}>
               <button
                 onClick={() => setOpen(i)}
-                className={`flex w-full items-center gap-3.5 py-3 text-left text-[19px] tracking-[-0.015em] transition-colors max-sm:text-[17px] ${open === i ? 'text-[#edece8]' : 'text-dark-mute hover:text-[#edece8]'}`}
+                aria-expanded={open === i}
+                aria-controls={`tool-${i}`}
+                className={`flex w-full items-center gap-3.5 py-3 text-left text-[19px] tracking-[-0.015em] transition-colors duration-[350ms] max-sm:text-[17px] ${open === i ? 'text-[#edece8]' : 'text-dark-mute hover:text-[#edece8]'}`}
               >
-                <motion.svg animate={{ rotate: open === i ? 90 : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 28 }} viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m9 6 6 6-6 6" />
-                </motion.svg>
+                <svg viewBox="0 0 24 24" className="acc-chevron size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
                 {t.say}
               </button>
-              <AnimatePresence initial={false}>
-                {open === i && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ height: { type: 'spring', stiffness: 380, damping: 36 }, opacity: { duration: 0.2 } }}
-                    className="overflow-hidden"
-                  >
-                    <div className="mb-2.5 mt-1 overflow-x-auto whitespace-pre rounded-xl border border-dark-line bg-dark-2 px-4.5 py-3.5 font-mono text-sm leading-relaxed text-[#dddbd5] max-sm:text-xs">
-                      <span className="text-[#6f6c66]">$ </span><Segs line={t.cmd} />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <div id={`tool-${i}`} className="acc-panel" inert={open !== i}>
+                <div className="acc-inner">
+                  <div className="mb-2.5 mt-1 overflow-x-auto whitespace-pre rounded-xl border border-dark-line bg-dark-2 px-4.5 py-3.5 font-mono text-sm leading-relaxed text-[#dddbd5] max-sm:text-xs">
+                    <span className="text-[#6f6c66]">$ </span><Segs line={t.cmd} />
+                  </div>
+                </div>
+              </div>
             </li>
           ))}
         </ul>
@@ -113,7 +119,7 @@ export function Tools() {
           <ButtonLink variant="soft-dark" href={`${REPO}/blob/main/docs/hush-bench.md`}>Hush Bench</ButtonLink>
         </div>
       </Reveal>
-      <Reveal delay={0.1}><Terminal /></Reveal>
+      <Reveal delay={0.1}><Terminal open={open} /></Reveal>
     </section>
   )
 }

@@ -85,6 +85,7 @@ const segClass: Record<Seg[0], string> = {
   s: 'text-[#e6c98a]',
   add: 'text-[#9fd48f]',
   chg: 'text-[#f0b46b]',
+  del: 'text-[#ef8a80]',
   h: 'text-white font-medium',
   f: 'text-[#cccac4]',
   d: 'text-[#6f6c66]',
