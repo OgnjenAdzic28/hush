@@ -85,7 +85,7 @@ function Terminal({ open }: { open: number }) {
 export function Tools() {
   const [open, setOpen] = useState(0)
   return (
-    <section className="relative grid grid-cols-[5fr_6fr] items-start gap-[clamp(32px,5vw,80px)] overflow-hidden rounded-[22px] bg-dark px-[clamp(24px,5.6vw,100px)] py-[clamp(56px,8vw,120px)] text-[#edece8] max-[1080px]:grid-cols-1 max-sm:rounded-[18px]">
+    <section className="relative grid grid-cols-[5fr_6fr] items-start gap-[clamp(32px,5vw,80px)] overflow-hidden rounded-[22px] bg-dark px-(--inset) py-(--section-y) text-[#edece8] max-[1080px]:grid-cols-1 max-sm:rounded-[18px]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,.06)_1px,transparent_0)] bg-[size:22px_22px] [mask-image:linear-gradient(90deg,transparent_35%,#000)]" />
       <Reveal>
         <h2 className="text-[clamp(30px,2.9vw,44px)] leading-[1.12] tracking-[-0.035em]">A few small tools,<br />made for models</h2>

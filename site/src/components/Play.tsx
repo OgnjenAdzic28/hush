@@ -117,10 +117,10 @@ function Fleet() {
 }
 
 export function Play() {
-  const tile = 'flex min-h-[640px] flex-col rounded-[22px] bg-paper px-[clamp(28px,4.2vw,80px)] py-[clamp(40px,5vw,80px)] max-[1080px]:min-h-0 max-sm:rounded-[18px]'
+  const tile = 'flex min-h-[640px] flex-col rounded-[22px] bg-paper px-(--inset) py-(--section-y) max-[1080px]:min-h-0 max-sm:rounded-[18px]'
   const lede = 'max-w-[620px] text-[clamp(22px,2.05vw,30px)] leading-[1.3] tracking-[-0.02em] text-pretty'
   return (
-    <section className="grid grid-cols-2 gap-2.5 max-[1080px]:grid-cols-1">
+    <section className="grid grid-cols-2 gap-(--gutter) max-[1080px]:grid-cols-1">
       <Reveal className={tile}>
         <p className={lede}>Fast enough to play. <span className="text-mute">Hush plays the third movement of the Moonlight Sonata at full tempo with every note on time, and wins one-minute bullet against a 2200 chess bot.</span></p>
         <div className="grid flex-1 place-items-center pb-12 pt-6"><Piano /></div>
