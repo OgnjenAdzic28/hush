@@ -22,3 +22,4 @@ nothing expected, so noise shows as well as gaps.
 |---|---|---|---|
 | main before this benchmark | 87/118 | 40/51 | 127/169 |
 | ink on paper, minus signs, check boxes | 103/118 | 41/51 | 144/169 |
+| underlines erased | 102/118 | 44/51 | 146/169 |

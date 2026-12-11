@@ -364,7 +364,82 @@ const INK: u8 = 40;
 /// column headers and a highlighted cell all come out as plain dark text,
 /// which text recognition reads where the picture itself defeats it.
 pub fn ink_on_paper(picture: &Gray<'_>) -> Vec<u8> {
-    ink_in_tiles(picture, PAPER_TILE, INK)
+    let mut ink = ink_in_tiles(picture, PAPER_TILE, INK);
+    erase_lines(&mut ink, picture.width(), picture.height());
+    ink
+}
+
+/// A run of ink at least this long, in pixels, is a line, not a letter
+/// (text at 2 pixels a point never runs this far without a gap).
+const LINE: usize = 48;
+
+/// Erases underlines from `ink` (0 for ink). An underline joins the
+/// descenders it crosses, and text recognition then breaks the word there
+/// (FilmCraft's underlined `Program` read as `Pro` and `ram`). An underline
+/// is a long, thin run of ink with text sitting right on it and no line
+/// crossing it; a table's rules stay, since they and its column lines keep
+/// the cells' text apart for recognition (without its rules, GnuCash's
+/// column lines read as `|` between the cells).
+fn erase_lines(ink: &mut [u8], width: usize, height: usize) {
+    let is_ink = |ink: &[u8], x: usize, y: usize| ink[y * width + x] == 0;
+    for y in 0..height {
+        let mut x = 0;
+        while x < width {
+            if !is_ink(ink, x, y) {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x < width && is_ink(ink, x, y) {
+                x += 1;
+            }
+            if x - start < LINE {
+                continue;
+            }
+            // Thin: 3 rows above and below are mostly paper along the run.
+            let clear = |dy: i64| {
+                let row = y as i64 + dy;
+                if row < 0 || row >= height as i64 {
+                    return true;
+                }
+                let inked = (start..x).filter(|&c| is_ink(ink, c, row as usize)).count();
+                inked * 2 < x - start
+            };
+            let thin = (clear(-3) || clear(-4)) && (clear(3) || clear(4));
+            // Text on it: ink in the 6 rows above over a good part of it.
+            let text_on_it = || {
+                let touched = (start..x)
+                    .filter(|&c| (1..=6).any(|d| y >= d && is_ink(ink, c, y - d)))
+                    .count();
+                touched * 10 >= (x - start) * 3
+            };
+            // A table's rule meets its column lines, which run far above and
+            // below it; a letter crossing an underline dips a few pixels.
+            let crossed = || {
+                (start..x).any(|c| {
+                    (1..=12).all(|d| y >= d && is_ink(ink, c, y - d))
+                        && (1..=12).all(|d| y + d < height && is_ink(ink, c, y + d))
+                })
+            };
+            if thin && text_on_it() && !crossed() {
+                // The line's own rows: this one and any thin neighbor rows
+                // that are ink along the same stretch.
+                for dy in -2i64..=2 {
+                    let row = y as i64 + dy;
+                    if row < 0 || row >= height as i64 {
+                        continue;
+                    }
+                    let row = row as usize;
+                    let inked = (start..x).filter(|&c| is_ink(ink, c, row)).count();
+                    if inked * 10 >= (x - start) * 9 {
+                        ink[row * width + start..row * width + x]
+                            .iter_mut()
+                            .for_each(|p| *p = u8::MAX);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// How far a box's edge must be from its paper: a clear box's light gray
@@ -693,6 +768,24 @@ mod tests {
         assert_eq!(out[20 * w + 20], u8::MAX, "the dark row itself is paper");
         assert_eq!(out[50 * w + 50], 0, "gray text on light paper");
         assert_eq!(out[40 * w + 40], u8::MAX);
+    }
+
+    #[test]
+    fn an_underline_goes_and_the_letters_stay() {
+        let (w, h) = (120, 40);
+        let mut pixels = vec![255u8; w * h];
+        // A letter's stem, 2 wide and 14 tall, crossing a 100-wide underline.
+        for y in 10..24 {
+            pixels[y * w + 30] = 0;
+            pixels[y * w + 31] = 0;
+        }
+        for x in 10..110 {
+            pixels[20 * w + x] = 0;
+            pixels[21 * w + x] = 0;
+        }
+        let ink = ink_on_paper(&Gray::new(w, h, &pixels).unwrap());
+        assert_eq!(ink[20 * w + 60], u8::MAX, "the underline is gone");
+        assert_eq!(ink[12 * w + 30], 0, "the stem above it stays");
     }
 
     #[test]

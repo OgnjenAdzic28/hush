@@ -229,24 +229,25 @@ fn boxes(picture: &Gray<'_>, scale: usize, labels: &mut [Seen]) -> Vec<SeenBox> 
                 seen.frame.w -= cut;
             }
         }
-        // The text just right of it, else the nearest on its row.
+        // The text just right of it; else, as in a table's tick column, all
+        // the text on its row, which tells one row from another (two rows
+        // of GnuCash's reconcile list hold the same amount).
         let right = labels
             .iter()
             .filter(|seen| on_row(seen) && seen.frame.x >= frame.x + frame.w - 2.0)
             .filter(|seen| seen.frame.x - (frame.x + frame.w) < frame.w * 2.0)
             .min_by(|a, b| a.frame.x.total_cmp(&b.frame.x));
-        let nearest = || {
-            labels.iter().filter(|seen| on_row(seen)).min_by(|a, b| {
-                let gap = |seen: &Seen| {
-                    (seen.frame.x + seen.frame.w / 2.0 - (frame.x + frame.w / 2.0)).abs()
-                };
-                gap(a).total_cmp(&gap(b))
-            })
+        let label = match right {
+            Some(seen) => seen.text.clone(),
+            None => {
+                let mut row: Vec<&Seen> = labels.iter().filter(|seen| on_row(seen)).collect();
+                row.sort_by(|a, b| a.frame.x.total_cmp(&b.frame.x));
+                row.iter()
+                    .map(|seen| seen.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            }
         };
-        let label = right
-            .or_else(nearest)
-            .map(|seen| seen.text.clone())
-            .unwrap_or_default();
         out.push(SeenBox {
             frame,
             checked: drawn.checked,
