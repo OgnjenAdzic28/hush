@@ -91,11 +91,12 @@ fn tree(
 
     let mut nodes: Vec<Node<Element>> = Vec::new();
     // Depth-first, children pushed in reverse so nodes come out in pre-order.
-    // The last field: every element between this one and the window has no
-    // frame, so this one's frame is the first inside the window.
-    let mut stack: Vec<(Element, Option<usize>, Rect, bool)> =
-        vec![(window.clone(), None, screen_clip, false)];
-    while let Some((element, parent, clip, top)) = stack.pop() {
+    // `top`: every element between this one and the window has no frame, so
+    // this one's frame is the first inside the window. `scrolling`: `clip`
+    // is a scroll area's view. `in_page`: inside a web area.
+    let mut stack: Vec<(Element, Option<usize>, Rect, bool, bool, bool)> =
+        vec![(window.clone(), None, screen_clip, false, false, false)];
+    while let Some((element, parent, clip, top, scrolling, in_page)) = stack.pop() {
         let values = element.values(&attributes)?;
         let get = |a: A| values[a as usize].as_deref();
 
@@ -148,6 +149,11 @@ fn tree(
 
         let index = nodes.len();
         let visible = screen.is_none_or(|f| f.is_empty() || f.intersects(&clip));
+        // Chromium reports an element scrolled out of a page's view as a
+        // flat box on the view's top or bottom edge. It still takes its
+        // actions and value there, so it is read and listed: agents
+        // otherwise scroll and read again for each field of a long form.
+        let scrolled = scrolling && screen.is_some_and(|f| clamped(f, clip));
         // A window's title bar buttons hold only their glyphs, which AppKit
         // rebuilds without any notification whenever the window's key state
         // changes (Hush's synthetic focus does that on every step), so
@@ -160,6 +166,12 @@ fn tree(
             Some(children) if visible && !glyphs_only => elements_of(children),
             _ => Vec::new(),
         };
+        if scrolled {
+            node.states.set(States::SCROLLED, true);
+        }
+        if in_page {
+            node.states.set(States::IN_PAGE, true);
+        }
         if !visible {
             node.states.set(States::OFFSCREEN, true);
         }
@@ -180,13 +192,22 @@ fn tree(
             children.clear();
         }
 
-        let child_clip = match (role, screen) {
-            (Role::ScrollArea, Some(f)) => intersect(clip, f),
-            _ => clip,
+        let (child_clip, child_scrolling) = match (role, screen) {
+            // A web page scrolls itself, with no scroll area around it.
+            (Role::ScrollArea | Role::WebArea, Some(f)) => (intersect(clip, f), true),
+            _ => (clip, scrolling),
         };
+        let child_in_page = in_page || role == Role::WebArea;
         nodes.push(node);
         for child in children.into_iter().rev() {
-            stack.push((child, Some(index), child_clip, child_top));
+            stack.push((
+                child,
+                Some(index),
+                child_clip,
+                child_top,
+                child_scrolling,
+                child_in_page,
+            ));
         }
     }
     Ok(Some(Snapshot::new(app.clone(), info, nodes, menus)))
@@ -283,6 +304,12 @@ fn frame(position: Option<&CFType>, size: Option<&CFType>) -> Option<Rect> {
         w: s.width,
         h: s.height,
     })
+}
+
+/// A flat box lying on the view's top or bottom edge: Chromium gives
+/// what is above the view a height of 1, and what is below it 0.
+fn clamped(f: Rect, view: Rect) -> bool {
+    f.h <= 1.0 && f.w > 0.0 && (f.y == view.y || f.y == view.y + view.h)
 }
 
 fn intersect(a: Rect, b: Rect) -> Rect {

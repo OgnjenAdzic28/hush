@@ -179,6 +179,15 @@ impl View {
     }
 }
 
+impl Line {
+    /// The line as the outline writes it.
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        render_line(&mut out, self, "");
+        out
+    }
+}
+
 pub(crate) fn render_line(out: &mut String, line: &Line, marker: &str) {
     let indent = "  ".repeat(usize::from(line.depth));
     let _ = writeln!(out, "{marker}{indent}{} {}{}", line.r, line.head, line.tail);
@@ -301,6 +310,23 @@ mod tests {
              \x20 e5 text \"U S\"\n\
              \x20 … 1 more outside the window\n"
         );
+    }
+
+    #[test]
+    fn lists_a_page_field_scrolled_out_of_view() {
+        // Chromium gives a field below the page's view a height of 0.
+        let mut field = framed(node(2, Role::TextField, "Room", Some(0)), 10.0, 600.0);
+        field.frame = field.frame.map(|f| crate::model::Rect { h: 0.0, ..f });
+        field.states = States::SCROLLED;
+        let mut flat = framed(node(3, Role::Button, "Flat", Some(0)), 10.0, 600.0);
+        flat.frame = flat.frame.map(|f| crate::model::Rect { h: 0.0, ..f });
+        let text = outline(&snapshot(vec![
+            node(1, Role::Window, "W", None),
+            field,
+            flat,
+        ]));
+        assert!(text.contains("t1 field \"Room\""), "{text}");
+        assert!(!text.contains("Flat"), "{text}");
     }
 
     #[test]
