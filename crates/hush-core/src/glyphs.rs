@@ -252,8 +252,9 @@ pub fn dashes_put_right(picture: &Gray<'_>, columns: Span, rows: Span, text: &st
         }
         let bar = bars.next().expect("as many bars as underscores");
         let middle = bar.top + bar.height / 2;
-        // Above the lowest fifth of the letters' height: a minus.
-        if (baseline - middle) * 5 <= baseline - top {
+        // Above the lowest fifth of the letters' height: a minus. An
+        // underscore often sits below the baseline altogether.
+        if middle >= baseline || (baseline - middle) * 5 <= baseline - top {
             out.push('_');
             continue;
         }
@@ -420,6 +421,29 @@ mod tests {
     const ZERO: [&str; 7] = [
         " ### ", "#   #", "#   #", "#   #", "#   #", "#   #", " ### ",
     ];
+
+    #[test]
+    fn a_bar_is_a_minus_above_the_baseline_and_an_underscore_on_or_below_it() {
+        // Two letters 2 wide and 12 tall (rows 4 to 15), then a bar 8 wide.
+        let word = |bar_row: usize| {
+            let (w, h) = (60, 24);
+            let mut p = vec![255u8; w * h];
+            for y in 4..16 {
+                for x in [4, 5, 10, 11, 40, 41] {
+                    p[y * w + x] = 0;
+                }
+            }
+            for x in 20..28 {
+                p[bar_row * w + x] = 0;
+                p[(bar_row + 1) * w + x] = 0;
+            }
+            let spans = (Span { start: 0, end: w }, Span { start: 0, end: h });
+            dashes_put_right(&Gray::new(w, h, &p).unwrap(), spans.0, spans.1, "ab_c")
+        };
+        assert_eq!(word(9), "ab -c", "at mid-height: a minus, and its space");
+        assert_eq!(word(15), "ab_c", "on the baseline");
+        assert_eq!(word(19), "ab_c", "below the baseline");
+    }
 
     #[test]
     fn a_one_drawn_as_a_slash_is_read_as_a_slash() {
