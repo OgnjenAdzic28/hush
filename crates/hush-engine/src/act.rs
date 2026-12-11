@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use hush_core::{
-    Access, AppInfo, Condition, Diff, Element, Error, Key, KeyCombo, NamedKey, Op, Platform,
+    Access, AppInfo, Condition, Diff, Element, Error, Key, KeyCombo, Line, NamedKey, Op, Platform,
     Reason, Ref, Result, Role, Step, WindowInfo, timeline,
 };
 
@@ -251,6 +251,11 @@ impl<P: Platform> Engine<P> {
         let mut last_settle = None;
         let mut kept = Vec::new();
         let mut filled = vec![false; steps.len()];
+        // What each step brought into the window, so a later step that
+        // replaces it (the next message, the next event) doesn't hide it:
+        // one batch can then read several items in turn.
+        let mut shown: Vec<(usize, Vec<Line>)> = Vec::new();
+        let mut last_step: Option<(usize, (u32, u64), Vec<Line>)> = None;
         for (i, (step, located)) in checked.iter().enumerate() {
             // Values kept so far, this batch's included, go in for their
             // `{name}`; a step that has one is parsed again with it.
@@ -260,6 +265,16 @@ impl<P: Platform> Engine<P> {
                 (true, _) | (_, true) => self.locate(&app, &window, &text, &mut dirty),
                 (false, false) => Ok(step.clone()),
             };
+            if let Some((j, was_in, earlier)) = last_step.take()
+                && dirty
+                && was_in == key
+                && self.refresh(&app, &window, &mut dirty).is_ok()
+            {
+                shown.push((
+                    j,
+                    brought(&earlier, &self.mirror(&app, &window).current.lines),
+                ));
+            }
             let before = self.mirror(&app, &window).current.lines.clone();
             let step_started = Instant::now();
             // A step that can't find its element is captioned as written,
@@ -333,6 +348,7 @@ impl<P: Platform> Engine<P> {
             match ran {
                 Ok((step, settled)) => {
                     done += 1;
+                    last_step = Some((i, key, before.clone()));
                     if let Step::Keep { name, .. } = &step {
                         let chars = self.kept.get(name).map_or(0, |v| v.chars().count());
                         kept.push(format!("{name} ({chars} chars)"));
@@ -583,6 +599,23 @@ impl<P: Platform> Engine<P> {
         self.worked_in.insert(app.pid.unwrap_or(0), window.id);
         let mirror = self.mirrors.get_mut(&key).expect("mirror created above");
         mirror.update(snapshot, &self.options);
+        let mut replaced = String::new();
+        for (j, lines) in &shown {
+            let gone: Vec<&Line> = lines
+                .iter()
+                .filter(|line| !mirror.current.lines.contains(line))
+                .collect();
+            if !gone.is_empty() {
+                let _ = writeln!(replaced, "# after step {} (`{}`):", j + 1, steps[*j]);
+                for line in gone {
+                    replaced.push_str(&line.render());
+                }
+            }
+        }
+        if !replaced.is_empty() {
+            out.push_str(&replaced);
+            out.push_str("# at the end:\n");
+        }
         let diff = Diff::between(&mirror.seen, &mirror.current);
         let unchanged = diff.is_empty();
         if unchanged {
@@ -1250,4 +1283,12 @@ fn gesture_at<'a, H: 'a>(
         | Step::Type { into: Some(r), .. } => Some((center(*r)?, Gesture::Point)),
         _ => None,
     }
+}
+
+/// The lines of `now` that `before` didn't have: what a step brought in.
+fn brought(before: &[Line], now: &[Line]) -> Vec<Line> {
+    now.iter()
+        .filter(|line| !before.contains(line))
+        .cloned()
+        .collect()
 }
