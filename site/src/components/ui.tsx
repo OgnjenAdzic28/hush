@@ -27,7 +27,7 @@ const variants: Record<Variant, string> = {
   'soft-dark': 'bg-[#272725] text-[#edece8] hover:bg-[#31312e]',
 }
 // `lg` is the Rex page's large button: 42 px tall at 1440, with lede-size text.
-const sizes = { sm: 'h-9 px-4 text-caption', md: 'h-11 px-5 text-body', lg: 'h-[42px] px-[18px] text-lede' }
+const sizes = { sm: 'h-[30px] px-4 text-caption', md: 'h-11 px-5 text-body', lg: 'h-[42px] px-[18px] text-lede' }
 
 export function buttonClass(variant: Variant = 'dark', size: keyof typeof sizes = 'md') {
   return `inline-flex items-center justify-center gap-2 rounded-full whitespace-nowrap transition-colors ${variants[variant]} ${sizes[size]}`

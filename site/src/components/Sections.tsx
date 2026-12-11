@@ -10,6 +10,17 @@ const pad = 'px-(--inset)'
 const tile = 'rounded-[22px] bg-paper max-sm:rounded-[18px]'
 const lede = 'text-lede text-pretty'
 
+/** The logo as the header and footer show it: Rex's 32 px mark beside a lede-size name. */
+function Brand() {
+  return (
+    <a href="#" className="group flex items-center gap-[9.6px] text-lede font-semibold tracking-[-0.045em]">
+      <span className="grid size-8 place-items-center transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-7 w-[25px]" /></span>
+      hush
+    </a>
+  )
+}
+const link = 'transition-opacity hover:opacity-60'
+
 /**
  * The header stays out of the way at the top, where the hero already says what this is.
  * Once the hero's icon has scrolled off, it slides down; scrolling back up past it hides it again.
@@ -28,14 +39,11 @@ export function Nav() {
     // The bar slides inside a still header: quiet mode owns the header's own transition.
     <header inert={!shown} className={`fixed inset-x-0 top-0 z-40 ${shown ? '' : 'pointer-events-none'}`}>
       <div className={`flex h-[54px] items-center justify-between bg-surface/75 px-(--edge) shadow-[0_.5px_0_var(--color-line)] backdrop-blur-[10px] backdrop-saturate-[1.4] transition-transform duration-[320ms] ease-glide will-change-transform ${shown ? 'translate-y-0' : '-translate-y-[calc(100%+2px)]'}`}>
-        <a href="#" className="group flex items-center gap-2 text-lede font-semibold tracking-[-0.045em]">
-          <span className="transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-[21px] w-[19px]" /></span>
-          hush
-        </a>
+        <Brand />
         <nav className="flex items-center gap-7 text-caption">
-          <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
-          <a className={`opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
-          <a className={`flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-code text-mute" /></a>
+          <a className={`${link} max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
+          <a className={`${link} max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
+          <a className={`${link} flex items-center gap-1.5 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-code text-mute" /></a>
           <ButtonLink href="#install" size="sm">Install</ButtonLink>
         </nav>
       </div>
@@ -247,12 +255,12 @@ export function Closing() {
 export function Footer() {
   return (
     <footer className="flex items-center gap-6 px-(--edge) pb-14 pt-18 max-sm:flex-wrap max-sm:pb-10 max-sm:pt-14">
-      <a href="#" className="flex items-center gap-2 text-body font-semibold tracking-[-0.045em]"><Mascot className="h-[18px] w-4" />hush</a>
+      <Brand />
       <div className="h-px flex-1 bg-line max-sm:hidden" />
-      <nav className="flex flex-wrap gap-6.5 font-mono text-caption">
-        <a className="hover:underline hover:underline-offset-4" href={REPO}>GitHub</a>
-        <a className="hover:underline hover:underline-offset-4" href={`${REPO}/releases`}>Releases</a>
-        <a className="hover:underline hover:underline-offset-4" href={`${REPO}/blob/main/LICENSE`}>MIT</a>
+      <nav className="flex flex-wrap gap-7 font-mono text-caption">
+        <a className={link} href={REPO}>GitHub</a>
+        <a className={link} href={`${REPO}/releases`}>Releases</a>
+        <a className={link} href={`${REPO}/blob/main/LICENSE`}>MIT</a>
         <span className="group relative cursor-default">
           © 2026
           <span className="pointer-events-none absolute bottom-[150%] right-0 translate-y-1 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-sans text-caption text-on-ink opacity-0 transition duration-200 group-hover:translate-y-0 group-hover:opacity-100">0 focus steals</span>
