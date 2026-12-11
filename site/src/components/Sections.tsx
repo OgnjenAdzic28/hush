@@ -6,7 +6,7 @@ import { Desk } from './Desk'
 import { GitHubMark, Stars } from './Stars'
 import { ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
 
-const pad = 'px-[clamp(24px,5.6vw,100px)]'
+const pad = 'px-(--inset)'
 const tile = 'rounded-[22px] bg-paper max-sm:rounded-[18px]'
 const lede = 'text-[clamp(22px,2.05vw,30px)] leading-[1.3] tracking-[-0.02em] text-pretty'
 
@@ -27,7 +27,7 @@ export function Nav() {
   return (
     // The bar slides inside a still header: quiet mode owns the header's own transition.
     <header inert={!shown} className={`fixed inset-x-0 top-0 z-40 ${shown ? '' : 'pointer-events-none'}`}>
-      <div className={`flex h-[54px] items-center justify-between bg-surface/75 px-[clamp(20px,5.6vw,100px)] shadow-[0_.5px_0_var(--color-line)] backdrop-blur-[10px] backdrop-saturate-[1.4] transition-transform duration-[320ms] ease-glide will-change-transform ${shown ? 'translate-y-0' : '-translate-y-[calc(100%+2px)]'}`}>
+      <div className={`flex h-[54px] items-center justify-between bg-surface/75 px-(--edge) shadow-[0_.5px_0_var(--color-line)] backdrop-blur-[10px] backdrop-saturate-[1.4] transition-transform duration-[320ms] ease-glide will-change-transform ${shown ? 'translate-y-0' : '-translate-y-[calc(100%+2px)]'}`}>
         <a href="#" className="group flex items-center gap-2 text-[22px] font-semibold tracking-[-0.045em]">
           <span className="transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-[21px] w-[19px]" /></span>
           hush
@@ -47,12 +47,12 @@ const rise = { hidden: { opacity: 0, y: 14, filter: 'blur(6px)' }, show: { opaci
 
 export function Hero() {
   return (
-    <section className="grid min-h-[calc(100svh-20px)] grid-cols-[minmax(340px,4fr)_9fr] gap-2.5 max-[1080px]:min-h-0 max-[1080px]:grid-cols-1">
+    <section className="grid min-h-[calc(100svh-2*var(--gutter))] grid-cols-[minmax(340px,4fr)_9fr] gap-(--gutter) max-[1080px]:min-h-0 max-[1080px]:grid-cols-1">
       <motion.div
         initial="hidden"
         animate="show"
         variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.1 } } }}
-        className={`${tile} flex flex-col justify-end px-[clamp(28px,4vw,56px)] py-[clamp(24px,5.6vw,100px)] max-[1080px]:pt-16 max-sm:px-6 max-sm:pb-9 max-sm:pt-12`}
+        className={`${tile} flex flex-col justify-end pl-(--inset) pr-[clamp(24px,3vw,48px)] py-(--section-y) max-[1080px]:pt-16 max-sm:pb-9 max-sm:pt-12`}
       >
         <motion.div variants={rise} id="hero-mark" className="mb-10 w-fit max-sm:mb-7"><AppIcon track /></motion.div>
         <motion.h1 variants={rise} className="text-[clamp(38px,3.3vw,54px)] leading-[1.04] tracking-[-0.045em]">
@@ -88,7 +88,7 @@ export function Speed() {
   const inView = useInView(bars, { once: true, amount: 0.4 })
   const max = BENCH[BENCH.length - 1].ms
   return (
-    <section className={`${tile} ${pad} py-[clamp(56px,8vw,120px)]`}>
+    <section className={`${tile} ${pad} py-(--section-y)`}>
       <Reveal>
         <p className={`${lede} max-w-[1000px]`}>Hush lets any agent see and drive the apps on your computer while you keep working. <span className="text-mute">Read a window, click, type and read it again in 178 ms. Nothing comes to the front, your pointer stays put and your clipboard is left alone.</span></p>
       </Reveal>
@@ -126,7 +126,7 @@ export function Score() {
   const grid = useRef<HTMLDivElement>(null)
   const inView = useInView(grid, { once: true, amount: 0.5 })
   return (
-    <section className={`${tile} ${pad} grid grid-cols-[auto_1fr] items-end gap-x-[clamp(40px,6vw,110px)] gap-y-12 py-[clamp(56px,8vw,120px)] max-[1080px]:grid-cols-1`}>
+    <section className={`${tile} ${pad} grid grid-cols-[auto_1fr] items-end gap-x-[clamp(40px,6vw,110px)] gap-y-12 py-(--section-y) max-[1080px]:grid-cols-1`}>
       <div>
         <p className="font-mono text-sm text-mute">Cua Driver Bench v2</p>
         <p className="mt-3 text-[clamp(110px,15vw,240px)] font-medium leading-[0.82] tracking-[-0.07em] tabular-nums grid">
@@ -168,7 +168,7 @@ const word = { yes: 'Yes', no: 'No', mostly: 'Mostly' }
 
 export function Compare() {
   return (
-    <section className={`${tile} ${pad} py-[clamp(56px,7vw,110px)]`}>
+    <section className={`${tile} ${pad} py-(--section-y)`}>
       <Reveal><p className={lede}>How it compares. <span className="text-mute">Same window, same machine, one round each.</span></p></Reveal>
       <Reveal className="mt-12 overflow-x-auto">
         <table className="w-full min-w-[680px] border-collapse text-base">
@@ -206,7 +206,7 @@ const FEATS: { h: string; p: string; icon: ReactNode }[] = [
 
 export function Features() {
   return (
-    <section className={`${tile} ${pad} grid grid-cols-4 gap-x-8 gap-y-[clamp(48px,5vw,80px)] py-[clamp(56px,7vw,110px)] text-center max-[1080px]:grid-cols-2 max-sm:gap-x-4 max-sm:gap-y-11`}>
+    <section className={`${tile} ${pad} grid grid-cols-4 gap-x-8 gap-y-[clamp(48px,5vw,80px)] py-(--section-y) text-center max-[1080px]:grid-cols-2 max-sm:gap-x-4 max-sm:gap-y-11`}>
       {FEATS.map((f, i) => (
         <Reveal key={f.h} delay={(i % 4) * 0.06} className="group">
           <motion.svg whileHover={{ y: -4 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} viewBox="0 0 52 52" className="mx-auto mb-4.5 size-13 fill-none stroke-ink [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.3]">
@@ -223,7 +223,7 @@ export function Features() {
 export function Closing() {
   return (
     <section id="install" className="scroll-mt-16">
-      <Reveal className="flex flex-wrap items-center gap-7 px-[calc(clamp(24px,5.6vw,100px)+10px)] py-[clamp(64px,9vw,140px)] max-sm:px-7 max-sm:pb-16 max-sm:pt-18">
+      <Reveal className="flex flex-wrap items-center gap-7 px-(--inset) py-[clamp(64px,9vw,140px)] max-sm:pb-16 max-sm:pt-18">
         <AppIcon size={84} track />
         <h2 className="min-w-[280px] flex-1 text-[clamp(30px,3.4vw,50px)] leading-[1.05] tracking-[-0.045em]">Your agent drives. You keep working.</h2>
         <div className="flex flex-wrap gap-2.5">
@@ -231,12 +231,12 @@ export function Closing() {
           <CopyButton text={INSTALL} label="Copy install" className={buttonClass('dark', 'lg')} />
         </div>
       </Reveal>
-      <Reveal className="mx-[calc(clamp(24px,5.6vw,100px)+10px)] -mt-10 flex items-center gap-3 rounded-[14px] bg-paper py-3.5 pl-5 pr-3.5 font-mono text-sm max-sm:mx-4 max-sm:-mt-6">
+      <Reveal className="mx-(--inset) -mt-10 flex items-center gap-3 rounded-[14px] bg-paper py-3.5 pl-5 pr-3.5 font-mono text-sm max-sm:-mt-6">
         <span className="select-none text-soft">$</span>
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">{INSTALL}</code>
         <CopyButton text={INSTALL} className="shrink-0 rounded-full bg-surface px-3.5 py-1.5 font-sans text-[13px] shadow-[0_0_0_1px_var(--color-line)] transition-colors hover:bg-paper-2" />
       </Reveal>
-      <p className="mx-[calc(clamp(24px,5.6vw,100px)+10px)] mt-3 text-sm text-mute max-sm:mx-4">
+      <p className="mx-(--inset) mt-3 text-sm text-mute">
         Then ask your agent to do something in an app. Prefer to pick your agents? <code className="font-mono text-[13px] text-ink">{SKILLS}</code>
       </p>
     </section>
@@ -245,7 +245,7 @@ export function Closing() {
 
 export function Footer() {
   return (
-    <footer className="flex items-center gap-6 px-[calc(clamp(24px,5.6vw,100px)+10px)] pb-14 pt-18 max-sm:flex-wrap max-sm:px-7 max-sm:pb-10 max-sm:pt-14">
+    <footer className="flex items-center gap-6 px-(--edge) pb-14 pt-18 max-sm:flex-wrap max-sm:pb-10 max-sm:pt-14">
       <a href="#" className="flex items-center gap-2 text-lg font-semibold tracking-[-0.045em]"><Mascot className="h-[18px] w-4" />hush</a>
       <div className="h-px flex-1 bg-line max-sm:hidden" />
       <nav className="flex flex-wrap gap-6.5 font-mono text-sm">

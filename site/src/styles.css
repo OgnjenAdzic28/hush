@@ -38,7 +38,16 @@
 }
 
 @layer base {
-  :root { color-scheme: light; }
+  /* One page grid. Every section, the header and the footer place their content from these,
+     so text lines up down the whole page at every width. */
+  :root {
+    color-scheme: light;
+    --gutter: 10px; /* between the tiles and the window edge, and between tiles */
+    --inset: clamp(24px, 5.6vw, 100px); /* from a tile's edge to its content */
+    --edge: calc(var(--gutter) + var(--inset)); /* from the window edge to content */
+    --section-y: clamp(56px, 8vw, 120px); /* a section's top and bottom padding */
+  }
+  @media (max-width: 639px) { :root { --gutter: 8px; } }
   /* Dark follows the device setting, and switches live when it changes. */
   @media (prefers-color-scheme: dark) {
     :root {
