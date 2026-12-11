@@ -8,6 +8,11 @@ const ARROW =
 export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 /** A duration with some human unevenness in it. */
 export const jitter = (ms: number, spread = 0.4) => ms * (1 - spread + Math.random() * spread * 2)
+/**
+ * How much faster an agent works than a person. Agents' scripts and cursors run at this pace;
+ * your own pointer on the call stays at 1, so the gap between you and them is the point.
+ */
+export const AGENT_PACE = 2.4
 /** A believable tool-call latency in whole milliseconds. */
 export const ms = (base: number) => Math.round(jitter(base, 0.5))
 
@@ -26,19 +31,19 @@ const STOP = Symbol('stop')
  * Runs a looping script for as long as the component is mounted. `pause` is the only wait:
  * it also holds while the desk is offscreen, and throws to end the script on unmount.
  */
-export function useScript(script: (pause: (ms: number) => Promise<void>) => Promise<void>, { live, reduce }: Rig) {
+export function useScript(script: (pause: (ms: number) => Promise<void>) => Promise<void>, { live, reduce }: Rig, pace = AGENT_PACE) {
   const run = useRef(script)
   useEffect(() => {
     if (reduce) return
     let on = true
     const pause = async (ms: number) => {
-      await sleep(ms)
+      await sleep(ms / pace)
       while (on && !live.current) await sleep(50)
       if (!on) throw STOP
     }
     run.current(pause).catch(e => { if (e !== STOP) console.error(e) })
     return () => { on = false }
-  }, [live, reduce])
+  }, [live, reduce, pace])
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -49,7 +54,7 @@ const glide = [0.32, 0.08, 0.12, 1] as const
  * resizes. A move follows a soft arc, takes longer the farther it goes, and the arrow leans into
  * its direction of travel, then springs upright when it lands.
  */
-export function usePilot(screen: Rig['screen'], at: [number, number]) {
+export function usePilot(screen: Rig['screen'], at: [number, number], speed = AGENT_PACE) {
   const [scope, animate] = useAnimate<HTMLDivElement>()
   const ring = useRef<HTMLSpanElement>(null)
   const pos = useRef(at)
@@ -71,7 +76,7 @@ export function usePilot(screen: Rig['screen'], at: [number, number]) {
     const c = [(from[0] + to[0]) / 2 + ((-dy / dist) * bend * 100) / s.width, (from[1] + to[1]) / 2 + ((dx / dist) * bend * 100) / s.height]
     let last = from[0]
     await tween(0, 1, {
-      duration: clamp(0.32 + dist / 1500, 0.32, 0.95) / pace,
+      duration: clamp(0.32 + dist / 1500, 0.32, 0.95) / (pace * speed),
       ease: glide,
       onUpdate: t => {
         const u = 1 - t
@@ -84,12 +89,12 @@ export function usePilot(screen: Rig['screen'], at: [number, number]) {
       },
     })
     tilt.set(0)
-  }, [scope, screen, tilt])
+  }, [scope, screen, tilt, speed])
 
   const click = useCallback(async () => {
     if (ring.current) animate(ring.current, { scale: [0.2, 1.7], opacity: [0.5, 0] }, { duration: 0.55, ease: [0.2, 0.7, 0.3, 1] })
-    if (scope.current) await animate(scope.current, { scale: [1, 0.82, 1] }, { duration: 0.2, ease: [0.3, 0, 0.2, 1] })
-  }, [animate, scope])
+    if (scope.current) await animate(scope.current, { scale: [1, 0.82, 1] }, { duration: 0.2 / Math.sqrt(speed), ease: [0.3, 0, 0.2, 1] })
+  }, [animate, scope, speed])
 
   return { scope, ring, moveTo, click, at, lean }
 }
