@@ -33,6 +33,8 @@
   --font-sans: "Geist Variable", -apple-system, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Fast start, long settle: the accordion, the header and the tools terminal all move on it. */
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -94,6 +96,26 @@ body.quiet > #root > :not(.toast-layer) { filter: grayscale(1) blur(1.5px); opac
   .win.dark .tag-dot { background: #d4d2cc; }
 }
 
+/* The tools accordion. Grid rows animate to the panel's own height, so nothing is measured in JS.
+   Closing fades the command first; opening grows the row, then lifts the command in. */
+@layer components {
+  .acc-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.5s var(--ease-glide); }
+  .acc-open .acc-panel { grid-template-rows: 1fr; }
+  .acc-inner {
+    min-height: 0; overflow: hidden; opacity: 0; translate: 0 -4px; pointer-events: none;
+    /* Room for the code block's edge, so the clip doesn't shave it. */
+    margin: -1rem -1rem; padding: 1rem 1rem;
+    transition: opacity 0.25s, translate 0.4s var(--ease-glide);
+  }
+  .acc-open .acc-inner {
+    opacity: 1; translate: 0; pointer-events: auto;
+    transition: opacity 0.4s 0.1s, translate 0.5s var(--ease-glide) 50ms;
+  }
+  .acc-chevron { rotate: -90deg; transition: rotate 0.45s var(--ease-glide); }
+  .acc-open .acc-chevron { rotate: 0deg; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .acc-panel, .acc-inner, .acc-chevron { transition: none; }
   html { scroll-behavior: auto; }
 }
