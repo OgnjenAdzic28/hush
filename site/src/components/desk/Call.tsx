@@ -11,7 +11,7 @@ const PEOPLE = [
 
 /** You: on a video call, in front the whole time, while the agents work behind it. */
 export function Call(rig: Rig) {
-  const p = usePilot(rig.screen, [52, 30])
+  const p = usePilot(rig.screen, [52, 30], 1)
   const grid = useRef<HTMLDivElement>(null)
   const [speaker, setSpeaker] = useState(0)
   const [secs, setSecs] = useState(14 * 60 + 32)
@@ -27,7 +27,7 @@ export function Call(rig: Rig) {
       await pause(jitter(2600, 0.5))
       setSpeaker(s => (s + 1 + Math.floor(Math.random() * 3)) % PEOPLE.length)
     }
-  }, rig)
+  }, rig, 1)
 
   // Your pointer rests on the call and drifts now and then, like a real hand on a trackpad.
   useScript(async pause => {
@@ -36,7 +36,7 @@ export function Call(rig: Rig) {
       await p.moveTo(grid.current, 0.2 + Math.random() * 0.6, 0.25 + Math.random() * 0.6, 0.45)
       await pause(jitter(3200, 0.5))
     }
-  }, rig)
+  }, rig, 1)
 
   const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   return (

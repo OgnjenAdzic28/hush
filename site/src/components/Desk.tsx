@@ -5,7 +5,7 @@ import { Call } from './desk/Call'
 import { Mail } from './desk/Mail'
 import { Sheet } from './desk/Sheet'
 import { Video } from './desk/Video'
-import type { Rig } from './desk/kit'
+import { jitter, ms, type Rig } from './desk/kit'
 
 type Call = { id: number; agent: number; text: string; ms: number }
 
@@ -17,7 +17,30 @@ const SEED: Call[] = [
   { id: -1, agent: 1, text: 'observe Browser "Inbox"', ms: 22 },
 ]
 
-/** A live desktop: three agents each drive an app in the background while you stay on your call in front. */
+/**
+ * Between their visible moves, agents keep reading and acting: the three on screen re-read
+ * their windows, and three more work on the lane, Hush's hidden display, where you never see them.
+ */
+const CHATTER: [agent: number, text: string, base: number][] = [
+  [1, 'observe Browser "Inbox"', 22],
+  [1, 'observe Browser "Calendar"', 24],
+  [2, 'observe "Launch teaser"', 28],
+  [2, 'see "Launch teaser" viewer', 28],
+  [3, 'observe "Expenses Dec.xlsx"', 25],
+  [3, 'observe Finder "Receipts"', 24],
+  [4, 'observe Notes "Groceries"', 19],
+  [4, 'type t1 "oat milk" key return', 21],
+  [4, 'click "Checklist"', 12],
+  [5, 'observe Calendar "Week 50"', 23],
+  [5, 'click "Fri 2 PM"', 13],
+  [5, 'type t2 "Design review"', 18],
+  [6, 'observe Numbers "Q4 plan"', 26],
+  [6, 'set c7 "12,400"', 15],
+  [6, 'key cmd+s', 9],
+]
+const AGENTS = 6
+
+/** A live desktop: agents each drive an app in the background each drive an app in the background while you stay on your call in front. */
 export function Desk() {
   const reduce = !!useReducedMotion()
   const desk = useRef<HTMLDivElement>(null)
@@ -34,6 +57,20 @@ export function Desk() {
     setTotal(t => t + 1)
   }, [])
 
+  useEffect(() => {
+    if (reduce) return
+    let t = 0
+    const tick = () => {
+      if (live.current) {
+        const [agent, text, base] = CHATTER[Math.floor(Math.random() * CHATTER.length)]
+        log(agent, text, ms(base))
+      }
+      t = window.setTimeout(tick, jitter(150, 0.6))
+    }
+    t = window.setTimeout(tick, 900)
+    return () => window.clearTimeout(t)
+  }, [log, reduce])
+
   const rig: Rig = { screen, live, log, reduce }
   return (
     <div ref={desk} className="desk relative grid h-full min-h-[520px] place-items-center overflow-hidden rounded-[22px] bg-wall max-[1080px]:min-h-0 max-[1080px]:pb-4 max-[1080px]:pt-[4cqw] max-sm:rounded-[18px]">
@@ -48,7 +85,7 @@ export function Desk() {
         <Hud calls={calls} total={total} />
       </div>
       <div className="pointer-events-none absolute bottom-4 left-1/2 z-40 -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-full bg-ink/90 px-3 py-1.5 text-[13px] text-on-ink opacity-0 transition duration-200 [.desk:hover_&]:translate-y-0 [.desk:hover_&]:opacity-100">
-        Three agents at work. Your call never left the front.
+        Six agents at work, three of them on the lane. Your call never left the front.
       </div>
     </div>
   )
@@ -70,7 +107,7 @@ function Menubar({ total }: { total: number }) {
         <motion.span key={total} initial={{ scale: 1.3 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} className="flex">
           <Mascot className="h-[1.45cqw] w-[1.35cqw] text-ink" eye="var(--color-paper)" />
         </motion.span>
-        <span className="text-desk-3">3 agents</span>
+        <span className="text-desk-3">{AGENTS} agents</span>
       </span>
       <span className="tabular-nums">{clock}</span>
     </div>
