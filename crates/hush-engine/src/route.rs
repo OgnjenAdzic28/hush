@@ -4,8 +4,8 @@
 //! the target app only.
 
 use hush_core::{
-    Actions, Button, Direction, Error, Key, KeyCombo, Modifiers, Node, Op, Ref, Result, Role, Step,
-    Target,
+    Actions, Button, Direction, Error, Key, KeyCombo, Modifiers, NamedKey, Node, Op, Ref, Result,
+    Role, Step, Target,
 };
 
 /// One way of carrying out a step, then the way to try if the app refuses
@@ -63,13 +63,20 @@ fn by_hand<'a, H: 'a>(
         .frame
         .map(|f| f.center())
         .ok_or_else(|| no_frame(r))?;
-    let mut then = Vec::new();
-    if replace {
-        then.push(Op::Key {
-            combo: select_all(),
-            repeat: 1,
-        });
-    }
+    // The click leaves the caret where it landed, mid-text in a cell that
+    // holds some: `type` adds at the end, as it does in a field.
+    let caret = match (replace, element.role) {
+        (true, _) => Some(select_all()),
+        (false, Role::Cell) => Some(KeyCombo {
+            modifiers: Modifiers::default(),
+            key: Key::Named(NamedKey::End),
+        }),
+        (false, _) => None,
+    };
+    let mut then: Vec<Op<'a, H>> = caret
+        .map(|combo| Op::Key { combo, repeat: 1 })
+        .into_iter()
+        .collect();
     then.push(Op::Type { text, into: None });
     Ok(Route {
         first: Op::Click {
@@ -88,16 +95,16 @@ fn by_hand<'a, H: 'a>(
 pub(crate) fn route<'a, H: 'a>(
     step: &'a Step,
     node: impl Fn(Ref) -> Result<&'a Node<H>>,
-    from_pixels: impl Fn(&H) -> bool,
+    read_by_sight: impl Fn(&H) -> bool,
 ) -> Result<Route<'a, H>> {
     Ok(match step {
-        Step::Set { r, value } if from_pixels(&node(*r)?.handle) => {
+        Step::Set { r, value } if read_by_sight(&node(*r)?.handle) => {
             by_hand(node(*r)?, *r, value, true)?
         }
         Step::Type {
             into: Some(r),
             text,
-        } if from_pixels(&node(*r)?.handle) => by_hand(node(*r)?, *r, text, false)?,
+        } if read_by_sight(&node(*r)?.handle) => by_hand(node(*r)?, *r, text, false)?,
         Step::Click {
             target,
             button,
@@ -245,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn text_goes_into_a_cell_read_from_pixels_by_a_click_and_keys() {
+    fn text_goes_into_a_cell_read_read_by_sight_by_a_click_and_keys() {
         let cell = element(Role::Cell, Actions::default());
         let ops = |step: &str| {
             let step = Step::parse(step).unwrap();
@@ -254,10 +261,13 @@ mod tests {
             ops.extend(route.then.iter().map(|op| format!("{op:?}")));
             ops.join(" · ")
         };
+        // `type` adds after what the cell holds.
         let typed = ops("type i1 paid");
-        assert_eq!(
-            typed,
-            "Click { x: 60.0, y: 40.0, button: Left, count: 1 } · Type { text: \"paid\", into: None }"
+        assert!(
+            typed.starts_with("Click { x: 60.0, y: 40.0, button: Left, count: 1 } · Key {")
+                && typed.contains("End")
+                && typed.ends_with("Type { text: \"paid\", into: None }"),
+            "{typed}"
         );
         // `set` replaces what the cell holds.
         let set = ops("set i1 paid");
@@ -266,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn set_refuses_a_label_read_from_pixels_and_says_what_to_do() {
+    fn set_refuses_a_label_read_read_by_sight_and_says_what_to_do() {
         let label = element(Role::Seen, Actions::default());
         let step = Step::parse("set v1 paid").unwrap();
         let Err(Error::Unsupported(why)) = route(&step, |_| Ok(&label), |_| true) else {

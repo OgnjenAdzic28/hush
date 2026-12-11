@@ -197,7 +197,7 @@ const OPEN_LIMIT: Duration = Duration::from_secs(15);
 impl Platform for MacPlatform {
     type Handle = Handle;
 
-    fn from_pixels(&self, handle: &Handle) -> bool {
+    fn read_by_sight(&self, handle: &Handle) -> bool {
         matches!(handle, Handle::Seen(_))
     }
 
