@@ -50,6 +50,10 @@ pub(crate) struct Stuck {
     acts: u8,
     /// The menus were shown for this window already.
     told: bool,
+    /// Each changed element's values over the last acts, oldest first.
+    values: std::collections::HashMap<Ref, Vec<String>>,
+    /// Elements already reported as cycling.
+    cycling: HashSet<Ref>,
 }
 
 impl Stuck {
@@ -641,8 +645,44 @@ impl<P: Platform> Engine<P> {
         let acted = stopped.is_none() && parsed.iter().any(|s| !matches!(s, Step::Wait { .. }));
         if acted {
             let recent = self.unchanged.entry(key).or_default();
+            // A value that comes back is no progress either: agents clicked
+            // GnuCash's R cell a dozen times, watching it go n, c, n, c,
+            // trying for a third value it never takes by click or key.
+            let mut cycling = None;
+            for (before, after) in &diff.changed {
+                if before.head != after.head {
+                    continue;
+                }
+                let seen = recent
+                    .values
+                    .entry(after.r)
+                    .or_insert_with(|| vec![before.tail.clone()]);
+                let back = seen.contains(&after.tail) && seen.last() != Some(&after.tail);
+                seen.push(after.tail.clone());
+                if seen.len() > 6 {
+                    seen.remove(0);
+                }
+                if back && seen.len() >= 4 && recent.cycling.insert(after.r) {
+                    let mut kinds: Vec<&str> = Vec::new();
+                    for tail in seen.iter() {
+                        let value = tail.trim().trim_start_matches("= ").trim();
+                        if !kinds.contains(&value) {
+                            kinds.push(value);
+                        }
+                    }
+                    cycling = Some((after.r, kinds.join(", ")));
+                }
+            }
+            let unchanged = unchanged || cycling.is_some();
+            if let Some((r, values)) = &cycling {
+                let _ = writeln!(
+                    out,
+                    "# {r} only goes back and forth between {values} here: what you did to it gives it no other value"
+                );
+            }
             recent.acts = (recent.acts << 1 | u8::from(unchanged)) & Stuck::RECENT;
-            if recent.acts.count_ones() >= Stuck::TIMES && !recent.told {
+            let stuck = recent.acts.count_ones() >= Stuck::TIMES || cycling.is_some();
+            if stuck && !recent.told {
                 recent.told = true;
                 let offered = self
                     .platform
@@ -650,12 +690,23 @@ impl<P: Platform> Engine<P> {
                     .map(|entries| hush_core::menus::offered(&entries))
                     .unwrap_or_default();
                 if !offered.is_empty() {
-                    let _ = writeln!(
-                        out,
-                        "# {} acts here changed nothing. What {}'s menus offer now (run one with menu A > B):",
-                        Stuck::TIMES,
-                        app.name
-                    );
+                    match cycling {
+                        Some(_) => {
+                            let _ = writeln!(
+                                out,
+                                "# What {}'s menus offer now (run one with menu A > B):",
+                                app.name
+                            );
+                        }
+                        None => {
+                            let _ = writeln!(
+                                out,
+                                "# {} acts here changed nothing. What {}'s menus offer now (run one with menu A > B):",
+                                Stuck::TIMES,
+                                app.name
+                            );
+                        }
+                    }
                     out.push_str(&offered);
                 }
             }
