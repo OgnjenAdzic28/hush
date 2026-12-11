@@ -321,9 +321,6 @@ flags! {
         /// as a flat box on the view's edge. Listed anyway: its actions and
         /// value still reach it. Its frame is not where it is drawn.
         SCROLLED = 10,
-        /// Inside a web page. Chromium ignores a press on an element out
-        /// of the page's view, and a step may scroll it out after the read.
-        IN_PAGE = 11,
     }
 }
 

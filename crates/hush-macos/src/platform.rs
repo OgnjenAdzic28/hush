@@ -529,6 +529,7 @@ fn needs_key_window<H>(op: &Op<'_, H>) -> bool {
             | Op::Click { .. }
             | Op::Scroll { .. }
             | Op::Focus(_)
+            | Op::TakeFocus(_)
     )
 }
 

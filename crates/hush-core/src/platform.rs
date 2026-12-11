@@ -27,6 +27,9 @@ pub enum Op<'a, H> {
     ShowMenu(&'a H),
     SetValue(&'a H, &'a str),
     Focus(&'a H),
+    /// Focus the element, and fail unless it took the focus, so keys sent
+    /// next can't land on whatever held it before.
+    TakeFocus(&'a H),
     Select(&'a H),
     ScrollIntoView(&'a H),
     /// Type text, into an element if given, else wherever the app's focus is.

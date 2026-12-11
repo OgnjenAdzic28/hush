@@ -623,6 +623,26 @@ fn a_value_a_later_step_replaces_is_still_reported() {
 }
 
 #[test]
+fn a_step_named_by_its_label_still_reports_what_it_replaced() {
+    // A locator reads the window again before its step: the step before
+    // must be recorded first.
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act(
+            "Editor",
+            None,
+            &steps(&["type t1 ab", "type field \"Name\" cd"]),
+        )
+        .unwrap();
+    assert!(
+        report.contains("# after step 1 (`type t1 ab`):"),
+        "{report}"
+    );
+    assert!(report.contains("\"ab\""), "{report}");
+}
+
+#[test]
 fn a_batch_that_replaces_nothing_reports_as_before() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();

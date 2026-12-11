@@ -93,10 +93,10 @@ fn tree(
     // Depth-first, children pushed in reverse so nodes come out in pre-order.
     // `top`: every element between this one and the window has no frame, so
     // this one's frame is the first inside the window. `scrolling`: `clip`
-    // is a scroll area's view. `in_page`: inside a web area.
-    let mut stack: Vec<(Element, Option<usize>, Rect, bool, bool, bool)> =
-        vec![(window.clone(), None, screen_clip, false, false, false)];
-    while let Some((element, parent, clip, top, scrolling, in_page)) = stack.pop() {
+    // is a scroll area's view.
+    let mut stack: Vec<(Element, Option<usize>, Rect, bool, bool)> =
+        vec![(window.clone(), None, screen_clip, false, false)];
+    while let Some((element, parent, clip, top, scrolling)) = stack.pop() {
         let values = element.values(&attributes)?;
         let get = |a: A| values[a as usize].as_deref();
 
@@ -169,9 +169,6 @@ fn tree(
         if scrolled {
             node.states.set(States::SCROLLED, true);
         }
-        if in_page {
-            node.states.set(States::IN_PAGE, true);
-        }
         if !visible {
             node.states.set(States::OFFSCREEN, true);
         }
@@ -197,17 +194,9 @@ fn tree(
             (Role::ScrollArea | Role::WebArea, Some(f)) => (intersect(clip, f), true),
             _ => (clip, scrolling),
         };
-        let child_in_page = in_page || role == Role::WebArea;
         nodes.push(node);
         for child in children.into_iter().rev() {
-            stack.push((
-                child,
-                Some(index),
-                child_clip,
-                child_top,
-                child_scrolling,
-                child_in_page,
-            ));
+            stack.push((child, Some(index), child_clip, child_top, child_scrolling));
         }
     }
     Ok(Some(Snapshot::new(app.clone(), info, nodes, menus)))

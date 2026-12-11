@@ -108,6 +108,7 @@ fn perform_in(
         Op::ShowMenu(element) => perform_action(element, "AXShowMenu"),
         Op::ScrollIntoView(element) => perform_action(element, "AXScrollToVisible"),
         Op::Focus(element) => set(element, "AXFocused", CFBoolean::new(true)),
+        Op::TakeFocus(element) => take_focus(element),
         Op::Select(element) => select(element).map(|()| {
             // A spreadsheet's cursor follows focus, not selection.
             if is_cell(element) {
@@ -627,5 +628,35 @@ fn error(status: AXError, what: &str) -> Error {
         AXError::APIDisabled => Error::Permission("Accessibility access was turned off".into()),
         AXError::CannotComplete => Error::Failed(format!("the app didn't answer {what} in time")),
         other => Error::Failed(format!("{what} failed (AXError {})", other.0)),
+    }
+}
+
+/// How long a page may take to report the focus it was given: Chromium
+/// reports it on its next turn, within a few milliseconds.
+const FOCUS_LIMIT: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Focuses `element` and waits until it says it has the focus. An element
+/// that can't take focus (a `div` with a button role and no tabindex)
+/// accepts the call and keeps nothing.
+fn take_focus(element: &Element) -> Result<()> {
+    set(element, "AXFocused", CFBoolean::new(true))?;
+    let deadline = std::time::Instant::now() + FOCUS_LIMIT;
+    loop {
+        let focused = element
+            .value("AXFocused")
+            .ok()
+            .and_then(|value| crate::cf::boolean(&value))
+            .unwrap_or(false);
+        if focused {
+            return Ok(());
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(Error::Unsupported(
+                "it can't take the keyboard focus, so it can't be pressed while it is out of \
+                 view; `show` it first, then click it"
+                    .into(),
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }

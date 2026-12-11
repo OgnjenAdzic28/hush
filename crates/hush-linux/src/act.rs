@@ -45,6 +45,9 @@ pub(crate) async fn perform(
             refused(bus.grab_focus(element).await.map_err(refuse)?, "focus")
         }
         Op::Focus(_) => Err(Error::Unsupported(FOCUS_ON_USER_DISPLAY.into())),
+        Op::TakeFocus(_) => Err(Error::Unsupported(
+            "no keyboard press out of view here".into(),
+        )),
         Op::Select(element) => select(bus, element).await,
         Op::ScrollIntoView(element) => {
             refused(bus.scroll_to(element).await.map_err(refuse)?, "scroll")

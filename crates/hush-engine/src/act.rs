@@ -257,14 +257,8 @@ impl<P: Platform> Engine<P> {
         let mut shown: Vec<(usize, Vec<Line>)> = Vec::new();
         let mut last_step: Option<(usize, (u32, u64), Vec<Line>)> = None;
         for (i, (step, located)) in checked.iter().enumerate() {
-            // Values kept so far, this batch's included, go in for their
-            // `{name}`; a step that has one is parsed again with it.
-            let text = hush_core::step::fill(&steps[i], &|name| self.kept.get(name).cloned());
-            filled[i] = text != steps[i];
-            let step = match (located, filled[i]) {
-                (true, _) | (_, true) => self.locate(&app, &window, &text, &mut dirty),
-                (false, false) => Ok(step.clone()),
-            };
+            // Before this step's locator reads the window again, which
+            // would fold the last step's change into what this one sees.
             if let Some((j, was_in, earlier)) = last_step.take()
                 && dirty
                 && was_in == key
@@ -275,6 +269,14 @@ impl<P: Platform> Engine<P> {
                     brought(&earlier, &self.mirror(&app, &window).current.lines),
                 ));
             }
+            // Values kept so far, this batch's included, go in for their
+            // `{name}`; a step that has one is parsed again with it.
+            let text = hush_core::step::fill(&steps[i], &|name| self.kept.get(name).cloned());
+            filled[i] = text != steps[i];
+            let step = match (located, filled[i]) {
+                (true, _) | (_, true) => self.locate(&app, &window, &text, &mut dirty),
+                (false, false) => Ok(step.clone()),
+            };
             let before = self.mirror(&app, &window).current.lines.clone();
             let step_started = Instant::now();
             // A step that can't find its element is captioned as written,
@@ -607,8 +609,11 @@ impl<P: Platform> Engine<P> {
                 .collect();
             if !gone.is_empty() {
                 let _ = writeln!(replaced, "# after step {} (`{}`):", j + 1, steps[*j]);
-                for line in gone {
+                for line in gone.iter().take(STEP_LINES) {
                     replaced.push_str(&line.render());
+                }
+                if gone.len() > STEP_LINES {
+                    let _ = writeln!(replaced, "… {} more lines", gone.len() - STEP_LINES);
                 }
             }
         }
@@ -1303,6 +1308,10 @@ fn gesture_at<'a, H: 'a>(
         _ => None,
     }
 }
+
+/// The most lines kept for what one step showed and a later one replaced:
+/// an opened message or event, not a whole new window.
+const STEP_LINES: usize = 40;
 
 /// The lines of `now` that `before` didn't have: what a step brought in.
 fn brought(before: &[Line], now: &[Line]) -> Vec<Line> {

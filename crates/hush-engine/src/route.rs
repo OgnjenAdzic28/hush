@@ -188,16 +188,13 @@ fn click<'a, H: 'a>(
             return Ok(Route::only(pixel(center)));
         }
     };
-    if element.states.has(States::IN_PAGE)
-        && element.role == Role::Button
-        && matches!(first, Op::Press(_))
-    {
-        // Chromium ignores a press on a button out of the page's view, and
-        // an earlier step in the batch may have scrolled it out. Focus
-        // scrolls it in, and Space presses the focused button wherever the
-        // page has got to.
+    if scrolled && element.role == Role::Button && matches!(first, Op::Press(_)) {
+        // Chromium ignores a press on a button out of the page's view.
+        // Focus scrolls it in, and Space presses the focused button once
+        // it has the focus (a batch reads the window again before a click
+        // that follows a change, so `scrolled` is current).
         return Ok(Route {
-            first: Op::Focus(&element.handle),
+            first: Op::TakeFocus(&element.handle),
             fallback: None,
             then: vec![Op::Key {
                 combo: KeyCombo {
@@ -279,17 +276,25 @@ mod tests {
     }
 
     #[test]
-    fn a_button_in_a_page_is_focused_then_pressed_with_space() {
+    fn a_button_scrolled_out_of_a_page_is_focused_then_pressed_with_space() {
         // Chromium ignores a press on a button scrolled out of the page.
         let mut button = element(Role::Button, Actions::PRESS);
-        button.states = States::IN_PAGE;
+        button.states = States::SCROLLED;
         let step = Step::parse("click b1").unwrap();
         let route = route(&step, |_| Ok(&button), |_| false).unwrap();
-        assert_eq!(format!("{:?}", route.first), "Focus(7)");
+        assert_eq!(format!("{:?}", route.first), "TakeFocus(7)");
         assert!(route.fallback.is_none());
         let then: Vec<String> = route.then.iter().map(|op| format!("{op:?}")).collect();
         assert_eq!(then.len(), 1);
         assert!(then[0].contains("Space"), "{then:?}");
+    }
+
+    #[test]
+    fn a_button_in_view_in_a_page_is_still_pressed() {
+        let button = element(Role::Button, Actions::PRESS);
+        let (first, fallback) = routed("click b1", &button);
+        assert_eq!(first, "Press(7)");
+        assert!(fallback.is_some());
     }
 
     #[test]
