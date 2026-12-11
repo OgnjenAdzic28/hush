@@ -685,6 +685,13 @@ fn a_value_that_only_goes_back_and_forth_is_named() {
 }
 
 #[test]
+fn the_value_of_a_line_leaves_out_its_state_words() {
+    assert_eq!(crate::act::value_of(r#" = "c" [selected]"#), Some(r#""c""#));
+    assert_eq!(crate::act::value_of(" = on"), Some("on"));
+    assert_eq!(crate::act::value_of(" [selected]"), None);
+}
+
+#[test]
 fn pick_opens_a_popup_and_chooses_the_option_by_name() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();
