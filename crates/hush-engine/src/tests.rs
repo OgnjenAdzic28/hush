@@ -54,6 +54,8 @@ struct World {
     opens_on_cmd_n: bool,
     /// The second window is open; its Name field holds this text.
     second: Option<String>,
+    /// An untitled dialog is open that the app doesn't make its main window.
+    dialog: bool,
     /// The document saves by itself (an autosave, another person's edit)
     /// after this many event count checks, and reports an event.
     saves_after_polls: u32,
@@ -192,6 +194,20 @@ impl Platform for Fake {
                 title: "Doc 2".into(),
                 main: true,
                 ..window()
+            });
+        }
+        if self.world.borrow().dialog {
+            windows.push(WindowInfo {
+                id: 12,
+                title: String::new(),
+                frame: Rect {
+                    x: 100.0,
+                    y: 100.0,
+                    w: 400.0,
+                    h: 200.0,
+                },
+                main: false,
+                minimized: false,
             });
         }
         Ok(windows)
@@ -953,10 +969,34 @@ fn a_named_window_with_a_newer_one_in_front_says_so() {
         .act("Editor", Some("Doc"), &steps(&["focus t1"]))
         .unwrap();
     assert!(
-        report
-            .contains("# Editor has a newer window in front, \"Doc 2\"; steps here may do nothing"),
+        report.contains(
+            "# Editor has a newer window in front, window \"Doc 2\"; steps here may do nothing"
+        ),
         "{report}"
     );
+}
+
+#[test]
+fn a_dialog_the_app_does_not_make_main_is_reported_and_named_by_an_empty_title() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().dialog = true;
+    let report = engine.act("Editor", None, &steps(&["focus t1"])).unwrap();
+    assert!(
+        report.contains(
+            "# Editor has a newer window in front, a window with no title; steps here may do \
+             nothing until it is answered (to work there, pass window \"\", an empty name)"
+        ),
+        "{report}"
+    );
+    // An empty name, however the agent writes it, is the untitled window
+    // and not the first one in the list.
+    for name in ["", "\"\"", " "] {
+        let (_, window) = engine.target("Editor", Some(name)).unwrap();
+        assert_eq!(window.id, 12, "{name:?}");
+    }
+    let (_, window) = engine.target("Editor", Some("doc")).unwrap();
+    assert_eq!(window.id, 7);
 }
 
 #[test]
