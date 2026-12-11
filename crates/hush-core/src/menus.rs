@@ -51,6 +51,76 @@ pub fn render(app: &str, entries: &[MenuEntry]) -> String {
     out
 }
 
+/// Menus that say nothing about what the app can do with its document.
+const EVERY_APP_HAS: [&str; 3] = ["Window", "Windows", "Help"];
+
+/// Items macOS adds to an app's Edit menu itself.
+const ADDED_BY_THE_SYSTEM: [&str; 4] = [
+    "Writing Tools",
+    "AutoFill",
+    "Start Dictation…",
+    "Emoji & Symbols",
+];
+
+/// The most items one menu lists in `offered`.
+const OFFERED_PER_MENU: usize = 24;
+
+/// What the menus offer right now, short enough to add to a report: the
+/// enabled items, a submenu as one `Name >`, no shortcuts. The app's own
+/// menu (About, Settings, Quit), Window and Help are left out. GnuCash's
+/// full list is about 2,500 tokens; this one is about 300.
+pub fn offered(entries: &[MenuEntry]) -> String {
+    let app_menu = entries.first().and_then(|entry| entry.path.first());
+    let mut out = String::new();
+    let mut current: Option<&str> = None;
+    let mut listed: Vec<&str> = Vec::new();
+    let mut more = 0;
+    let close = |out: &mut String, more: &mut usize| {
+        if *more > 0 {
+            let _ = write!(out, " · … {more} more");
+            *more = 0;
+        }
+        out.push('\n');
+    };
+    for entry in entries.iter().filter(|entry| entry.enabled) {
+        let [top, item, rest @ ..] = entry.path.as_slice() else {
+            continue;
+        };
+        if Some(top) == app_menu
+            || EVERY_APP_HAS.contains(&top.as_str())
+            || ADDED_BY_THE_SYSTEM.contains(&item.as_str())
+        {
+            continue;
+        }
+        if current != Some(top.as_str()) {
+            if current.is_some() {
+                close(&mut out, &mut more);
+            }
+            let _ = write!(out, "{top}:");
+            current = Some(top);
+            listed.clear();
+        }
+        // A submenu is named once, however many items it holds.
+        if listed.contains(&item.as_str()) {
+            continue;
+        }
+        listed.push(item);
+        if listed.len() > OFFERED_PER_MENU {
+            more += 1;
+            continue;
+        }
+        let separator = if listed.len() == 1 { " " } else { " · " };
+        let _ = write!(out, "{separator}{item}");
+        if !rest.is_empty() {
+            out.push_str(" >");
+        }
+    }
+    if current.is_some() {
+        close(&mut out, &mut more);
+    }
+    out
+}
+
 /// The item that opens another ordinary window of the app, the way the
 /// user would get a second Finder or browser window: an enabled "New Window"
 /// or "New <Something> Window" item, or an item inside such a submenu
@@ -104,6 +174,36 @@ mod tests {
                 "Clip: Split [cmd+k]"
             ]
         );
+    }
+
+    #[test]
+    fn what_the_menus_offer_is_the_enabled_items_with_each_submenu_named_once() {
+        let text = offered(&[
+            entry(&["Editor", "About Editor"], None, true),
+            entry(&["File", "New"], Some("cmd+n"), true),
+            entry(&["File", "Export", "Media…"], None, true),
+            entry(&["File", "Export", "Stills…"], None, true),
+            entry(&["File", "Revert"], None, false),
+            entry(&["Edit", "Writing Tools", "Proofread"], None, true),
+            entry(&["Actions", "Reconcile…"], None, true),
+            entry(&["Window", "Minimize"], None, true),
+            entry(&["Help", "Editor Help"], None, true),
+        ]);
+        assert_eq!(text, "File: New · Export >\nActions: Reconcile…\n");
+    }
+
+    #[test]
+    fn a_long_menu_is_cut_with_a_count() {
+        let names: Vec<String> = (0..30).map(|i| format!("Report {i}")).collect();
+        let mut entries = vec![entry(&["Editor", "Quit"], None, true)];
+        entries.extend(
+            names
+                .iter()
+                .map(|name| entry(&["Reports", name], None, true)),
+        );
+        let text = offered(&entries);
+        assert!(text.contains("Report 23 · … 6 more\n"), "{text}");
+        assert!(!text.contains("Report 24"), "{text}");
     }
 
     #[test]

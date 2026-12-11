@@ -213,6 +213,20 @@ impl Platform for Fake {
         Ok(windows)
     }
 
+    fn menus(&self, _app: &AppInfo) -> Result<Vec<hush_core::MenuEntry>> {
+        let entry = |path: &[&str], enabled| hush_core::MenuEntry {
+            path: path.iter().map(|s| s.to_string()).collect(),
+            shortcut: None,
+            enabled,
+        };
+        Ok(vec![
+            entry(&["Editor", "About Editor"], true),
+            entry(&["File", "New"], true),
+            entry(&["File", "Revert"], false),
+            entry(&["Tools", "Word Count…"], true),
+        ])
+    }
+
     fn press_menu(&self, _app: &AppInfo, path: &[String]) -> Result<()> {
         if path != ["File", "New"] {
             return Err(Error::NotFound(format!(
@@ -997,6 +1011,43 @@ fn a_dialog_the_app_does_not_make_main_is_reported_and_named_by_an_empty_title()
     }
     let (_, window) = engine.target("Editor", Some("doc")).unwrap();
     assert_eq!(window.id, 7);
+}
+
+#[test]
+fn acts_that_keep_changing_nothing_get_what_the_menus_offer_once() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let offered = "# 2 acts here changed nothing. What Editor's menus offer now (run one with \
+                   menu A > B):\nFile: New\nTools: Word Count…\n";
+    let first = engine.act("Editor", None, &steps(&["focus t1"])).unwrap();
+    assert!(
+        first.contains("# no visible change") && !first.contains("menus offer"),
+        "{first}"
+    );
+    // A step that changes something in between doesn't start the count
+    // again: a click that flips a value and a key that does nothing come
+    // in turns.
+    let changed = engine
+        .act("Editor", None, &steps(&["type t1 \"Q4\""]))
+        .unwrap();
+    assert!(!changed.contains("no visible change"), "{changed}");
+    let second = engine.act("Editor", None, &steps(&["focus t1"])).unwrap();
+    assert!(second.ends_with(offered), "{second}");
+    // Said once for a window.
+    let third = engine.act("Editor", None, &steps(&["focus t1"])).unwrap();
+    assert!(!third.contains("menus offer"), "{third}");
+}
+
+#[test]
+fn acts_that_only_wait_or_stop_on_an_error_do_not_count_as_changing_nothing() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    for _ in 0..3 {
+        let waited = engine.act("Editor", None, &steps(&["wait 1ms"])).unwrap();
+        assert!(!waited.contains("menus offer"), "{waited}");
+        let stopped = engine.act("Editor", None, &steps(&["click b99"])).unwrap();
+        assert!(!stopped.contains("menus offer"), "{stopped}");
+    }
 }
 
 #[test]

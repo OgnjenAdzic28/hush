@@ -67,6 +67,8 @@ pub struct Engine<P: Platform> {
     /// The window this session last looked at or acted in, by app pid: a
     /// call that names no window stays there (see `target`).
     worked_in: HashMap<u32, u64>,
+    /// Acts that changed nothing, by window (see `act::Stuck`).
+    unchanged: HashMap<(u32, u64), act::Stuck>,
     /// When each window was last read whole, and the app's event count
     /// just before: an act whose app has reported nothing since a recent
     /// read starts from it instead of reading again (see `run_batch`).
@@ -97,6 +99,7 @@ impl<P: Platform> Engine<P> {
             claimed: Vec::new(),
             laned: std::collections::HashSet::new(),
             worked_in: HashMap::new(),
+            unchanged: HashMap::new(),
             read_at: HashMap::new(),
         }
     }
