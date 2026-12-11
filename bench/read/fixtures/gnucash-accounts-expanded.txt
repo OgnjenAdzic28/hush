@@ -1,0 +1,20 @@
+# What a person sees. `text X`: X read exactly, as a label or a cell.
+# `disabled X`: X is greyed out. `checkbox X on|off`: the box by X, and its state.
+text kestrel-wharf.gnucash - Accounts - GnuCash
+disabled Save
+disabled Close
+text Open
+text Edit
+text New
+text Delete
+text Accounts
+text Account Name
+text Description
+text Total
+text Assets
+text Checking Accour
+text -$3,088.25
+text Liabilities
+text $, Grand Total:
+text Net Assets: $0.00
+text Profits: $0.00

@@ -176,6 +176,92 @@ pub(crate) fn with_picture<T>(
     }
 }
 
+/// `with_picture` on a PNG file instead of a window, at the file's own
+/// size: the reading benchmark's fixtures (`bench/read`) are captured as
+/// Hush captures a window in the lane, twice its size in points.
+#[cfg(test)]
+pub(crate) fn with_png<T>(
+    path: &std::path::Path,
+    read: impl FnOnce(&objc2_core_graphics::CGImage, &[u8], usize, usize) -> T,
+) -> Result<T> {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGDataProviderCreateWithFilename(filename: *const i8) -> Ref;
+        fn CGImageCreateWithPNGDataProvider(
+            provider: Ref,
+            decode: *const f64,
+            interpolate: bool,
+            intent: i32,
+        ) -> Ref;
+    }
+    let name = std::ffi::CString::new(path.to_string_lossy().as_bytes())
+        .map_err(|_| Error::Failed("a path with a NUL in it".into()))?;
+    // SAFETY: a NUL-terminated path; both results are +1 or null.
+    unsafe {
+        let provider = Owned(CGDataProviderCreateWithFilename(name.as_ptr()));
+        if provider.0.is_null() {
+            return Err(Error::Failed(format!("can't open {}", path.display())));
+        }
+        let image = Owned(CGImageCreateWithPNGDataProvider(
+            provider.0,
+            ptr::null(),
+            true,
+            0,
+        ));
+        if image.0.is_null() {
+            return Err(Error::Failed(format!("{} isn't a PNG", path.display())));
+        }
+        let (width, height) = (CGImageGetWidth(image.0), CGImageGetHeight(image.0));
+        let (gray, pixels) = gray_with_contrast(image.0, width, height)?;
+        Ok(read(
+            &*gray.0.cast::<objc2_core_graphics::CGImage>(),
+            &pixels,
+            width,
+            height,
+        ))
+    }
+}
+
+/// An 8-bit gray picture made from `pixels`, `width` by `height`.
+pub(crate) struct GrayImage(Owned);
+
+impl GrayImage {
+    pub(crate) fn new(pixels: &[u8], width: usize, height: usize) -> Result<GrayImage> {
+        // SAFETY: a gray context CG allocates, filled from `pixels` (one byte
+        // a pixel, `width` a row), then copied into an immutable image.
+        unsafe {
+            let space = Owned(CGColorSpaceCreateDeviceGray());
+            let context = Owned(CGBitmapContextCreate(
+                ptr::null_mut(),
+                width,
+                height,
+                8,
+                width,
+                space.0,
+                0,
+            ));
+            if context.0.is_null() {
+                return Err(Error::Failed("couldn't create a drawing context".into()));
+            }
+            let data = CGBitmapContextGetData(context.0).cast::<u8>();
+            if data.is_null() || pixels.len() < width * height {
+                return Err(Error::Failed("couldn't fill the gray picture".into()));
+            }
+            ptr::copy_nonoverlapping(pixels.as_ptr(), data, width * height);
+            let image = CGBitmapContextCreateImage(context.0);
+            if image.is_null() {
+                return Err(Error::Failed("couldn't make the gray picture".into()));
+            }
+            Ok(GrayImage(Owned(image)))
+        }
+    }
+
+    pub(crate) fn image(&self) -> &objc2_core_graphics::CGImage {
+        // SAFETY: a live CGImage for as long as `self`.
+        unsafe { &*self.0.0.cast::<objc2_core_graphics::CGImage>() }
+    }
+}
+
 /// The window's picture, a +1 CGImage.
 fn picture(window_id: u32) -> Result<Ref> {
     match private::capture_window(window_id) {

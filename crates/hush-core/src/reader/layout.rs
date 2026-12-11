@@ -161,6 +161,8 @@ pub struct Element {
     pub value: Option<String>,
     pub frame: Rect,
     pub parent: Option<usize>,
+    /// For a check box: whether it is ticked.
+    pub checked: Option<bool>,
 }
 
 /// The read as outline elements: each table as a table of rows of cells, then
@@ -187,6 +189,7 @@ pub fn elements(read: &Read) -> Vec<Element> {
             value: None,
             frame: table.frame,
             parent: None,
+            checked: None,
         });
         for (r, row) in table.rows.iter().enumerate() {
             let Some(first) = row.first() else { continue };
@@ -201,6 +204,7 @@ pub fn elements(read: &Read) -> Vec<Element> {
                     ..first.frame
                 },
                 parent: Some(table_at),
+                checked: None,
             });
             for (c, cell) in row.iter().enumerate() {
                 let (name, value) = if r == 0 {
@@ -218,6 +222,7 @@ pub fn elements(read: &Read) -> Vec<Element> {
                     value,
                     frame: cell.frame,
                     parent: Some(row_at),
+                    checked: None,
                 });
             }
         }
@@ -230,6 +235,23 @@ pub fn elements(read: &Read) -> Vec<Element> {
             value: None,
             frame: label.frame,
             parent: None,
+            checked: None,
+        });
+    }
+    for drawn in &read.boxes {
+        out.push(Element {
+            id: id(
+                "box",
+                (drawn.frame.x * 8.0) as usize,
+                (drawn.frame.y * 8.0) as usize,
+                0,
+            ),
+            role: Role::CheckBox,
+            name: drawn.label.clone(),
+            value: None,
+            frame: drawn.frame,
+            parent: None,
+            checked: Some(drawn.checked),
         });
     }
     out
@@ -283,6 +305,7 @@ mod tests {
             },
         };
         let read = Read {
+            boxes: vec![],
             labels: vec![],
             tables: vec![SeenTable {
                 frame: Rect {

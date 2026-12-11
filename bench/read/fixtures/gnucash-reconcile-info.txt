@@ -1,0 +1,11 @@
+text Reconcile Information
+text Statement Date
+text 12/11/26
+text Starting Balance
+text $0.00
+text Ending Balance
+text -3,088.25
+checkbox Include subaccounts off
+text Enter Interest Payment...
+text Cancel
+text OK

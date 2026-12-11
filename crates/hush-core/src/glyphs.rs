@@ -75,6 +75,7 @@ pub fn glyphs_in(picture: &Gray<'_>, columns: Span, rows: Span) -> Vec<(Span, Gl
 /// One connected piece of ink: its pixels, relative to its own box.
 struct Blob {
     left: usize,
+    top: usize,
     width: usize,
     height: usize,
     cells: Vec<(usize, usize)>,
@@ -164,6 +165,7 @@ fn blobs_in(picture: &Gray<'_>, columns: Span, rows: Span) -> Vec<Blob> {
         let bottom = cells.iter().map(|c| c.1).max().unwrap_or(0);
         found.push(Blob {
             left,
+            top,
             width: right - left + 1,
             height: bottom - top + 1,
             cells: cells
@@ -212,6 +214,63 @@ pub fn slashes_put_right(picture: &Gray<'_>, columns: Span, rows: Span, text: &s
             }
         })
         .collect()
+}
+
+/// `text` with each `_` that is drawn as a minus put right. Fast text
+/// recognition reads the space and minus of `Present: -$3,088.25` as one
+/// underscore, even on clean black-on-white text. A bar of ink is a minus
+/// when it sits above the baseline of the letters around it, an underscore
+/// when it lies on or below it; the bars are matched to the underscores in
+/// order, and only when there are as many of each.
+pub fn dashes_put_right(picture: &Gray<'_>, columns: Span, rows: Span, text: &str) -> String {
+    if !text.contains('_') {
+        return text.to_owned();
+    }
+    let blobs = blobs_in(picture, columns, rows);
+    let bars: Vec<&Blob> = blobs
+        .iter()
+        .filter(|blob| blob.width >= blob.height * 2 && blob.width >= 3)
+        .collect();
+    let letters: Vec<&Blob> = blobs
+        .iter()
+        .filter(|blob| blob.height * 2 > blob.width)
+        .collect();
+    let underscores = text.chars().filter(|&c| c == '_').count();
+    let Some(baseline) = letters.iter().map(|blob| blob.top + blob.height).max() else {
+        return text.to_owned();
+    };
+    let top = letters.iter().map(|blob| blob.top).min().unwrap_or(0);
+    if bars.len() != underscores || baseline <= top {
+        return text.to_owned();
+    }
+    let mut bars = bars.into_iter();
+    let mut out = String::with_capacity(text.len() + 1);
+    for c in text.chars() {
+        if c != '_' {
+            out.push(c);
+            continue;
+        }
+        let bar = bars.next().expect("as many bars as underscores");
+        let middle = bar.top + bar.height / 2;
+        // Above the lowest fifth of the letters' height: a minus. An
+        // underscore often sits below the baseline altogether.
+        if middle >= baseline || (baseline - middle) * 5 <= baseline - top {
+            out.push('_');
+            continue;
+        }
+        // The space it swallowed, when the ink before it stops well short.
+        let before = blobs
+            .iter()
+            .filter(|blob| blob.left + blob.width <= bar.left)
+            .map(|blob| blob.left + blob.width)
+            .max();
+        let gap = before.map_or(0, |end| bar.left - end);
+        if gap * 4 > baseline - top && !out.ends_with(' ') && !out.is_empty() {
+            out.push(' ');
+        }
+        out.push('-');
+    }
+    out
 }
 
 fn most_common(picture: &Gray<'_>, x0: usize, x1: usize, y0: usize, y1: usize) -> i32 {
@@ -362,6 +421,29 @@ mod tests {
     const ZERO: [&str; 7] = [
         " ### ", "#   #", "#   #", "#   #", "#   #", "#   #", " ### ",
     ];
+
+    #[test]
+    fn a_bar_is_a_minus_above_the_baseline_and_an_underscore_on_or_below_it() {
+        // Two letters 2 wide and 12 tall (rows 4 to 15), then a bar 8 wide.
+        let word = |bar_row: usize| {
+            let (w, h) = (60, 24);
+            let mut p = vec![255u8; w * h];
+            for y in 4..16 {
+                for x in [4, 5, 10, 11, 40, 41] {
+                    p[y * w + x] = 0;
+                }
+            }
+            for x in 20..28 {
+                p[bar_row * w + x] = 0;
+                p[(bar_row + 1) * w + x] = 0;
+            }
+            let spans = (Span { start: 0, end: w }, Span { start: 0, end: h });
+            dashes_put_right(&Gray::new(w, h, &p).unwrap(), spans.0, spans.1, "ab_c")
+        };
+        assert_eq!(word(9), "ab -c", "at mid-height: a minus, and its space");
+        assert_eq!(word(15), "ab_c", "on the baseline");
+        assert_eq!(word(19), "ab_c", "below the baseline");
+    }
 
     #[test]
     fn a_one_drawn_as_a_slash_is_read_as_a_slash() {

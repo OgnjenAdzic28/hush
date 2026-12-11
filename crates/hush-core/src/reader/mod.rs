@@ -75,6 +75,16 @@ pub struct SeenTable {
 pub struct Read {
     pub labels: Vec<Seen>,
     pub tables: Vec<SeenTable>,
+    pub boxes: Vec<SeenBox>,
+}
+
+/// A check box drawn in the window, named for the text beside it (or the
+/// nearest text on its row, as in a table's tick column).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SeenBox {
+    pub frame: Rect,
+    pub checked: bool,
+    pub label: String,
 }
 
 /// Labels this short are mostly icons misread as letters; inside a table
@@ -179,12 +189,72 @@ impl Reader {
         let excess = self.cache.len().saturating_sub(CACHED_WINDOWS);
         self.cache.drain(..excess);
         let mut labels = labels;
+        let boxes = boxes(picture, scale, &mut labels);
         let tables = tables(picture, scale, &atlas, &mut labels, &singles);
         Ok(Read {
             labels: in_reading_order(labels),
             tables,
+            boxes,
         })
     }
+}
+
+/// The check boxes drawn in the picture, each named for the text beside it.
+/// Text recognition reads an empty box as an `O` or `o` before its label
+/// (`O Include subaccounts`): that letter goes.
+fn boxes(picture: &Gray<'_>, scale: usize, labels: &mut [Seen]) -> Vec<SeenBox> {
+    let mut out = Vec::new();
+    for drawn in pixels::check_boxes(picture, scale) {
+        let s = scale as f64;
+        let frame = Rect {
+            x: drawn.frame.x / s,
+            y: drawn.frame.y / s,
+            w: drawn.frame.w / s,
+            h: drawn.frame.h / s,
+        };
+        let middle = frame.y + frame.h / 2.0;
+        let on_row = |seen: &Seen| seen.frame.y <= middle && middle <= seen.frame.y + seen.frame.h;
+        for seen in labels.iter_mut() {
+            let starts_on_box = seen.frame.x <= frame.x + frame.w && seen.frame.x + 4.0 >= frame.x;
+            if on_row(seen)
+                && starts_on_box
+                && let Some(rest) = seen
+                    .text
+                    .strip_prefix("O ")
+                    .or_else(|| seen.text.strip_prefix("o "))
+            {
+                let cut = seen.frame.w * 2.0 / seen.text.chars().count() as f64;
+                seen.text = rest.to_owned();
+                seen.frame.x += cut;
+                seen.frame.w -= cut;
+            }
+        }
+        // The text just right of it; else, as in a table's tick column, all
+        // the text on its row, which tells one row from another (two rows
+        // of GnuCash's reconcile list hold the same amount).
+        let right = labels
+            .iter()
+            .filter(|seen| on_row(seen) && seen.frame.x >= frame.x + frame.w - 2.0)
+            .filter(|seen| seen.frame.x - (frame.x + frame.w) < frame.w * 2.0)
+            .min_by(|a, b| a.frame.x.total_cmp(&b.frame.x));
+        let label = match right {
+            Some(seen) => seen.text.clone(),
+            None => {
+                let mut row: Vec<&Seen> = labels.iter().filter(|seen| on_row(seen)).collect();
+                row.sort_by(|a, b| a.frame.x.total_cmp(&b.frame.x));
+                row.iter()
+                    .map(|seen| seen.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            }
+        };
+        out.push(SeenBox {
+            frame,
+            checked: drawn.checked,
+            label,
+        });
+    }
+    out
 }
 
 fn whole(
@@ -242,8 +312,9 @@ fn take(
                     start: (f.y - 2.0).max(0.0) as usize,
                     end: (f.y + f.h + 2.0).max(0.0) as usize,
                 };
+                let text = crate::glyphs::slashes_put_right(picture, columns, rows, &w.text);
                 (
-                    crate::glyphs::slashes_put_right(picture, columns, rows, &w.text),
+                    crate::glyphs::dashes_put_right(picture, columns, rows, &text),
                     to_points(w.frame),
                 )
             })

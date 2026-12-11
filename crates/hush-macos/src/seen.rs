@@ -98,7 +98,11 @@ pub(crate) fn with_pixels(snapshot: Snapshot<Element>, window: &WindowInfo) -> S
                     name: element.name,
                     value: element.value,
                     frame: Some(element.frame),
-                    states: States::default(),
+                    states: if element.checked == Some(true) {
+                        States::CHECKED
+                    } else {
+                        States::default()
+                    },
                     actions: Actions::default(),
                     parent: Some(parent),
                     unread: 0,

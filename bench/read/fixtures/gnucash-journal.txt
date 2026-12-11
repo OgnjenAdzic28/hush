@@ -1,0 +1,38 @@
+text *kestrel-wharf.gnucash - Checking Account - GnuCash
+text Save
+text Close
+text Duplicate
+text Delete
+text Enter
+text Cancel
+text Blank
+disabled Show Splits
+text Jump
+text Accounts
+text Checking Account
+text Date
+text Num
+text Description
+text Tot Deposit
+text Prior-period review complete
+text Liabilities:Accounts Payable
+text Assets:Checking Account
+text 73.10
+text 10/02/26
+text Orchard & Coast Paper
+text 1,248.60
+text 10/03/26
+text 864.50
+text 10/07/26
+text Sable Vertex Logistics
+text 392.40
+text 10/09/26
+text Harbor Rack Supply
+text 117.25
+text 12/11/26
+text Present: -$3,088.25
+text Future: -$3,088.25
+text Cleared: -$73.10
+text Reconciled: $0.00
+text Sort By: Standard Order
+text Friday 11 December 2026
