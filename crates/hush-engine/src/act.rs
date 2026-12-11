@@ -1049,6 +1049,25 @@ impl<P: Platform> Engine<P> {
         match parse(self) {
             Err(_) => {
                 self.refresh(app, window, dirty)?;
+                let again = parse(self);
+                // A spreadsheet lists only the cells in view: once the sheet
+                // scrolled right, `field "A8"` wasn't there, and agents
+                // typed a row from the wrong column. The sheet's Name Box
+                // goes to any cell, as a person would use it.
+                let Err(missed) = again else { return again };
+                let cell = named_cell(text);
+                let name_box = name_box(&self.mirror(app, window).current.lines);
+                let (Some(cell), Some(r)) = (cell, name_box) else {
+                    return Err(missed);
+                };
+                let go = [
+                    Step::Set { r, value: cell },
+                    Step::parse("key Return").expect("a valid step"),
+                ];
+                for step in &go {
+                    self.run(app, window, step, dirty)?;
+                }
+                self.refresh(app, window, dirty)?;
                 parse(self)
             }
             found => found,
@@ -1291,4 +1310,56 @@ fn brought(before: &[Line], now: &[Line]) -> Vec<Line> {
         .filter(|line| !before.contains(line))
         .cloned()
         .collect()
+}
+
+/// The cell address a step names as `field "A8"`, if it names one.
+fn named_cell(text: &str) -> Option<String> {
+    let start = text.find("field \"")? + "field \"".len();
+    let name = &text[start..start + text[start..].find('"')?];
+    is_cell_address(name).then(|| name.to_owned())
+}
+
+/// Like `A8` or `AB120`: one to three capital letters, then a row number.
+fn is_cell_address(name: &str) -> bool {
+    let letters = name.chars().take_while(char::is_ascii_uppercase).count();
+    let digits = &name[letters..];
+    (1..=3).contains(&letters)
+        && !digits.is_empty()
+        && !digits.starts_with('0')
+        && digits.chars().all(|c| c.is_ascii_digit())
+}
+
+/// The text box of a spreadsheet's Name Box: the combo named for the
+/// current cell, and the text field in it.
+fn name_box(lines: &[Line]) -> Option<Ref> {
+    let at = lines.iter().position(|line| {
+        line.head
+            .strip_prefix("combo \"")
+            .and_then(|rest| rest.strip_suffix('"'))
+            .is_some_and(is_cell_address)
+    })?;
+    let combo = &lines[at];
+    lines[at + 1..]
+        .iter()
+        .take_while(|line| line.depth > combo.depth)
+        .find(|line| line.head.starts_with("textarea ") || line.head.starts_with("field "))
+        .map(|line| line.r)
+        .or(Some(combo.r))
+}
+
+#[cfg(test)]
+mod name_box_tests {
+    use super::*;
+
+    #[test]
+    fn a_cell_address_is_letters_then_a_row() {
+        assert!(is_cell_address("A8") && is_cell_address("AB120"));
+        assert!(!is_cell_address("A") && !is_cell_address("8") && !is_cell_address("A08"));
+        assert!(!is_cell_address("Room") && !is_cell_address("ABCD1"));
+        assert_eq!(
+            named_cell(r#"set field "A8" NAR-773"#).as_deref(),
+            Some("A8")
+        );
+        assert_eq!(named_cell(r#"set field "Room" Cedar"#), None);
+    }
 }
