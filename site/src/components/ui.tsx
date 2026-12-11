@@ -26,16 +26,14 @@ const variants: Record<Variant, string> = {
   soft: 'bg-paper-2 text-ink hover:bg-line',
   'soft-dark': 'bg-[#272725] text-[#edece8] hover:bg-[#31312e]',
 }
-// `lg` is the Rex page's large button: 42 px tall at 1440, with lede-size text.
-const sizes = { sm: 'h-[30px] px-4 text-caption', md: 'h-11 px-5 text-body', lg: 'h-[42px] px-[18px] text-lede' }
-
-export function buttonClass(variant: Variant = 'dark', size: keyof typeof sizes = 'md') {
-  return `inline-flex items-center justify-center gap-2 rounded-full whitespace-nowrap transition-colors ${variants[variant]} ${sizes[size]}`
+/** Every button on the page is this one size, from the header to the closing block. */
+export function buttonClass(variant: Variant = 'dark') {
+  return `inline-flex h-10 items-center justify-center gap-2 rounded-full px-[18px] text-body whitespace-nowrap transition-colors ${variants[variant]}`
 }
 
 /** A link that presses in a little when tapped. */
-export function ButtonLink({ variant, size, className = '', ...rest }: HTMLMotionProps<'a'> & { variant?: Variant; size?: keyof typeof sizes }) {
-  return <motion.a whileTap={{ scale: 0.97 }} className={`${buttonClass(variant, size)} ${className}`} {...rest} />
+export function ButtonLink({ variant, className = '', ...rest }: HTMLMotionProps<'a'> & { variant?: Variant }) {
+  return <motion.a whileTap={{ scale: 0.97 }} className={`${buttonClass(variant)} ${className}`} {...rest} />
 }
 
 /** Copies text; the label swaps to a check with a short blur crossfade. */

@@ -88,7 +88,7 @@ export function Tools() {
     <section className="relative grid grid-cols-[5fr_6fr] items-start gap-[clamp(32px,5vw,80px)] overflow-hidden rounded-[22px] bg-dark px-(--inset) py-(--section-y) text-[#edece8] max-[1080px]:grid-cols-1 max-sm:rounded-[18px]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,.06)_1px,transparent_0)] bg-[size:22px_22px] [mask-image:linear-gradient(90deg,transparent_35%,#000)]" />
       <Reveal>
-        <h2 className="text-heading">A few small tools,<br />made for models</h2>
+        <h2 className="text-display">A few small tools,<br />made for models</h2>
         <ul className="mt-10">
           {TOOLS.map((t, i) => (
             <li key={t.say} className={open === i ? 'acc-open' : ''}>
