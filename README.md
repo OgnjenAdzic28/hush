@@ -28,7 +28,8 @@ Same window, same machine, one round of read, click, type, read
 
 On [Cua Driver Bench v2](docs/benchmark.md), the shared benchmark for background computer use,
 Claude Opus 5.5 on Hush passed **all 24 trials (100%)**: eight tasks across mail, chat, a
-calendar, LibreOffice, GnuCash and Chrome, three runs each, without disturbing the user once.
+calendar, LibreOffice, GnuCash and Chrome, three runs each. In every trial the user's screen
+and focus were left alone while the agent worked.
 
 [^tools]: All seven tools, measured at 0.3.0. The other tool lists were measured on 15 Nov 2026.
 
