@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+/* Light values. Dark mode overrides the same variables below, so every utility follows the theme. */
+@theme static {
+  --color-ink: #111114;
+  --color-on-ink: #fff;
+  --color-surface: #fff;
+  --color-mute: #6f6c66;
+  --color-soft: #a8a59e;
+  --color-paper: #f4f2ec;
+  --color-paper-2: #e9e6de;
+  --color-line: #e2dfd7;
+  --color-track: #cdcac3;
+  --color-tile: #fff;
+  --color-tile-2: #eeebe4;
+  /* The always-dark tools section. */
+  --color-dark: #141413;
+  --color-dark-2: #1d1d1b;
+  --color-dark-line: #2b2b28;
+  --color-dark-mute: #8d8a83;
+  /* The hero desktop. */
+  --color-wall: #e6e2d8;
+  --color-desk-fg: #2b2a28;
+  --color-desk-2: #56544f;
+  --color-desk-3: #8a8781;
+  --color-desk-line: #ecebe6;
+  --color-desk-cell: #f5f4f1;
+  --color-desk-chip: #e9e6de;
+  --color-desk-input: #fff;
+  --color-desk-ring: rgba(17, 17, 20, 0.16);
+  --color-ok-bg: #e7f2e4;
+  --color-ok-fg: #3f8f3f;
+  --font-sans: "Geist Variable", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  :root { color-scheme: light; }
+  /* Dark follows the device setting, and switches live when it changes. */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --color-ink: #f2f0ea; --color-on-ink: #111110; --color-surface: #111110;
+      --color-mute: #9d9a92; --color-soft: #6b6862;
+      --color-paper: #1b1b19; --color-paper-2: #282826; --color-line: #2e2d2a; --color-track: #3d3c38;
+      --color-tile: #2c2c29; --color-tile-2: #1f1f1d;
+      --color-dark: #0b0b0a; --color-dark-2: #1a1a18; --color-dark-line: #2a2a27;
+      --color-wall: #232321; --color-desk-fg: #e9e7e1; --color-desk-2: #b3b0a8; --color-desk-3: #8a8781;
+      --color-desk-line: #31302d; --color-desk-cell: #262624; --color-desk-chip: #34332f; --color-desk-input: #2a2a28;
+      --color-desk-ring: rgba(255, 255, 255, 0.1); --color-ok-bg: #1f3320; --color-ok-fg: #8fd18a;
+      --win: #1e1e1c; --win-bar: #282826; --win-line: #34332f; --win-dot: #4b4a46; --win-title: #a5a29b;
+      --tag-bg: rgba(255, 255, 255, 0.08); --tag-fg: #a5a29b; --tag-dot: #d4d2cc;
+    }
+  }
+
+  /* No rubber-band bounce at the ends of the page (macOS trackpads, iOS). */
+  html, body { overscroll-behavior: none; }
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-surface text-ink font-sans antialiased;
+    letter-spacing: -0.011em;
+  }
+  ::selection { background: var(--color-ink); color: var(--color-on-ink); }
+  code, pre, kbd { letter-spacing: 0; }
+}
+
+/* Quiet mode (type "hush"): everything fades back while the agent keeps working. */
+body > #root > :not(.toast-layer) { transition: filter 0.6s, opacity 0.6s; }
+body.quiet > #root > :not(.toast-layer) { filter: grayscale(1) blur(1.5px); opacity: 0.18; }
+
+/* The hero desktop scales with its tile, so its parts are sized in container units. */
+@layer components {
+  .desk { container-type: inline-size; }
+  .win {
+    position: absolute; background: var(--win, #fbfbfa); border-radius: 1.3cqw; overflow: hidden;
+    box-shadow: 0 0 0 0.5px var(--color-desk-ring), 0 2cqw 5cqw -1cqw rgba(0, 0, 0, 0.22);
+    font-size: 1.45cqw;
+  }
+  .titlebar {
+    height: 3cqw; display: flex; align-items: center; gap: 0.6cqw; padding: 0 1cqw;
+    background: var(--win-bar, #f2f1ee); border-bottom: 1px solid var(--win-line, #e4e2dc); position: relative;
+  }
+  .titlebar i { width: .9cqw; height: .9cqw; border-radius: 50%; background: var(--win-dot, #d6d3cc); }
+  .titlebar b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 500; font-size: 1.1cqw; color: var(--win-title, #56544f); pointer-events: none; }
+  .tag-agent { background: var(--tag-bg, rgba(17,17,20,.06)); color: var(--tag-fg, #56544f); }
+  .tag-dot { background: var(--tag-dot, #111114); }
+  /* Dark windows (the call, the video editor) look the same in both themes. */
+  .win.dark { background: #242423; box-shadow: 0 0 0 0.5px rgba(0,0,0,.5), 0 2cqw 5cqw -1cqw rgba(0, 0, 0, 0.3); }
+  .win.dark .titlebar { background: #2c2c2a; border-bottom-color: #373734; }
+  .win.dark .titlebar i { background: #4b4a46; }
+  .win.dark .titlebar b { color: #a5a29b; }
+  .win.dark .tag-agent { background: rgba(255,255,255,.08); color: #a5a29b; }
+  .win.dark .tag-dot { background: #d4d2cc; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

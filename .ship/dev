@@ -1,0 +1,3 @@
+#!/bin/sh
+# The landing page dev server (Vite). The rest of the repo is Rust and has no server.
+cd "$(dirname "$0")/../site" && exec bun run dev
