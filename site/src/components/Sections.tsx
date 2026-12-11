@@ -10,10 +10,10 @@ const pad = 'px-(--inset)'
 const tile = 'rounded-[22px] bg-paper max-sm:rounded-[18px]'
 const lede = 'text-lede text-pretty'
 
-/** The logo as the header and footer show it: Rex's 32 px mark beside a lede-size name. */
+/** The logo as the header and footer show it: a 32 px mark beside a 22 px wordmark. */
 function Brand() {
   return (
-    <a href="#" className="group flex items-center gap-[9.6px] text-lede font-semibold tracking-[-0.045em]">
+    <a href="#" className="group flex items-center gap-[9.6px] text-[22px] font-semibold tracking-[-0.045em]">
       <span className="grid size-8 place-items-center transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-10"><Mascot className="h-7 w-[25px]" /></span>
       hush
     </a>
@@ -40,11 +40,11 @@ export function Nav() {
     <header inert={!shown} className={`fixed inset-x-0 top-0 z-40 ${shown ? '' : 'pointer-events-none'}`}>
       <div className={`flex h-[54px] items-center justify-between bg-surface/75 px-(--edge) shadow-[0_.5px_0_var(--color-line)] backdrop-blur-[10px] backdrop-saturate-[1.4] transition-transform duration-[320ms] ease-glide will-change-transform ${shown ? 'translate-y-0' : '-translate-y-[calc(100%+2px)]'}`}>
         <Brand />
-        <nav className="flex items-center gap-7 text-caption">
+        <nav className="flex items-center gap-7 text-body">
           <a className={`${link} max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
           <a className={`${link} max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
           <a className={`${link} flex items-center gap-1.5 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-code text-mute" /></a>
-          <ButtonLink href="#install" size="sm">Install</ButtonLink>
+          <ButtonLink href="#install">Install</ButtonLink>
         </nav>
       </div>
     </header>
@@ -68,8 +68,8 @@ export function Hero() {
           Meet Hush. <span className="block text-mute">The fastest computer use ever.</span>
         </motion.h1>
         <motion.div variants={rise} className="mt-7 flex flex-wrap gap-2.5">
-          <ButtonLink href="#install" size="lg">Install</ButtonLink>
-          <ButtonLink href={REPO} variant="soft" size="lg"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
+          <ButtonLink href="#install">Install</ButtonLink>
+          <ButtonLink href={REPO} variant="soft"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
         </motion.div>
         <motion.div variants={rise} className="mt-8 flex gap-4.5 font-mono text-code text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
       </motion.div>
@@ -233,11 +233,11 @@ export function Closing() {
   return (
     <section id="install" className="scroll-mt-16">
       <Reveal className="flex flex-wrap items-center gap-7 px-(--inset) py-[clamp(64px,9vw,140px)] max-sm:pb-16 max-sm:pt-18">
-        <AppIcon size={84} track />
+        <AppIcon size={64} track />
         <h2 className="min-w-[280px] flex-1 text-display">Your agent drives. You keep working.</h2>
         <div className="flex flex-wrap gap-2.5">
-          <ButtonLink variant="soft" size="lg" href={`${REPO}#install`}>Docs</ButtonLink>
-          <CopyButton text={INSTALL} label="Copy install" className={buttonClass('dark', 'lg')} />
+          <ButtonLink variant="soft" href={`${REPO}#install`}>Docs</ButtonLink>
+          <CopyButton text={INSTALL} label="Copy install" className={buttonClass('dark')} />
         </div>
       </Reveal>
       <Reveal className="mx-(--inset) -mt-10 flex items-center gap-3 rounded-[14px] bg-paper py-3.5 pl-5 pr-3.5 font-mono text-code max-sm:-mt-6">
