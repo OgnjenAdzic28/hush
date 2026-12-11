@@ -8,6 +8,7 @@ import { Video } from './desk/Video'
 import { jitter, ms, type Rig } from './desk/kit'
 
 type Call = { id: number; agent: number; text: string; ms: number }
+type Note = { id: number; app: string; text: string }
 
 const SEED: Call[] = [
   { id: -5, agent: 1, text: 'open "mail.acme.co"', ms: 41 },
@@ -71,7 +72,14 @@ export function Desk() {
     return () => window.clearTimeout(t)
   }, [log, reduce])
 
-  const rig: Rig = { screen, live, log, reduce }
+  const [notes, setNotes] = useState<Note[]>([])
+  const notify = useCallback((app: string, text: string) => {
+    const id = seq.current++
+    setNotes(n => [...n.slice(-2), { id, app, text }])
+    window.setTimeout(() => setNotes(n => n.filter(x => x.id !== id)), 4200)
+  }, [])
+
+  const rig: Rig = { screen, live, log, notify, reduce }
   return (
     <div ref={desk} className="desk relative grid h-full min-h-[520px] place-items-center overflow-hidden rounded-[22px] bg-wall max-[1080px]:min-h-0 max-[1080px]:pb-4 max-[1080px]:pt-[4cqw] max-sm:rounded-[18px]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--color-ink)_7%,transparent)_1px,transparent_0)] bg-[size:22px_22px]" />
@@ -83,6 +91,7 @@ export function Desk() {
         <Sheet {...rig} />
         <Video {...rig} />
         <Hud calls={calls} total={total} />
+        <Banners notes={notes} />
       </div>
       <div className="pointer-events-none absolute bottom-4 left-1/2 z-40 -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-full bg-ink/90 px-3 py-1.5 text-[13px] text-on-ink opacity-0 transition duration-200 [.desk:hover_&]:translate-y-0 [.desk:hover_&]:opacity-100">
         Six agents at work, three of them on the lane. Your call never left the front.
@@ -130,6 +139,33 @@ function Folder() {
       </span>
       <span className="rounded-[.4cqw] bg-surface/70 px-[.5cqw] text-[1cqw] font-medium text-desk-fg">Receipts</span>
     </motion.div>
+  )
+}
+
+/** Notifications stack in the top right, the way macOS shows them, newest on top. */
+function Banners({ notes }: { notes: Note[] }) {
+  return (
+    <div className="pointer-events-none absolute right-[1.2%] top-[4.5%] z-40 flex w-[27%] flex-col gap-[.6cqw]">
+      <AnimatePresence initial={false} mode="popLayout">
+        {[...notes].reverse().map(n => (
+          <motion.div
+            key={n.id}
+            layout
+            initial={{ opacity: 0, x: '40%', filter: 'blur(6px)' }}
+            animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, x: '30%', filter: 'blur(4px)', transition: { duration: 0.25 } }}
+            transition={{ type: 'spring', stiffness: 320, damping: 30, filter: { duration: 0.3 } }}
+            className="flex items-start gap-[.8cqw] rounded-[1.1cqw] bg-surface/85 p-[.9cqw] text-[1cqw] text-desk-fg shadow-[0_0_0_.5px_var(--color-desk-ring),0_1cqw_2.4cqw_-.6cqw_rgba(0,0,0,.3)] backdrop-blur-xl"
+          >
+            <span className="grid size-[2.4cqw] shrink-0 place-items-center rounded-[.6cqw] bg-ink text-[1.1cqw] font-semibold text-on-ink">{n.app[0]}</span>
+            <span className="min-w-0 leading-[1.35]">
+              <b className="block font-semibold">{n.app}</b>
+              <span className="text-desk-2">{n.text}</span>
+            </span>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
   )
 }
 
