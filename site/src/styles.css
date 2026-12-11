@@ -43,7 +43,7 @@
   :root {
     color-scheme: light;
     --gutter: 10px; /* between the tiles and the window edge, and between tiles */
-    --inset: clamp(24px, 5.6vw, 100px); /* from a tile's edge to its content */
+    --inset: clamp(24px, 4vw, 56px); /* from a tile's edge to its content: the hero's own padding */
     --edge: calc(var(--gutter) + var(--inset)); /* from the window edge to content */
     --section-y: clamp(56px, 8vw, 120px); /* a section's top and bottom padding */
   }

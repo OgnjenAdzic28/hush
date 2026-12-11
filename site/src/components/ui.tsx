@@ -26,7 +26,8 @@ const variants: Record<Variant, string> = {
   soft: 'bg-paper-2 text-ink hover:bg-line',
   'soft-dark': 'bg-[#272725] text-[#edece8] hover:bg-[#31312e]',
 }
-const sizes = { sm: 'h-9 px-4 text-sm', md: 'h-11 px-5 text-base', lg: 'h-14 px-7 text-[19px]' }
+// `hero` is the Rex page's hero button: 42 px tall with 21 px text.
+const sizes = { sm: 'h-9 px-4 text-sm', md: 'h-11 px-5 text-base', lg: 'h-14 px-7 text-[19px]', hero: 'h-[42px] px-[18px] text-[21px] tracking-[-0.027em]' }
 
 export function buttonClass(variant: Variant = 'dark', size: keyof typeof sizes = 'md') {
   return `inline-flex items-center justify-center gap-2 rounded-full whitespace-nowrap transition-colors ${variants[variant]} ${sizes[size]}`

@@ -52,17 +52,18 @@ export function Hero() {
         initial="hidden"
         animate="show"
         variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.1 } } }}
-        className={`${tile} flex flex-col justify-end pl-(--inset) pr-[clamp(24px,3vw,48px)] py-(--section-y) max-[1080px]:pt-16 max-sm:pb-9 max-sm:pt-12`}
+        className={`${tile} flex flex-col justify-end px-(--inset) py-[clamp(24px,5.6vw,100px)] max-[1080px]:pt-16 max-sm:pb-9 max-sm:pt-12`}
       >
-        <motion.div variants={rise} id="hero-mark" className="mb-10 w-fit max-sm:mb-7"><AppIcon track /></motion.div>
-        <motion.h1 variants={rise} className="text-[clamp(38px,3.3vw,54px)] leading-[1.04] tracking-[-0.045em]">
+        {/* Sizes and gaps follow the Rex page's hero: a 64 px icon, a 34 to 48 px headline, 42 px buttons. */}
+        <motion.div variants={rise} id="hero-mark" className="mb-9 w-fit max-sm:mb-7"><AppIcon size={64} track /></motion.div>
+        <motion.h1 variants={rise} className="text-[clamp(34px,2.3vw,48px)] leading-[1.06] tracking-[-0.035em]">
           Meet Hush. <span className="block text-mute">The fastest computer use ever.</span>
         </motion.h1>
-        <motion.div variants={rise} className="mt-9 flex flex-wrap gap-2.5">
-          <ButtonLink href="#install">Install</ButtonLink>
-          <ButtonLink href={REPO} variant="soft"><GitHubMark className="size-4" />GitHub<Stars divider /></ButtonLink>
+        <motion.div variants={rise} className="mt-7 flex flex-wrap gap-2.5">
+          <ButtonLink href="#install" size="hero">Install</ButtonLink>
+          <ButtonLink href={REPO} variant="soft" size="hero"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
         </motion.div>
-        <motion.div variants={rise} className="mt-9 flex gap-4.5 font-mono text-[13px] text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
+        <motion.div variants={rise} className="mt-8 flex gap-4.5 font-mono text-[13px] text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
       </motion.div>
       <motion.div initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.9, ease: easeOut, delay: 0.15 }} className="h-full">
         <Desk />
