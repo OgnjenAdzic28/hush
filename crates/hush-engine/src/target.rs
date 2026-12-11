@@ -15,6 +15,16 @@ const START_LIMIT: Duration = Duration::from_secs(10);
 /// before it is running.
 const START_POLL: Duration = Duration::from_millis(50);
 
+/// The line that says a window is waiting in front of the one a call is in.
+fn in_front(app: &AppInfo, window: &WindowInfo) -> String {
+    format!(
+        "# {} has a newer window in front, {}; steps here may do nothing until it is answered (to work there, {})\n",
+        app.name,
+        crate::act::called(&window.title),
+        crate::act::naming(&window.title)
+    )
+}
+
 impl<P: Platform> Engine<P> {
     /// `app` is a name, part of a name, a bundle id or a pid. Running apps
     /// win over installed ones, exact names over partial ones.
@@ -35,10 +45,19 @@ impl<P: Platform> Engine<P> {
         let windows = self.platform.windows(&app)?;
         let chosen = match window {
             Some(title) => {
-                let wanted = title.to_lowercase();
-                windows
-                    .iter()
-                    .find(|w| w.title.to_lowercase().contains(&wanted))
+                // An empty name is the window with no title (reports tell
+                // the agent to pass one), written `""` by some agents; part
+                // of a title names any other.
+                let wanted = title.trim().trim_matches('"').to_lowercase();
+                match wanted.is_empty() {
+                    true => windows
+                        .iter()
+                        .filter(|w| w.title.is_empty() && !w.minimized)
+                        .max_by_key(|w| w.id),
+                    false => windows
+                        .iter()
+                        .find(|w| w.title.to_lowercase().contains(&wanted)),
+                }
             }
             None => {
                 let main = windows
@@ -105,11 +124,17 @@ impl<P: Platform> Engine<P> {
             // one the steps here do nothing. An agent typed and clicked in
             // GnuCash's register for twelve turns behind a confirmation it
             // was never told about.
-            Some(main) if main.id > chosen.id && !others(main) => format!(
-                "# {} has a newer window in front, \"{}\"; steps here may do nothing until it is answered (name it with window to work there)\n",
-                app.name, main.title
-            ),
-            _ => String::new(),
+            Some(main) if main.id > chosen.id && !others(main) => in_front(&app, main),
+            // GTK never makes a dialog the app's main window, so a newer,
+            // smaller window is taken for one: GnuCash's "Save changes?"
+            // stopped every step in the register behind it, and a look at
+            // the app showed the register with no word of the dialog.
+            _ => windows
+                .iter()
+                .filter(|w| !w.minimized && w.id > chosen.id && !others(w))
+                .filter(|w| w.frame.w < chosen.frame.w && w.frame.h < chosen.frame.h)
+                .max_by_key(|w| w.id)
+                .map_or_else(String::new, |dialog| in_front(&app, dialog)),
         };
         Ok((app, chosen, note))
     }

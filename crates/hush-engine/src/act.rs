@@ -44,7 +44,7 @@ const CONDITION_POLL: Duration = Duration::from_millis(50);
 const CHANGE_POLL: Duration = Duration::from_millis(500);
 
 /// How a report refers to a window: by its title, or as untitled.
-fn called(title: &str) -> String {
+pub(crate) fn called(title: &str) -> String {
     if title.is_empty() {
         "a window with no title".to_owned()
     } else {
@@ -53,7 +53,7 @@ fn called(title: &str) -> String {
 }
 
 /// What to pass as `window` to work in a window with this title.
-fn naming(title: &str) -> String {
+pub(crate) fn naming(title: &str) -> String {
     if title.is_empty() {
         "pass window \"\", an empty name".to_owned()
     } else {
