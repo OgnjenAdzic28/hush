@@ -79,7 +79,8 @@ export function Mail(rig: Rig) {
             </div>
             <p className="mt-[1cqw] text-[1.15cqw] leading-[1.55] text-desk-2">{t.body}</p>
 
-            <div ref={box} className="relative mt-auto rounded-[.9cqw] bg-desk-input px-[1.1cqw] pb-[3cqw] pt-[.8cqw] shadow-[0_0_0_.5px_var(--color-desk-ring)]">
+            {/* The thread leaving unmounts after the new one mounts, so its null is ignored and the refs stay on the new thread. */}
+            <div ref={el => { if (el) box.current = el }} className="relative mt-auto rounded-[.9cqw] bg-desk-input px-[1.1cqw] pb-[3cqw] pt-[.8cqw] shadow-[0_0_0_.5px_var(--color-desk-ring)]">
               <div className="text-[.95cqw] text-desk-3">Re: {t.subject}</div>
               <div className="mt-[.3cqw] min-h-[1.6em] text-[1.15cqw] leading-[1.5]">
                 <Typed key={at} text={draft} />
@@ -101,7 +102,7 @@ export function Mail(rig: Rig) {
                   ) : (
                     <motion.span
                       key="send"
-                      ref={send}
+                      ref={el => { if (el) send.current = el }}
                       exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.12 } }}
                       className={`rounded-full bg-ink px-[1.1cqw] py-[.3cqw] text-[1cqw] font-medium text-on-ink transition-[filter] ${pressed ? 'brightness-[.7]' : ''}`}
                     >
