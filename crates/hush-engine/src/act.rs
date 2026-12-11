@@ -50,8 +50,11 @@ pub(crate) struct Stuck {
     acts: u8,
     /// The menus were shown for this window already.
     told: bool,
-    /// Each changed element's values over the last acts, oldest first.
-    values: std::collections::HashMap<Ref, Vec<String>>,
+    /// Acts so far in this window.
+    count: u32,
+    /// Each changed element's values, with the act that gave each, oldest
+    /// first; only the last `RECENT` acts' count.
+    values: std::collections::HashMap<Ref, Vec<(u32, String)>>,
     /// Elements already reported as cycling.
     cycling: HashSet<Ref>,
 }
@@ -649,24 +652,30 @@ impl<P: Platform> Engine<P> {
             // GnuCash's R cell a dozen times, watching it go n, c, n, c,
             // trying for a third value it never takes by click or key.
             let mut cycling = None;
+            recent.count += 1;
+            let oldest = recent.count.saturating_sub(Stuck::RECENT.count_ones());
             for (before, after) in &diff.changed {
-                if before.head != after.head {
+                // The value alone: a row selected and left again is no loop.
+                let (Some(was), Some(now)) = (value_of(&before.tail), value_of(&after.tail)) else {
+                    continue;
+                };
+                if before.head != after.head || was == now {
                     continue;
                 }
                 let seen = recent
                     .values
                     .entry(after.r)
-                    .or_insert_with(|| vec![before.tail.clone()]);
-                let back = seen.contains(&after.tail) && seen.last() != Some(&after.tail);
-                seen.push(after.tail.clone());
-                if seen.len() > 6 {
-                    seen.remove(0);
+                    .or_insert_with(|| vec![(recent.count, was.to_owned())]);
+                seen.retain(|(act, _)| *act >= oldest);
+                if seen.is_empty() {
+                    seen.push((recent.count, was.to_owned()));
                 }
+                let back = seen.iter().any(|(_, v)| v == now);
+                seen.push((recent.count, now.to_owned()));
                 if back && seen.len() >= 4 && recent.cycling.insert(after.r) {
                     let mut kinds: Vec<&str> = Vec::new();
-                    for tail in seen.iter() {
-                        let value = tail.trim().trim_start_matches("= ").trim();
-                        if !kinds.contains(&value) {
+                    for (_, value) in seen.iter() {
+                        if !kinds.contains(&value.as_str()) {
                             kinds.push(value);
                         }
                     }
@@ -1405,6 +1414,17 @@ fn name_box(lines: &[Line]) -> Option<Ref> {
         .find(|line| line.head.starts_with("textarea ") || line.head.starts_with("field "))
         .map(|line| line.r)
         .or(Some(combo.r))
+}
+
+/// The value an outline tail shows (`"c"` in ` = "c" [selected]`), without
+/// the state words after it; `None` for an element that shows no value.
+pub(crate) fn value_of(tail: &str) -> Option<&str> {
+    let value = tail.trim_start().strip_prefix("= ")?;
+    let value = match value.rfind(" [") {
+        Some(at) if value.ends_with(']') => &value[..at],
+        _ => value,
+    };
+    Some(value.trim())
 }
 
 #[cfg(test)]
