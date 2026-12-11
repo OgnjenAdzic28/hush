@@ -191,7 +191,11 @@ pub(crate) fn formula_in_cell(cell: &Element, content: Option<&str>, value: &str
 /// time 11:00:00 AM, and four of six agents spent a turn typing it again
 /// with the `'`.
 pub(crate) fn stays_text(content: Option<&str>, value: &str) -> bool {
+    // Only a value LibreOffice can have read as a number or a time: it
+    // strips the leading ' from those alone, and would keep it in the
+    // cell in front of any other text.
     content.is_some_and(|held| held.starts_with('\''))
+        && value.chars().any(|c| c.is_ascii_digit())
         && !value.starts_with('\'')
         && !value.trim_start().starts_with('=')
 }
@@ -324,6 +328,10 @@ mod tests {
         ] {
             assert!(!stays_text(held, "11:00"), "{held:?}");
         }
+        // Text without a digit was not read as a number, whatever else
+        // made the cell show something different.
+        assert!(!stays_text(Some("'10:00"), "Juniper"));
+        assert!(!stays_text(Some("'10:00"), ""));
         // The agent already asked for text, or for a formula.
         assert!(!stays_text(Some("'10:00"), "'11:00"));
         assert!(!stays_text(Some("'10:00"), "=C2"));
