@@ -101,7 +101,7 @@ export function Speed() {
       <Reveal>
         <p className={`${lede} max-w-[1000px]`}>Hush lets any agent see and drive the apps on your computer while you keep working. <span className="text-mute">Read a window, click, type and read it again in 178 ms. Nothing comes to the front, your pointer stays put and your clipboard is left alone.</span></p>
       </Reveal>
-      <div ref={bars} className="mt-[clamp(48px,6vw,88px)] grid max-w-[1100px] gap-3.5">
+      <div ref={bars} className="mt-[clamp(48px,6vw,88px)] grid gap-3.5">
         {BENCH.map((b, i) => {
           const me = i === 0
           return (
