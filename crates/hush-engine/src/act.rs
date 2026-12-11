@@ -43,6 +43,24 @@ const CONDITION_POLL: Duration = Duration::from_millis(50);
 /// walks the whole window (14 to 84 ms measured).
 const CHANGE_POLL: Duration = Duration::from_millis(500);
 
+/// Which of an agent's last acts in a window changed nothing it shows.
+#[derive(Default)]
+pub(crate) struct Stuck {
+    /// One bit per act, the newest lowest; set when it changed nothing.
+    acts: u8,
+    /// The menus were shown for this window already.
+    told: bool,
+}
+
+impl Stuck {
+    /// The acts looked back over. A click that flips a value and the key
+    /// after it that does nothing come in turns, so the acts that changed
+    /// nothing needn't be in a row.
+    const RECENT: u8 = 0b1_1111;
+    /// How many of them changed nothing before the report shows the menus.
+    const TIMES: u32 = 2;
+}
+
 /// How a report refers to a window: by its title, or as untitled.
 pub(crate) fn called(title: &str) -> String {
     if title.is_empty() {
@@ -566,7 +584,8 @@ impl<P: Platform> Engine<P> {
         let mirror = self.mirrors.get_mut(&key).expect("mirror created above");
         mirror.update(snapshot, &self.options);
         let diff = Diff::between(&mirror.seen, &mirror.current);
-        if diff.is_empty() {
+        let unchanged = diff.is_empty();
+        if unchanged {
             out.push_str("# no visible change\n");
         } else if diff.replaces(&mirror.current) {
             out.push_str(&mirror.current.render_within(OUTLINE_BUDGET));
@@ -575,6 +594,34 @@ impl<P: Platform> Engine<P> {
         }
         out.push_str(&mirror.new_text_in_full(&self.options));
         mirror.mark_seen();
+        // Acts that ran and changed nothing: an agent in that spot tries
+        // variations of them. Bench agents spent ten or more of their 45
+        // turns typing `y` into a GnuCash cell that takes no typing, with the
+        // Reconcile command in the app's menus all along. Telling them to
+        // look at the menus changed nothing (they didn't), so the report
+        // shows what the menus offer, once for a window.
+        let acted = stopped.is_none() && parsed.iter().any(|s| !matches!(s, Step::Wait { .. }));
+        if acted {
+            let recent = self.unchanged.entry(key).or_default();
+            recent.acts = (recent.acts << 1 | u8::from(unchanged)) & Stuck::RECENT;
+            if recent.acts.count_ones() >= Stuck::TIMES && !recent.told {
+                recent.told = true;
+                let offered = self
+                    .platform
+                    .menus(&app)
+                    .map(|entries| hush_core::menus::offered(&entries))
+                    .unwrap_or_default();
+                if !offered.is_empty() {
+                    let _ = writeln!(
+                        out,
+                        "# {} acts here changed nothing. What {}'s menus offer now (run one with menu A > B):",
+                        Stuck::TIMES,
+                        app.name
+                    );
+                    out.push_str(&offered);
+                }
+            }
+        }
         Ok(Batch {
             report: out,
             stopped,
