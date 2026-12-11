@@ -143,6 +143,7 @@ export function Score() {
           <span><span className="text-ink">24/24</span> passed</span>
           <span><span className="text-ink">0</span> disturbances</span>
           <span><span className="text-ink">8</span> tasks, 3 runs each</span>
+          <a className="border-b border-track text-ink transition-colors hover:border-ink" href={`${REPO}/blob/main/docs/benchmark.md`}>How it was run</a>
         </Reveal>
       </div>
     </section>
