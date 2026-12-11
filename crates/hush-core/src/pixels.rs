@@ -352,6 +352,208 @@ pub fn tiles(picture: &Gray<'_>) -> Vec<u64> {
     hashes
 }
 
+/// Tiles this many pixels square find their own background: larger than a
+/// letter's stroke, smaller than a selected row.
+const PAPER_TILE: usize = 32;
+
+/// How far from its tile's background a pixel must be to count as ink.
+const INK: u8 = 40;
+
+/// The picture as black ink on white paper, each tile judged against its
+/// own background (its median): white text on a selected row, light gray
+/// column headers and a highlighted cell all come out as plain dark text,
+/// which text recognition reads where the picture itself defeats it.
+pub fn ink_on_paper(picture: &Gray<'_>) -> Vec<u8> {
+    ink_in_tiles(picture, PAPER_TILE, INK)
+}
+
+/// How far a box's edge must be from its paper: a clear box's light gray
+/// border is fainter than any text (31 levels from white in GnuCash), and
+/// the straight edges a box needs keep faint noise out.
+const BOX_EDGE: u8 = 18;
+
+fn ink_in_tiles(picture: &Gray<'_>, tile: usize, ink: u8) -> Vec<u8> {
+    let (w, h, pixels) = (picture.width(), picture.height(), picture.pixels());
+    let mut out = vec![u8::MAX; w * h];
+    for top in (0..h).step_by(tile) {
+        for left in (0..w).step_by(tile) {
+            let (bottom, right) = ((top + tile).min(h), (left + tile).min(w));
+            let mut counts = [0u32; 256];
+            for y in top..bottom {
+                for &p in &pixels[y * w + left..y * w + right] {
+                    counts[usize::from(p)] += 1;
+                }
+            }
+            let half = ((bottom - top) * (right - left)) as u32 / 2;
+            let (mut seen, mut paper) = (0u32, 0u8);
+            for (value, &count) in counts.iter().enumerate() {
+                seen += count;
+                if seen > half {
+                    paper = value as u8;
+                    break;
+                }
+            }
+            for y in top..bottom {
+                for x in left..right {
+                    if pixels[y * w + x].abs_diff(paper) > ink {
+                        out[y * w + x] = 0;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A check box drawn in the window: its box in the picture's pixels, and
+/// whether it is ticked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawnBox {
+    pub frame: crate::model::Rect,
+    pub checked: bool,
+}
+
+/// Check boxes drawn in the picture, `scale` pixels to a point: squares 12 to
+/// 22 points across whose four edges run straight along most of their length
+/// (a round `O` doesn't), hollow when clear and filled when ticked (a filled
+/// box keeps its tick as a hole). Judged against tiles larger than a box, so a
+/// filled box isn't taken for its tile's paper.
+pub fn check_boxes(picture: &Gray<'_>, scale: usize) -> Vec<DrawnBox> {
+    let (w, h) = (picture.width(), picture.height());
+    let (smallest, largest) = (12 * scale, 22 * scale);
+    let mut ink: Vec<bool> = ink_in_tiles(picture, 96, BOX_EDGE)
+        .iter()
+        .map(|&p| p == 0)
+        .collect();
+    let mut found = Vec::new();
+    let mut stack = Vec::new();
+    for start in 0..w * h {
+        if !ink[start] {
+            continue;
+        }
+        ink[start] = false;
+        stack.push(start);
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+        let mut cells = Vec::new();
+        while let Some(at) = stack.pop() {
+            let (x, y) = (at % w, at / w);
+            cells.push((x, y));
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            // Larger than any box: stop collecting, it isn't one.
+            if x1 - x0 > largest * 2 || y1 - y0 > largest * 2 {
+                continue;
+            }
+            for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                if nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h {
+                    let next = ny as usize * w + nx as usize;
+                    if ink[next] {
+                        ink[next] = false;
+                        stack.push(next);
+                    }
+                }
+            }
+        }
+        let (bw, bh) = (x1 + 1 - x0, y1 + 1 - y0);
+        let square = bw.abs_diff(bh) <= 2 * scale;
+        if !square || bw < smallest || bw > largest || bh < smallest || bh > largest {
+            continue;
+        }
+        let mut grid = vec![false; bw * bh];
+        for &(x, y) in &cells {
+            grid[(y - y0) * bw + (x - x0)] = true;
+        }
+        let band = (2 * scale).max(2);
+        let covered = |horizontal: bool, from_start: bool| {
+            let (along, across) = if horizontal { (bw, bh) } else { (bh, bw) };
+            let hits = (0..along)
+                .filter(|&a| {
+                    (0..band).any(|b| {
+                        let c = if from_start { b } else { across - 1 - b };
+                        let (x, y) = if horizontal { (a, c) } else { (c, a) };
+                        grid[y * bw + x]
+                    })
+                })
+                .count();
+            hits * 10 >= along * 6
+        };
+        if !(covered(true, true)
+            && covered(true, false)
+            && covered(false, true)
+            && covered(false, false))
+        {
+            continue;
+        }
+        let filled = cells.len() as f64 / (bw * bh) as f64;
+        // A box has ink a tenth of the way in from each corner, along its
+        // edges or through its fill; a round button has none there.
+        let inset = (bw / 10).max(1);
+        let near = |cx: usize, cy: usize| {
+            let (x0, x1) = (cx.saturating_sub(1), (cx + 1).min(bw - 1));
+            let (y0, y1) = (cy.saturating_sub(1), (cy + 1).min(bh - 1));
+            (y0..=y1).any(|y| (x0..=x1).any(|x| grid[y * bw + x]))
+        };
+        // Each corner: ink just inside it (a filled box), or on both edges
+        // next to it (a hollow box); a circle has neither.
+        let square_corners = [(false, false), (true, false), (false, true), (true, true)]
+            .into_iter()
+            .all(|(right, bottom)| {
+                let (edge_x, edge_y) = (
+                    if right { bw - 1 } else { 0 },
+                    if bottom { bh - 1 } else { 0 },
+                );
+                let (in_x, in_y) = (
+                    if right { bw - 1 - inset } else { inset },
+                    if bottom { bh - 1 - inset } else { inset },
+                );
+                near(in_x, in_y) || (near(in_x, edge_y) && near(edge_x, in_y))
+            });
+        if !square_corners {
+            continue;
+        }
+        // Inside its border a box is all paper (clear) or nearly all ink
+        // around its tick (ticked); an icon is a mix of both.
+        let (ix0, iy0, ix1, iy1) = (band + 1, band + 1, bw - band - 1, bh - band - 1);
+        if ix1 <= ix0 || iy1 <= iy0 {
+            continue;
+        }
+        let inside = (iy1 - iy0) * (ix1 - ix0);
+        let inked = (iy0..iy1)
+            .map(|y| (ix0..ix1).filter(|&x| grid[y * bw + x]).count())
+            .sum::<usize>();
+        let share = inked as f64 / inside as f64;
+        if share > 0.08 && share < 0.55 {
+            continue;
+        }
+        // A ticked box is one flat color around its tick (GnuCash's spreads
+        // 18 levels, from its edges and tick), an icon is shaded (70), and a
+        // pale pressed button isn't ticked at all.
+        if share >= 0.55 {
+            let tones: Vec<f64> = (iy0..iy1)
+                .flat_map(|y| (ix0..ix1).map(move |x| (x, y)))
+                .filter(|&(x, y)| grid[y * bw + x])
+                .map(|(x, y)| f64::from(picture.at(x0 + x, y0 + y)))
+                .collect();
+            let mean = tones.iter().sum::<f64>() / tones.len() as f64;
+            let spread =
+                (tones.iter().map(|t| (t - mean).powi(2)).sum::<f64>() / tones.len() as f64).sqrt();
+            if spread > 30.0 || mean > 200.0 {
+                continue;
+            }
+        }
+        found.push(DrawnBox {
+            frame: crate::model::Rect {
+                x: x0 as f64,
+                y: y0 as f64,
+                w: bw as f64,
+                h: bh as f64,
+            },
+            checked: filled > 0.45,
+        });
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,6 +673,70 @@ mod tests {
         let changed: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
         // 4 tiles across, 3 down: (70, 40) is in tile (2, 1).
         assert_eq!(changed, [4 + 2]);
+    }
+
+    #[test]
+    fn white_text_on_a_dark_row_comes_out_dark_on_white() {
+        // A 64x64 picture: a dark band (a selected row) with one bright
+        // pixel of text in it, on light paper.
+        let (w, h) = (64, 64);
+        let mut pixels = vec![240u8; w * h];
+        for y in 0..32 {
+            for x in 0..w {
+                pixels[y * w + x] = 60;
+            }
+        }
+        pixels[10 * w + 10] = 250;
+        pixels[50 * w + 50] = 150;
+        let out = ink_on_paper(&Gray::new(w, h, &pixels).unwrap());
+        assert_eq!(out[10 * w + 10], 0, "text on the dark row");
+        assert_eq!(out[20 * w + 20], u8::MAX, "the dark row itself is paper");
+        assert_eq!(out[50 * w + 50], 0, "gray text on light paper");
+        assert_eq!(out[40 * w + 40], u8::MAX);
+    }
+
+    #[test]
+    fn finds_a_clear_box_and_a_ticked_one_and_not_a_round_o() {
+        // At 2 pixels a point: a 32 pixel outlined box, a 32 pixel filled box
+        // with a hole for its tick, and a ring the size of a large `O`.
+        let (w, h) = (200, 60);
+        let mut p = vec![255u8; w * h];
+        let mut put = |x: usize, y: usize, v: u8| p[y * w + x] = v;
+        for i in 0..32 {
+            for t in 0..2 {
+                put(10 + i, 10 + t, 150);
+                put(10 + i, 40 + t, 150);
+                put(10 + t, 10 + i, 150);
+                put(40 + t, 10 + i, 150);
+            }
+        }
+        for y in 10..42 {
+            for x in 60..92 {
+                put(x, y, 80);
+            }
+        }
+        for i in 0..10 {
+            put(70 + i, 26 + i / 2, 255);
+        }
+        for a in 0..360 {
+            let r = (a as f64).to_radians();
+            let (x, y) = (150.0 + 15.0 * r.cos(), 26.0 + 15.0 * r.sin());
+            put(x as usize, y as usize, 40);
+            put(x as usize + 1, y as usize, 40);
+        }
+        // A filled round button, like a window's close button.
+        for y in 0..60usize {
+            for x in 160..200usize {
+                let (dx, dy) = (x as f64 - 180.0, y as f64 - 30.0);
+                if dx * dx + dy * dy <= 14.0 * 14.0 {
+                    put(x, y, 60);
+                }
+            }
+        }
+        let boxes = check_boxes(&Gray::new(w, h, &p).unwrap(), 2);
+        assert_eq!(boxes.len(), 2, "{boxes:?}");
+        assert!(!boxes[0].checked && boxes[0].frame.x == 10.0, "{boxes:?}");
+        assert!(boxes[1].checked && boxes[1].frame.x == 60.0, "{boxes:?}");
     }
 
     /// A real window, when one is given: `HUSH_PIXELS_FIXTURE=window.pgm`.

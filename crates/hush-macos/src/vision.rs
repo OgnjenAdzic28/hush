@@ -18,7 +18,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use hush_core::pixels::Gray;
+use hush_core::pixels::{Gray, ink_on_paper};
 use hush_core::reader::{Read, Reader, Recognizer, TextLine, Word};
 use hush_core::{Error, Rect, Result};
 use objc2::rc::Retained;
@@ -60,9 +60,11 @@ fn reader_for(window_id: u32) -> Arc<Mutex<Reader>> {
 /// What the window's pixels show.
 pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Read> {
     let (width, height) = ((frame.w * 2.0) as usize, (frame.h * 2.0) as usize);
-    capture::with_picture(window_id, width, height, |image, gray| {
+    capture::with_picture(window_id, width, height, |_, gray| {
         let picture = Gray::new(width, height, gray)
             .ok_or_else(|| Error::Failed("the window's picture came back short".into()))?;
+        let paper = ink_on_paper(&picture);
+        let ink = capture::GrayImage::new(&paper, width, height)?;
         let reader = reader_for(window_id);
         let mut reader = reader
             .lock()
@@ -72,7 +74,7 @@ pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Read> {
             &picture,
             2,
             &Vision {
-                image,
+                ink: ink.image(),
                 width,
                 height,
             },
@@ -80,15 +82,22 @@ pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Read> {
     })?
 }
 
-/// Apple's text recognition on one captured picture.
+/// Apple's text recognition on one captured picture, read as ink on paper
+/// (see `ink_on_paper`): every tile's text dark on white, whatever its own
+/// colors. On the reading benchmark (`bench/read`) that read 144 of 169
+/// things a person sees in GnuCash and FilmCraft windows, against 142 for
+/// reading the picture and the ink picture both, in one recognition instead
+/// of two.
 struct Vision<'a> {
-    image: &'a CGImage,
+    ink: &'a CGImage,
     width: usize,
     height: usize,
 }
 
-impl Recognizer for Vision<'_> {
-    fn recognize(&self, band: Option<(usize, usize)>) -> Result<Vec<TextLine>> {
+impl Vision<'_> {
+    /// The lines the picture holds in rows `band` (all of it when `None`),
+    /// boxes in the whole picture's pixels.
+    fn lines(&self, band: Option<(usize, usize)>) -> Result<Vec<TextLine>> {
         let (width, height) = (self.width as f64, self.height as f64);
         // Vision's boxes are normalized to the region it read, origin at the
         // bottom left.
@@ -124,7 +133,7 @@ impl Recognizer for Vision<'_> {
             }
         };
         let mut lines = Vec::new();
-        for observation in recognize(self.image, region)? {
+        for observation in recognize(self.ink, region)? {
             let Some(best) = observation.topCandidates(1).firstObject() else {
                 continue;
             };
@@ -141,6 +150,12 @@ impl Recognizer for Vision<'_> {
             });
         }
         Ok(lines)
+    }
+}
+
+impl Recognizer for Vision<'_> {
+    fn recognize(&self, band: Option<(usize, usize)>) -> Result<Vec<TextLine>> {
+        self.lines(band)
     }
 }
 
@@ -197,4 +212,152 @@ fn words(text: &VNRecognizedText) -> Vec<(String, CGRect)> {
         offset += length + 1;
     }
     out
+}
+
+/// The reading benchmark: real windows captured as Hush captures them, each
+/// with what a person sees in it, scored against what the reader finds.
+///
+///   cargo test -p hush-macos --lib reading_benchmark -- --ignored --nocapture
+#[cfg(test)]
+mod reading_benchmark {
+    use super::*;
+
+    /// One thing a person sees, from a fixture's `.txt` file.
+    enum Expected {
+        Text(String),
+        Disabled(String),
+        Checkbox(String, bool),
+    }
+
+    fn expected(file: &str) -> Vec<Expected> {
+        file.lines()
+            .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                let (kind, rest) = line.split_once(' ').expect("kind, then what");
+                match kind {
+                    "text" => Expected::Text(rest.to_owned()),
+                    "disabled" => Expected::Disabled(rest.to_owned()),
+                    "checkbox" => {
+                        let (what, state) = rest.rsplit_once(' ').expect("checkbox X on|off");
+                        Expected::Checkbox(what.to_owned(), state == "on")
+                    }
+                    other => panic!("unknown kind {other}"),
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    #[ignore = "reads real pictures with Vision; run by hand"]
+    fn reading_benchmark() {
+        let dir = std::env::var_os("HUSH_READ_FIXTURES").map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/read/fixtures"),
+            std::path::PathBuf::from,
+        );
+        let mut pictures: Vec<_> = std::fs::read_dir(&dir)
+            .expect("bench/read/fixtures")
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "png"))
+            .collect();
+        pictures.sort();
+        let (mut found_all, mut total_all) = (0, 0);
+        for picture in pictures {
+            let Ok(truth) = std::fs::read_to_string(picture.with_extension("txt")) else {
+                continue;
+            };
+            let started = std::time::Instant::now();
+            let read = capture::with_png(&picture, |_, gray, width, height| {
+                let picture = Gray::new(width, height, gray).expect("a whole picture");
+                let paper = ink_on_paper(&picture);
+                let ink = capture::GrayImage::new(&paper, width, height).expect("the ink picture");
+                Reader::default().read(
+                    0,
+                    &picture,
+                    2,
+                    &Vision {
+                        ink: ink.image(),
+                        width,
+                        height,
+                    },
+                )
+            })
+            .expect("the picture")
+            .expect("a read");
+            let took = started.elapsed();
+            let mut texts: Vec<String> = read.labels.iter().map(|s| s.text.clone()).collect();
+            for table in &read.tables {
+                for row in &table.rows {
+                    texts.extend(row.iter().map(|cell| cell.text.clone()));
+                }
+            }
+            let (mut found, mut missed) = (0, Vec::new());
+            let items = expected(&truth);
+            for item in &items {
+                let ok = match item {
+                    Expected::Text(text) => texts.iter().any(|t| t == text),
+                    // A box on the row of a label that reads `what`.
+                    Expected::Checkbox(what, on) => read.boxes.iter().any(|drawn| {
+                        let middle = drawn.frame.y + drawn.frame.h / 2.0;
+                        drawn.checked == *on
+                            && (drawn.label == *what
+                                || read.labels.iter().any(|seen| {
+                                    seen.text == *what
+                                        && seen.frame.y <= middle
+                                        && middle <= seen.frame.y + seen.frame.h
+                                })
+                                || read
+                                    .tables
+                                    .iter()
+                                    .flat_map(|t| t.rows.iter().flatten())
+                                    .any(|cell| {
+                                        cell.text == *what
+                                            && cell.frame.y <= middle
+                                            && middle <= cell.frame.y + cell.frame.h
+                                    }))
+                    }),
+                    // Not read yet: the reader has no notion of these.
+                    Expected::Disabled(_) => false,
+                };
+                if ok {
+                    found += 1;
+                } else {
+                    missed.push(match item {
+                        Expected::Text(t) => format!("text {t}"),
+                        Expected::Disabled(t) => format!("disabled {t}"),
+                        Expected::Checkbox(t, on) => {
+                            format!("checkbox {t} {}", if *on { "on" } else { "off" })
+                        }
+                    });
+                }
+            }
+            let wanted: Vec<&str> = items
+                .iter()
+                .filter_map(|i| match i {
+                    Expected::Text(t) => Some(t.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let stray: Vec<&String> = texts
+                .iter()
+                .filter(|t| !wanted.contains(&t.as_str()))
+                .collect();
+            println!(
+                "{}: {found}/{} in {took:?}",
+                picture.file_stem().unwrap().to_string_lossy(),
+                items.len()
+            );
+            println!("  missed: {missed:?}");
+            println!("  read but not expected: {stray:?}");
+            println!(
+                "  boxes: {:?}",
+                read.boxes
+                    .iter()
+                    .map(|b| (b.label.as_str(), b.checked))
+                    .collect::<Vec<_>>()
+            );
+            found_all += found;
+            total_all += items.len();
+        }
+        println!("ALL: {found_all}/{total_all}");
+    }
 }

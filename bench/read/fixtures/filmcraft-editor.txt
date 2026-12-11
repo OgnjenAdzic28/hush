@@ -1,0 +1,52 @@
+# FilmCraft: a dark editor that draws its own interface (egui), at 2 pixels a point.
+text Import
+text Edit
+text Export
+text FilmCraft Demo
+text Discord
+text Source
+text Effect Controls
+text Audio Clip Mixer
+text Metadata
+text Program
+text Properties
+text Essential Graphics
+text Text
+text (no clips)
+text Select a clip to see its properties
+text 00:00:04:06
+text Fit
+text 1/2
+text 00:00:26:18
+text Project
+text Media Browser
+text Libraries
+text Info
+text Effects
+text FilmCraft Demo.fcproj
+text 12 items
+text Footage
+text 6 items
+text Audio
+text 1 items
+text Graphics
+text 3 items
+text Sequences
+text 2 items
+text Timeline
+text 00:00:05:00
+text 00:00:10:00
+text 00:00:15:00
+text 00:00:20:00
+text 00:00:25:00
+text Video 2
+text Video 1
+text Audio 1
+text Audio 2
+text Ocean_Sunset.mp4
+text Desert_Dunes.mp4
+text Neon_Loop.mov
+text Ambient_Score.wav
+text Mix
+text 0.0
+text Click to select, or click in empty space and drag to marquee select. Use Shift, Opt, and Cmd for other options.

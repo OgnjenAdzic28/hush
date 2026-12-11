@@ -1,0 +1,51 @@
+text Assets:Checking Account - Reconcile
+text Balance
+disabled Edit
+disabled Reconcile Selection
+disabled Unreconcile Selection
+disabled Delete
+text Open
+disabled Finish
+text Funds In
+text Funds Out
+text Num
+text Description
+text Amount
+text R
+text 09/11/26
+text GNC-406
+text Old Canal Packa...
+text 73.10
+text 10/02/26
+text GNC-512
+text 1,248.60
+text 10/03/26
+text GNC-514
+text 864.50
+text 10/07/26
+text GNC-518
+text Sable Vertex Log...
+text 392.40
+text GNC-519
+text 10/09/26
+text GNC-521
+text Harbor Rack Su...
+text 117.25
+checkbox GNC-406 on
+checkbox GNC-512 off
+checkbox GNC-514 off
+checkbox GNC-518 off
+checkbox GNC-519 off
+checkbox GNC-521 off
+text Total $0.00
+text Total $73.10
+text Statement Date
+text 12/11/26
+text Starting Balance
+text $0.00
+text Ending Balance
+text -$3,088.25
+text Reconciled Balance
+text -$73.10
+text Difference
+text -$3,015.15
