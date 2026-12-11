@@ -175,7 +175,13 @@ fn perform_in(
             y,
             button,
             count,
-        } => pointer::click(&target.pointer()?, x, y, button, count),
+        } => {
+            let pointer = target.pointer()?;
+            if count == 2 && apps::is_gtk(app) {
+                pointer::click(&pointer, x, y, button, 1)?;
+            }
+            pointer::click(&pointer, x, y, button, count)
+        }
         Op::Scroll { x, y, dx, dy } => pointer::scroll(&target.pointer()?, x, y, dx, dy),
     }
 }

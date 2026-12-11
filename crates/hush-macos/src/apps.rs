@@ -223,6 +223,26 @@ pub(crate) fn clicks_follow_the_real_pointer(app: &AppInfo) -> bool {
     app.id.as_deref() == Some("org.libreoffice.script")
 }
 
+/// Whether the app is built on GTK, which counts the presses of a
+/// double-click itself and ignores the click count an event carries. A
+/// double-click alone opened nothing in GnuCash 5 (GTK 3.24, macOS 27.2)
+/// when it was the first press on a row since its page was shown: 0 of 6
+/// tries on the accounts page after a register closed, and the first try
+/// in a new session. With one click on the row first it opened 6 of 6
+/// times, in both states. Why that first press doesn't count isn't known;
+/// spacing the two presses 16, 116 or 250 ms apart changed nothing.
+pub(crate) fn is_gtk(app: &AppInfo) -> bool {
+    let Some(path) = app.path.as_deref() else {
+        return false;
+    };
+    // Where gtk-mac-bundler and hand-made bundles put the library.
+    ["Contents/Resources/lib", "Contents/Frameworks"]
+        .iter()
+        .filter_map(|folder| std::fs::read_dir(Path::new(path).join(folder)).ok())
+        .flat_map(|entries| entries.flatten())
+        .any(|entry| entry.file_name().to_string_lossy().starts_with("libgtk-"))
+}
+
 /// Chromium and Electron apps (and Chromium Embedded Framework ones) need
 /// their web content switched on and keys delivered to a key window.
 pub(crate) fn is_chromium(app: &AppInfo) -> bool {
