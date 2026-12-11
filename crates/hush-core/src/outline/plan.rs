@@ -147,7 +147,8 @@ impl<H> Walk<'_, H> {
         // A zero-size control can't be seen or clicked; a zero-size wrapper
         // may still hold visible children, so it is walked through.
         let empty = node.frame.is_some_and(|f| f.is_empty());
-        if !is_root && empty && !node.role.is_transparent() && node.role != Role::Row {
+        let scrolled = node.states.has(States::SCROLLED);
+        if !is_root && empty && !scrolled && !node.role.is_transparent() && node.role != Role::Row {
             return;
         }
 

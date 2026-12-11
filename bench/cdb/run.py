@@ -544,7 +544,7 @@ class Watchdog:
         return {**self.peaks, "displays_added": added, "tripped": self.tripped}
 
 
-def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
+def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | None:
     seed = seed_for(task, run_index)
     d = out / f"{task}-{run_index}-{args.model}"
     shutil.rmtree(d, ignore_errors=True)
@@ -571,6 +571,17 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict:
         + f"\n\nYou have {meta['timeout_s']} seconds and {meta['max_turns']} turns.\n"
     )
     (d / "prompt.txt").write_text(prompt)
+    if args.hold:
+        # No agent: the apps stay open in the lane for driving by hand with the `hush` CLI,
+        # until `done` appears in the trial folder. Then the bench's own evaluator scores it.
+        print(f"holding {task}: brief in {d / 'prompt.txt'}; touch {d / 'done'} to score and close", flush=True)
+        while not (d / "done").exists():
+            time.sleep(1)
+        watchdog.stop()
+        watcher.terminate()
+        watcher.wait()
+        print(json.dumps(finish(0)), flush=True)
+        return None
     system_prompt = SYSTEM_PROMPT
     if meta.get("browser"):  # claude_arms.system_prompt_for(browser=True)
         system_prompt = system_prompt.replace(
@@ -652,6 +663,7 @@ def main() -> None:
     parser.add_argument("--tasks", nargs="+", default=TASKS)
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--out", type=Path, default=HERE / "results")
+    parser.add_argument("--hold", action="store_true", help="open the apps and wait, with no agent")
     args = parser.parse_args()
     # Absolute: BenchLab and the apps open through `open`, which starts them in /.
     args.out = args.out.resolve()
@@ -660,6 +672,8 @@ def main() -> None:
     for run_index in range(args.runs):
         for task in args.tasks:
             row = trial(args, task, run_index, args.bench, args.out)
+            if row is None:
+                continue
             if row.get("harness_error"):
                 print(f"{task} run {run_index}: harness error {row['harness_error']}, not scored", flush=True)
             with rows_file.open("a") as rows:

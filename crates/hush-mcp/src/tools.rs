@@ -14,7 +14,8 @@ pub(crate) fn list() -> Value {
     let act = format!(
         "Run steps on an app's window in the background, without touching the user's focus, pointer or \
          clipboard. Steps run in order, each waits until the app has finished reacting, and the batch stops \
-         at the first failure. Returns what changed. Put several steps in one call. Steps: {}",
+         at the first failure. Returns what changed, and what each step showed that a later one replaced, \
+         so one call can open and read several items in turn. Put several steps in one call. Steps: {}",
         step::SYNTAX
     );
     let timeline = format!(

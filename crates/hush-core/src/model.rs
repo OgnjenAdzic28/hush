@@ -317,6 +317,10 @@ flags! {
         BUSY = 8,
         /// Outside the visible part of the window; its children weren't read.
         OFFSCREEN = 9,
+        /// Scrolled out of a page's view, which a browser engine reports
+        /// as a flat box on the view's edge. Listed anyway: its actions and
+        /// value still reach it. Its frame is not where it is drawn.
+        SCROLLED = 10,
     }
 }
 

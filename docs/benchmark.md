@@ -34,6 +34,13 @@ With the smaller models, in the two full runs since (10 and 11 Dec, the same eig
 runs each), Claude Sonnet 5.5 passed 21 to 22 of 24 in a median 15 s per task, and Claude Haiku
 5.5 passed 19 to 20 of 24 for $0.29 a run. All 96 of those trials were undisturbed.
 
+Later on 11 Dec, with three fixes to how Hush reads and drives apps (a web page's fields
+scrolled out of view are listed, `act` reports what each step showed, and a step can name a
+spreadsheet cell out of view), Sonnet passed 22 of 24 in a median 12 s and Haiku 21 of 24 for
+$0.27, all 48 undisturbed. Haiku now passes G02 every time; its G03 misses are wording the brief
+doesn't allow (its own evidence text, words added to the memo template), with every value entered
+as it meant. Rows: `bench/cdb/results/2026-12-11-climb/`.
+
 Raw rows, with the home folder written as `~`, are in `bench/cdb/results/2026-12-10/` and
 `bench/cdb/results/2026-12-11/`; earlier runs are next to them.
 

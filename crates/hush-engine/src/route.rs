@@ -5,7 +5,7 @@
 
 use hush_core::{
     Actions, Button, Direction, Error, Key, KeyCombo, Modifiers, NamedKey, Node, Op, Ref, Result,
-    Role, Step, Target,
+    Role, States, Step, Target,
 };
 
 /// One way of carrying out a step, then the way to try if the app refuses
@@ -168,7 +168,9 @@ fn click<'a, H: 'a>(
         return Ok(Route::only(pixel(point(target, node)?)));
     };
     let element = node(*r)?;
-    let center = element.frame.map(|f| f.center());
+    let scrolled = element.states.has(States::SCROLLED);
+    // A scrolled-out element's center is where something else is drawn.
+    let center = element.frame.map(|f| f.center()).filter(|_| !scrolled);
     let first = match (button, count) {
         (Button::Left, 1) if element.actions.has(Actions::PRESS) => Op::Press(&element.handle),
         (Button::Left, 1) if element.role.is_text_input() => Op::Focus(&element.handle),
@@ -176,11 +178,33 @@ fn click<'a, H: 'a>(
             Op::Select(&element.handle)
         }
         (Button::Right, 1) => Op::ShowMenu(&element.handle),
+        _ if scrolled => {
+            return Err(Error::Unsupported(format!(
+                "{r} is scrolled out of view; `show {r}` first, then click it"
+            )));
+        }
         _ => {
             let center = center.ok_or_else(|| no_frame(*r))?;
             return Ok(Route::only(pixel(center)));
         }
     };
+    if scrolled && element.role == Role::Button && matches!(first, Op::Press(_)) {
+        // Chromium ignores a press on a button out of the page's view.
+        // Focus scrolls it in, and Space presses the focused button once
+        // it has the focus (a batch reads the window again before a click
+        // that follows a change, so `scrolled` is current).
+        return Ok(Route {
+            first: Op::TakeFocus(&element.handle),
+            fallback: None,
+            then: vec![Op::Key {
+                combo: KeyCombo {
+                    modifiers: Modifiers::default(),
+                    key: Key::Named(NamedKey::Space),
+                },
+                repeat: 1,
+            }],
+        });
+    }
     Ok(Route {
         first,
         fallback: center.map(pixel),
@@ -249,6 +273,37 @@ mod tests {
             fallback.unwrap(),
             "Click { x: 60.0, y: 40.0, button: Left, count: 1 }"
         );
+    }
+
+    #[test]
+    fn a_button_scrolled_out_of_a_page_is_focused_then_pressed_with_space() {
+        // Chromium ignores a press on a button scrolled out of the page.
+        let mut button = element(Role::Button, Actions::PRESS);
+        button.states = States::SCROLLED;
+        let step = Step::parse("click b1").unwrap();
+        let route = route(&step, |_| Ok(&button), |_| false).unwrap();
+        assert_eq!(format!("{:?}", route.first), "TakeFocus(7)");
+        assert!(route.fallback.is_none());
+        let then: Vec<String> = route.then.iter().map(|op| format!("{op:?}")).collect();
+        assert_eq!(then.len(), 1);
+        assert!(then[0].contains("Space"), "{then:?}");
+    }
+
+    #[test]
+    fn a_button_in_view_in_a_page_is_still_pressed() {
+        let button = element(Role::Button, Actions::PRESS);
+        let (first, fallback) = routed("click b1", &button);
+        assert_eq!(first, "Press(7)");
+        assert!(fallback.is_some());
+    }
+
+    #[test]
+    fn a_scrolled_out_element_is_never_clicked_by_pointer() {
+        let mut row = element(Role::Seen, Actions::default());
+        row.states = States::SCROLLED;
+        let step = Step::parse("click b1").unwrap();
+        let refused = route(&step, |_| Ok(&row), |_| false).err().unwrap();
+        assert!(format!("{refused}").contains("show b1"), "{refused}");
     }
 
     #[test]

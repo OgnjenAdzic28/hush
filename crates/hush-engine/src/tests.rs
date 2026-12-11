@@ -606,6 +606,54 @@ fn the_batch_stops_at_the_first_failure_and_still_reports_the_change() {
 }
 
 #[test]
+fn a_value_a_later_step_replaces_is_still_reported() {
+    // Opening one message after another in one call reads them all.
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act("Editor", None, &steps(&["type t1 ab", "type t1 cd"]))
+        .unwrap();
+    let step_one = report
+        .find("# after step 1 (`type t1 ab`):")
+        .expect(&report);
+    let end = report.find("# at the end:").expect(&report);
+    assert!(step_one < end, "{report}");
+    assert!(report[step_one..end].contains("\"ab\""), "{report}");
+    assert!(report[end..].contains("\"abcd\""), "{report}");
+}
+
+#[test]
+fn a_step_named_by_its_label_still_reports_what_it_replaced() {
+    // A locator reads the window again before its step: the step before
+    // must be recorded first.
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act(
+            "Editor",
+            None,
+            &steps(&["type t1 ab", "type field \"Name\" cd"]),
+        )
+        .unwrap();
+    assert!(
+        report.contains("# after step 1 (`type t1 ab`):"),
+        "{report}"
+    );
+    assert!(report.contains("\"ab\""), "{report}");
+}
+
+#[test]
+fn a_batch_that_replaces_nothing_reports_as_before() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act("Editor", None, &steps(&["type t1 only"]))
+        .unwrap();
+    assert!(!report.contains("# after step"), "{report}");
+    assert!(!report.contains("# at the end"), "{report}");
+}
+
+#[test]
 fn pick_opens_a_popup_and_chooses_the_option_by_name() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();

@@ -67,3 +67,18 @@ Someone is working on this Mac while agents build. Local work must not be felt:
 - Run live tests only with `scripts/live [live_name]`: one at a time, debug profile. Never run
   several test commands at once, and never release builds unless you are measuring speed.
 - Before finishing, nothing you started is still running.
+
+## Climbing the benchmark (Fence and Verify)
+
+For a goal stated as a number (the `climb` skill), on Cua Driver Bench v2:
+
+- **Fence.** Never change the bench's tasks, checkers, prompts, the 360 s and 45-turn limits,
+  or the `script` tool being off. No fix aimed at one task, and no app notes that tell a model
+  what to do: Hush gets better at reading and driving apps in general, or not at all. Never
+  disturb the user.
+- **Verify.** `bench/cdb/run.py --hold --tasks <task>` opens a task's apps in the lane with no
+  agent; drive them with `TMPDIR=~/.cache/hush-cdb/tmp hush ...` (the bench's own host) to try a
+  fix in seconds, then `touch <trial>/done` to score and close. Run agent trials with a copy of
+  the build per run, so a rebuild mid-run measures nothing new. Read each trial's
+  `stream.jsonl` for where the turns went before changing anything. `docs/benchmark.md` has the
+  setup.

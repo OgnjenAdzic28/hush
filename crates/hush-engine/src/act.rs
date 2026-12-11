@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use hush_core::{
-    Access, AppInfo, Condition, Diff, Element, Error, Key, KeyCombo, NamedKey, Op, Platform,
+    Access, AppInfo, Condition, Diff, Element, Error, Key, KeyCombo, Line, NamedKey, Op, Platform,
     Reason, Ref, Result, Role, Step, WindowInfo, timeline,
 };
 
@@ -251,7 +251,24 @@ impl<P: Platform> Engine<P> {
         let mut last_settle = None;
         let mut kept = Vec::new();
         let mut filled = vec![false; steps.len()];
+        // What each step brought into the window, so a later step that
+        // replaces it (the next message, the next event) doesn't hide it:
+        // one batch can then read several items in turn.
+        let mut shown: Vec<(usize, Vec<Line>)> = Vec::new();
+        let mut last_step: Option<(usize, (u32, u64), Vec<Line>)> = None;
         for (i, (step, located)) in checked.iter().enumerate() {
+            // Before this step's locator reads the window again, which
+            // would fold the last step's change into what this one sees.
+            if let Some((j, was_in, earlier)) = last_step.take()
+                && dirty
+                && was_in == key
+                && self.refresh(&app, &window, &mut dirty).is_ok()
+            {
+                shown.push((
+                    j,
+                    brought(&earlier, &self.mirror(&app, &window).current.lines),
+                ));
+            }
             // Values kept so far, this batch's included, go in for their
             // `{name}`; a step that has one is parsed again with it.
             let text = hush_core::step::fill(&steps[i], &|name| self.kept.get(name).cloned());
@@ -333,6 +350,7 @@ impl<P: Platform> Engine<P> {
             match ran {
                 Ok((step, settled)) => {
                     done += 1;
+                    last_step = Some((i, key, before.clone()));
                     if let Step::Keep { name, .. } = &step {
                         let chars = self.kept.get(name).map_or(0, |v| v.chars().count());
                         kept.push(format!("{name} ({chars} chars)"));
@@ -583,6 +601,26 @@ impl<P: Platform> Engine<P> {
         self.worked_in.insert(app.pid.unwrap_or(0), window.id);
         let mirror = self.mirrors.get_mut(&key).expect("mirror created above");
         mirror.update(snapshot, &self.options);
+        let mut replaced = String::new();
+        for (j, lines) in &shown {
+            let gone: Vec<&Line> = lines
+                .iter()
+                .filter(|line| !mirror.current.lines.contains(line))
+                .collect();
+            if !gone.is_empty() {
+                let _ = writeln!(replaced, "# after step {} (`{}`):", j + 1, steps[*j]);
+                for line in gone.iter().take(STEP_LINES) {
+                    replaced.push_str(&line.render());
+                }
+                if gone.len() > STEP_LINES {
+                    let _ = writeln!(replaced, "… {} more lines", gone.len() - STEP_LINES);
+                }
+            }
+        }
+        if !replaced.is_empty() {
+            out.push_str(&replaced);
+            out.push_str("# at the end:\n");
+        }
         let diff = Diff::between(&mirror.seen, &mirror.current);
         let unchanged = diff.is_empty();
         if unchanged {
@@ -1016,6 +1054,25 @@ impl<P: Platform> Engine<P> {
         match parse(self) {
             Err(_) => {
                 self.refresh(app, window, dirty)?;
+                let again = parse(self);
+                // A spreadsheet lists only the cells in view: once the sheet
+                // scrolled right, `field "A8"` wasn't there, and agents
+                // typed a row from the wrong column. The sheet's Name Box
+                // goes to any cell, as a person would use it.
+                let Err(missed) = again else { return again };
+                let cell = named_cell(text);
+                let name_box = name_box(&self.mirror(app, window).current.lines);
+                let (Some(cell), Some(r)) = (cell, name_box) else {
+                    return Err(missed);
+                };
+                let go = [
+                    Step::Set { r, value: cell },
+                    Step::parse("key Return").expect("a valid step"),
+                ];
+                for step in &go {
+                    self.run(app, window, step, dirty)?;
+                }
+                self.refresh(app, window, dirty)?;
                 parse(self)
             }
             found => found,
@@ -1249,5 +1306,69 @@ fn gesture_at<'a, H: 'a>(
         | Step::Show { r }
         | Step::Type { into: Some(r), .. } => Some((center(*r)?, Gesture::Point)),
         _ => None,
+    }
+}
+
+/// The most lines kept for what one step showed and a later one replaced:
+/// an opened message or event, not a whole new window.
+const STEP_LINES: usize = 40;
+
+/// The lines of `now` that `before` didn't have: what a step brought in.
+fn brought(before: &[Line], now: &[Line]) -> Vec<Line> {
+    now.iter()
+        .filter(|line| !before.contains(line))
+        .cloned()
+        .collect()
+}
+
+/// The cell address a step names as `field "A8"`, if it names one.
+fn named_cell(text: &str) -> Option<String> {
+    let start = text.find("field \"")? + "field \"".len();
+    let name = &text[start..start + text[start..].find('"')?];
+    is_cell_address(name).then(|| name.to_owned())
+}
+
+/// Like `A8` or `AB120`: one to three capital letters, then a row number.
+fn is_cell_address(name: &str) -> bool {
+    let letters = name.chars().take_while(char::is_ascii_uppercase).count();
+    let digits = &name[letters..];
+    (1..=3).contains(&letters)
+        && !digits.is_empty()
+        && !digits.starts_with('0')
+        && digits.chars().all(|c| c.is_ascii_digit())
+}
+
+/// The text box of a spreadsheet's Name Box: the combo named for the
+/// current cell, and the text field in it.
+fn name_box(lines: &[Line]) -> Option<Ref> {
+    let at = lines.iter().position(|line| {
+        line.head
+            .strip_prefix("combo \"")
+            .and_then(|rest| rest.strip_suffix('"'))
+            .is_some_and(is_cell_address)
+    })?;
+    let combo = &lines[at];
+    lines[at + 1..]
+        .iter()
+        .take_while(|line| line.depth > combo.depth)
+        .find(|line| line.head.starts_with("textarea ") || line.head.starts_with("field "))
+        .map(|line| line.r)
+        .or(Some(combo.r))
+}
+
+#[cfg(test)]
+mod name_box_tests {
+    use super::*;
+
+    #[test]
+    fn a_cell_address_is_letters_then_a_row() {
+        assert!(is_cell_address("A8") && is_cell_address("AB120"));
+        assert!(!is_cell_address("A") && !is_cell_address("8") && !is_cell_address("A08"));
+        assert!(!is_cell_address("Room") && !is_cell_address("ABCD1"));
+        assert_eq!(
+            named_cell(r#"set field "A8" NAR-773"#).as_deref(),
+            Some("A8")
+        );
+        assert_eq!(named_cell(r#"set field "Room" Cedar"#), None);
     }
 }
