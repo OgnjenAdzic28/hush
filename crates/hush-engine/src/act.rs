@@ -786,7 +786,7 @@ impl<P: Platform> Engine<P> {
                 {
                     return Err(Error::Unsupported(why));
                 }
-                let route = route(step, node)?;
+                let route = route(step, node, |handle| self.platform.from_pixels(handle))?;
                 let gesture = gesture_at(step, &node);
                 if let Some((point, gesture)) = gesture {
                     crate::record::mark(
@@ -805,6 +805,9 @@ impl<P: Platform> Engine<P> {
                             .perform(app, window, route.fallback.expect("checked"))?;
                     }
                     other => other?,
+                }
+                for op in route.then {
+                    self.platform.perform(app, window, op)?;
                 }
                 // The window as it was just before the step, to tell whether
                 // it changed before the app said so.
