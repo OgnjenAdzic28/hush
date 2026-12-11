@@ -106,6 +106,49 @@ export function Speed() {
   )
 }
 
+const TRIALS = 24
+
+/** Cua Driver Bench v2, background condition: 8 tasks, 3 runs each, Claude Opus 5.5 (10 Dec 2026). */
+export function Score() {
+  const grid = useRef<HTMLDivElement>(null)
+  const inView = useInView(grid, { once: true, amount: 0.5 })
+  return (
+    <section className={`${tile} ${pad} grid grid-cols-[auto_1fr] items-end gap-x-[clamp(40px,6vw,110px)] gap-y-12 py-[clamp(56px,8vw,120px)] max-[1080px]:grid-cols-1`}>
+      <div>
+        <p className="font-mono text-sm text-mute">Cua Driver Bench v2</p>
+        <p className="mt-3 text-[clamp(110px,15vw,240px)] font-medium leading-[0.82] tracking-[-0.07em] tabular-nums grid">
+          {/* The final value reserves the width, so the layout holds still while it counts. */}
+          <span className="invisible col-start-1 row-start-1" aria-hidden>100%</span>
+          <span className="col-start-1 row-start-1"><Count to={100} run={inView} />%</span>
+        </p>
+      </div>
+      <div className="max-w-[620px] pb-2">
+        <Reveal>
+          <p className={lede}>Every task, every time. <span className="text-mute">Claude Opus 5.5 with Hush passed all 24 trials: mail, chat, calendars, spreadsheets, accounting and Chrome, while the Mac's owner kept working on it.</span></p>
+        </Reveal>
+        <div ref={grid} className="mt-10 grid w-fit grid-cols-12 gap-2 max-sm:grid-cols-8">
+          {Array.from({ length: TRIALS }, (_, i) => (
+            <span
+              key={i}
+              className={`grid size-6 place-items-center rounded-[7px] transition-colors duration-300 max-sm:size-7 ${inView ? 'bg-ink' : 'bg-ink/[.06]'}`}
+              style={{ transitionDelay: `${150 + i * 45}ms` }}
+            >
+              <motion.svg viewBox="0 0 12 12" className="size-3 fill-none stroke-on-ink [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.8]" initial={{ opacity: 0, scale: 0.4 }} animate={inView ? { opacity: 1, scale: 1 } : {}} transition={{ type: 'spring', stiffness: 500, damping: 22, delay: 0.3 + i * 0.045 }}>
+                <path d="M2.5 6.2l2.3 2.3 4.7-5" />
+              </motion.svg>
+            </span>
+          ))}
+        </div>
+        <Reveal delay={0.1} className="mt-6 flex flex-wrap gap-x-6 gap-y-1 font-mono text-[13px] text-mute">
+          <span><span className="text-ink">24/24</span> passed</span>
+          <span><span className="text-ink">0</span> disturbances</span>
+          <span><span className="text-ink">8</span> tasks, 3 runs each</span>
+        </Reveal>
+      </div>
+    </section>
+  )
+}
+
 const dot = { yes: 'bg-ink', no: 'shadow-[inset_0_0_0_1.5px_var(--color-track)]', mostly: 'bg-[linear-gradient(90deg,var(--color-ink)_50%,transparent_0)] shadow-[inset_0_0_0_1.5px_var(--color-ink)]' }
 const word = { yes: 'Yes', no: 'No', mostly: 'Mostly' }
 

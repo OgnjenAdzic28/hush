@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { MotionConfig } from 'motion/react'
-import { Closing, Compare, Features, Footer, Hero, Nav, Speed } from './components/Sections'
+import { Closing, Compare, Features, Footer, Hero, Nav, Score, Speed } from './components/Sections'
 import { Tools } from './components/Tools'
 import { Play } from './components/Play'
 import { ToastProvider, useToast } from './components/ui'
@@ -35,6 +35,7 @@ export function App() {
         <main className="grid grid-cols-[minmax(0,1fr)] gap-2.5 px-2.5 max-sm:gap-2 max-sm:px-2">
           <Hero />
           <Speed />
+          <Score />
           <Tools />
           <Play />
           <Compare />
