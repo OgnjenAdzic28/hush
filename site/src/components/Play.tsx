@@ -64,7 +64,7 @@ function Piano() {
           </div>
         ))}
       </div>
-      <p className="mt-6.5 text-center text-[13px] text-mute">
+      <p className="mt-6.5 text-center text-caption text-mute">
         Your turn. Click the keys or type <kbd className="rounded-[5px] bg-surface px-1.5 py-px font-mono text-xs shadow-[0_0_0_1px_var(--color-line)]">A</kbd> to <kbd className="rounded-[5px] bg-surface px-1.5 py-px font-mono text-xs shadow-[0_0_0_1px_var(--color-line)]">K</kbd>.
       </p>
     </div>
@@ -109,7 +109,7 @@ function Fleet() {
           )
         })}
       </div>
-      <div className="mt-7 flex flex-wrap justify-center gap-7 font-mono text-[13px] text-mute">
+      <div className="mt-7 flex flex-wrap justify-center gap-7 font-mono text-code text-mute">
         <span><b className="font-medium text-ink">500</b> calls</span><span><b className="font-medium text-ink">2.2 s</b></span><span><b className="font-medium text-ink">0</b> errors</span><span><b className="font-medium text-ink">101 MB</b> on one core</span>
       </div>
     </div>
@@ -118,7 +118,7 @@ function Fleet() {
 
 export function Play() {
   const tile = 'flex min-h-[640px] flex-col rounded-[22px] bg-paper px-(--inset) py-(--section-y) max-[1080px]:min-h-0 max-sm:rounded-[18px]'
-  const lede = 'max-w-[620px] text-[clamp(22px,2.05vw,30px)] leading-[1.3] tracking-[-0.02em] text-pretty'
+  const lede = 'max-w-[620px] text-lede text-pretty'
   return (
     <section className="grid grid-cols-2 gap-(--gutter) max-[1080px]:grid-cols-1">
       <Reveal className={tile}>
