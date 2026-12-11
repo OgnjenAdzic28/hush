@@ -95,9 +95,10 @@ export function Mail(rig: Rig) {
     }
 
     const file = async () => {
+      // Reset before the tab shows, or it opens on the last loop's "submitted" screen.
+      setReport(EMPTY_REPORT)
       await go('exp')
       rig.log(1, 'observe Browser "New expense report"', ms(26))
-      setReport(EMPTY_REPORT)
       await p.moveTo(nameField.current, 0.3, 0.5)
       await p.click()
       setReport(r => ({ ...r, editing: 'name' }))
