@@ -3,7 +3,10 @@
 //! Pointer events at the element's center are the fallback, still sent to
 //! the target app only.
 
-use hush_core::{Actions, Button, Direction, Error, Node, Op, Ref, Result, Role, Step, Target};
+use hush_core::{
+    Actions, Button, Direction, Error, Key, KeyCombo, Modifiers, NamedKey, Node, Op, Ref, Result,
+    Role, Step, Target,
+};
 
 /// One way of carrying out a step, then the way to try if the app refuses
 /// the first (an app that doesn't support an action says so; it isn't a
@@ -11,6 +14,8 @@ use hush_core::{Actions, Button, Direction, Error, Node, Op, Ref, Result, Role, 
 pub(crate) struct Route<'a, H> {
     pub(crate) first: Op<'a, H>,
     pub(crate) fallback: Option<Op<'a, H>>,
+    /// What follows `first` once it has worked, in order.
+    pub(crate) then: Vec<Op<'a, H>>,
 }
 
 impl<'a, H> Route<'a, H> {
@@ -18,8 +23,71 @@ impl<'a, H> Route<'a, H> {
         Route {
             first: op,
             fallback: None,
+            then: Vec::new(),
         }
     }
+}
+
+/// Selects everything in the field the keyboard is in; `cmd` is Control
+/// where apps use that.
+fn select_all() -> KeyCombo {
+    KeyCombo {
+        modifiers: Modifiers {
+            cmd: true,
+            ..Modifiers::default()
+        },
+        key: Key::Char('a'),
+    }
+}
+
+/// `type` and `set` on an element read from the window's pixels, done as a
+/// person does them: a click on it, then the keys. Accessibility can't put
+/// text there, and refusing cost agents a turn each time in GnuCash's
+/// register before they wrote the click themselves.
+fn by_hand<'a, H: 'a>(
+    element: &'a Node<H>,
+    r: Ref,
+    text: &'a str,
+    replace: bool,
+) -> Result<Route<'a, H>> {
+    // Only a table cell is known to take text; anything else read from
+    // pixels may be a label, and selecting all after a click on a label
+    // would replace whatever the keyboard was in before.
+    if replace && element.role != Role::Cell {
+        return Err(Error::Unsupported(format!(
+            "{r} was read from the window's pixels, and Hush can't tell that it is a field; \
+             click it, check that the keyboard is in it, then type"
+        )));
+    }
+    let (x, y) = element
+        .frame
+        .map(|f| f.center())
+        .ok_or_else(|| no_frame(r))?;
+    // The click leaves the caret where it landed, mid-text in a cell that
+    // holds some: `type` adds at the end, as it does in a field.
+    let caret = match (replace, element.role) {
+        (true, _) => Some(select_all()),
+        (false, Role::Cell) => Some(KeyCombo {
+            modifiers: Modifiers::default(),
+            key: Key::Named(NamedKey::End),
+        }),
+        (false, _) => None,
+    };
+    let mut then: Vec<Op<'a, H>> = caret
+        .map(|combo| Op::Key { combo, repeat: 1 })
+        .into_iter()
+        .collect();
+    then.push(Op::Type { text, into: None });
+    Ok(Route {
+        first: Op::Click {
+            x,
+            y,
+            button: Button::Left,
+            count: 1,
+        },
+        fallback: None,
+        then,
+    })
 }
 
 /// Routes every step except `wait` and `pick`, which the batch runner
@@ -27,8 +95,16 @@ impl<'a, H> Route<'a, H> {
 pub(crate) fn route<'a, H: 'a>(
     step: &'a Step,
     node: impl Fn(Ref) -> Result<&'a Node<H>>,
+    read_by_sight: impl Fn(&H) -> bool,
 ) -> Result<Route<'a, H>> {
     Ok(match step {
+        Step::Set { r, value } if read_by_sight(&node(*r)?.handle) => {
+            by_hand(node(*r)?, *r, value, true)?
+        }
+        Step::Type {
+            into: Some(r),
+            text,
+        } if read_by_sight(&node(*r)?.handle) => by_hand(node(*r)?, *r, text, false)?,
         Step::Click {
             target,
             button,
@@ -108,6 +184,7 @@ fn click<'a, H: 'a>(
     Ok(Route {
         first,
         fallback: center.map(pixel),
+        then: Vec::new(),
     })
 }
 
@@ -156,7 +233,7 @@ mod tests {
 
     fn routed(step: &str, node: &Node<u8>) -> (String, Option<String>) {
         let step = Step::parse(step).unwrap();
-        let route = route(&step, |_| Ok(node)).unwrap();
+        let route = route(&step, |_| Ok(node), |_| false).unwrap();
         (
             format!("{:?}", route.first),
             route.fallback.map(|op| format!("{op:?}")),
@@ -171,6 +248,49 @@ mod tests {
         assert_eq!(
             fallback.unwrap(),
             "Click { x: 60.0, y: 40.0, button: Left, count: 1 }"
+        );
+    }
+
+    #[test]
+    fn text_goes_into_a_cell_read_read_by_sight_by_a_click_and_keys() {
+        let cell = element(Role::Cell, Actions::default());
+        let ops = |step: &str| {
+            let step = Step::parse(step).unwrap();
+            let route = route(&step, |_| Ok(&cell), |_| true).unwrap();
+            let mut ops = vec![format!("{:?}", route.first)];
+            ops.extend(route.then.iter().map(|op| format!("{op:?}")));
+            ops.join(" · ")
+        };
+        // `type` adds after what the cell holds.
+        let typed = ops("type i1 paid");
+        assert!(
+            typed.starts_with("Click { x: 60.0, y: 40.0, button: Left, count: 1 } · Key {")
+                && typed.contains("End")
+                && typed.ends_with("Type { text: \"paid\", into: None }"),
+            "{typed}"
+        );
+        // `set` replaces what the cell holds.
+        let set = ops("set i1 paid");
+        assert!(set.starts_with("Click {") && set.ends_with("Type { text: \"paid\", into: None }"));
+        assert!(set.contains("Key {") && set.contains("cmd: true"), "{set}");
+    }
+
+    #[test]
+    fn set_refuses_a_label_read_read_by_sight_and_says_what_to_do() {
+        let label = element(Role::Seen, Actions::default());
+        let step = Step::parse("set v1 paid").unwrap();
+        let Err(Error::Unsupported(why)) = route(&step, |_| Ok(&label), |_| true) else {
+            panic!("a label took a value");
+        };
+        assert!(
+            why.contains("click it, check that the keyboard is in it, then type"),
+            "{why}"
+        );
+        // Typing into it is what the agent asked for: a click, then the keys.
+        let step = Step::parse("type v1 paid").unwrap();
+        assert_eq!(
+            route(&step, |_| Ok(&label), |_| true).unwrap().then.len(),
+            1
         );
     }
 

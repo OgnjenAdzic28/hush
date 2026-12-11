@@ -156,6 +156,12 @@ pub trait Platform {
     /// Stops recording `id` and throws its frames away.
     fn record_cancel(&self, _id: u64) {}
 
+    /// Whether the element was read from the window's pixels, so that only
+    /// the pointer and the keyboard reach it.
+    fn read_by_sight(&self, _handle: &Self::Handle) -> bool {
+        false
+    }
+
     /// Plays `events` on their schedule from now, on the target app only,
     /// and says how late each one was posted.
     fn play(&self, _app: &AppInfo, _window: &WindowInfo, _events: &[Timed]) -> Result<Played> {
@@ -201,6 +207,9 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
     }
     fn open(&self, app: &AppInfo, opening: &Opening) -> Result<()> {
         (**self).open(app, opening)
+    }
+    fn read_by_sight(&self, handle: &Self::Handle) -> bool {
+        (**self).read_by_sight(handle)
     }
     fn play(&self, app: &AppInfo, window: &WindowInfo, events: &[Timed]) -> Result<Played> {
         (**self).play(app, window, events)

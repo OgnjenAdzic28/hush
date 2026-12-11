@@ -197,6 +197,10 @@ const OPEN_LIMIT: Duration = Duration::from_secs(15);
 impl Platform for MacPlatform {
     type Handle = Handle;
 
+    fn read_by_sight(&self, handle: &Handle) -> bool {
+        matches!(handle, Handle::Seen(_))
+    }
+
     fn apps(&self, query: Option<&str>) -> Result<Vec<AppInfo>> {
         let mut found = apps::running();
         // From now on, windows these apps open anywhere are caught.

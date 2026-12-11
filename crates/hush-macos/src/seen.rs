@@ -114,7 +114,9 @@ fn ax(handle: &Handle) -> Result<&Element> {
     match handle {
         Handle::Ax(element) => Ok(element),
         Handle::Seen(_) => Err(Error::Unsupported(
-            "this element was read from the window's pixels; only pointer steps work on it".into(),
+            "this element was read from the window's pixels, where only click, double, right, drag, \
+             type and set work"
+                .into(),
         )),
     }
 }
