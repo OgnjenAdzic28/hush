@@ -107,6 +107,36 @@ fn start(visible: bool, as_user: bool) -> Fixture {
     Fixture { binary, log }
 }
 
+/// The Electron fixture (bench/electron), opened behind every window on
+/// screen and never activated. Its log says what reached its page.
+pub fn launch_web() -> Fixture {
+    hush_macos::use_lane_program(env!("CARGO_BIN_EXE_hush").into());
+    let build = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bench/electron/build.sh");
+    let built = Command::new(&build).output().expect("build.sh runs");
+    assert!(built.status.success(), "the Electron fixture builds");
+    let bundle = PathBuf::from(String::from_utf8_lossy(&built.stdout).trim());
+    let binary = bundle.join("Contents/MacOS/Electron");
+    let _ = Command::new("/usr/bin/pkill")
+        .arg("-f")
+        .arg(&binary)
+        .status();
+    let log = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("web-fixture.log");
+    let _ = std::fs::remove_file(&log);
+    let mut open = Command::new("/usr/bin/open");
+    open.args(["-g", "-n", "-a"])
+        .arg(&bundle)
+        .arg("--args")
+        .arg(format!("--log={}", log.display()));
+    if let Some(back) = hush_macos::back_window() {
+        open.arg(format!("--under={back}"));
+    }
+    assert!(
+        open.status().expect("open runs").success(),
+        "the fixture opens"
+    );
+    Fixture { binary, log }
+}
+
 /// The ref on the first outline line containing `needle`.
 pub fn reference(outline: &str, needle: &str) -> String {
     outline

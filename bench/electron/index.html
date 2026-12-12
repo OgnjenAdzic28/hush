@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hush Web</title>
+<style>
+  body { font: 14px system-ui; margin: 12px; }
+  #list { height: 300px; overflow-y: scroll; border: 1px solid #888; }
+  #list div { height: 30px; line-height: 30px; padding: 0 8px; }
+  #pad { height: 60px; background: teal; margin-top: 8px; }
+</style>
+<button id="count">Increment</button> <span id="shown">Count 0</span>
+<input id="name" aria-label="Name" placeholder="Name">
+<div id="list" role="list" aria-label="Rows" tabindex="0"></div>
+<div id="pad" tabindex="0" aria-label="Pad"></div>
+<script>
+  const { ipcRenderer } = require('electron')
+  let frames = 0
+  const tick = () => { frames += 1; requestAnimationFrame(tick) }
+  requestAnimationFrame(tick)
+  const log = line => ipcRenderer.send('log', `${line} focus=${document.hasFocus()} ${document.visibilityState} frames=${frames}`)
+  document.addEventListener('visibilitychange', () => log('visibility'))
+  const list = document.getElementById('list')
+  for (let i = 1; i <= 200; i++) {
+    const row = document.createElement('div')
+    row.setAttribute('role', 'listitem')
+    row.textContent = `Row ${i}`
+    list.appendChild(row)
+  }
+  let count = 0
+  document.getElementById('count').addEventListener('click', () => {
+    count += 1
+    document.getElementById('shown').textContent = `Count ${count}`
+    log(`increment ${count}`)
+  })
+  document.getElementById('name').addEventListener('input', e => log(`field ${e.target.value}`))
+  let scrolled
+  list.addEventListener('scroll', () => {
+    clearTimeout(scrolled)
+    scrolled = setTimeout(() => log(`list scrolled to ${Math.round(list.scrollTop)}`), 80)
+  })
+  window.addEventListener('wheel', e => log(`wheel dy ${e.deltaY} at ${e.clientX},${e.clientY}`), { passive: true })
+  window.addEventListener('keydown', e => log(`key ${e.metaKey ? 'cmd+' : ''}${e.key} in ${document.activeElement.id || 'body'}`))
+  const pad = document.getElementById('pad')
+  pad.addEventListener('mousedown', e => log(`pad down ${e.offsetX},${e.offsetY}`))
+  window.addEventListener('mousemove', e => log(`move ${e.clientX},${e.clientY} buttons ${e.buttons}`))
+  pad.addEventListener('mouseup', e => log(`pad up ${e.offsetX},${e.offsetY}`))
+  window.addEventListener('focus', () => log('page focus'))
+  window.addEventListener('blur', () => log('page blur'))
+</script>

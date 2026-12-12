@@ -8,6 +8,10 @@
 //! lane display it is on that display's current Space and unoccluded, so
 //! all of that works, and the user never sees it.
 //!
+//! A window comes here three ways: an app Hush opened for an agent starts
+//! here, an agent's `lane` step parks one, and a window of the user's that
+//! they can't see is borrowed for the steps on it (see `borrow`).
+//!
 //! Only the window an agent asks for moves, and Hush remembers where it
 //! was. It goes back there on `unlane`, when the user switches to its app
 //! (they want it, so they get it), and when the process ends normally. A
@@ -20,6 +24,7 @@
 //! Corners on the user's screens while a virtual display is attached
 //! (#206), so an idle Hush must leave no display behind.
 
+mod borrow;
 mod display;
 mod guard;
 mod helper;
@@ -34,14 +39,15 @@ use hush_core::{Error, Rect, Result};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::NSRunningApplication;
-use objc2_core_foundation::CGPoint;
+use objc2_core_foundation::{CGPoint, CGSize};
 
 use crate::ax::Element;
 use crate::server::{self, Which};
 use crate::{act, apps, private};
+pub(crate) use borrow::{borrow, used};
 pub(crate) use helper::{serve as serve_display, use_program};
 pub(crate) use own::{check_keyboard, give_own, holds};
-use place::{inside, onto, position, set_position, within};
+use place::{inside, onto, position, set_position, set_size, size, within};
 
 /// How long macOS may take to bring the display online, move it, or show a
 /// window there. Measured: about 1 s for the display, under 100 ms for a move.
@@ -54,6 +60,10 @@ pub(super) struct Parked {
     window: Element,
     /// Where it goes back to.
     from: CGPoint,
+    /// How large it was. macOS shrinks a window that doesn't fit the lane
+    /// display (a maximized one on a taller screen lost 34 points), and it
+    /// goes back the size it came.
+    size: Option<CGSize>,
     /// Opened for an agent in an app the user is using (see `own`): it
     /// stays here when the user switches to its app.
     own: bool,
@@ -110,23 +120,25 @@ pub(crate) fn park(
             let at = position(window)
                 .ok_or_else(|| Error::Failed("couldn't read where the window is".into()))?;
             // One the app reopened in the lane has no place of its own.
-            Ok(if within(at, bounds) {
+            let from = if within(at, bounds) {
                 onto(at, bounds, display::main())
             } else {
                 at
-            })
+            };
+            Ok((from, size(window)))
         })
         .collect::<Result<Vec<_>>>()?;
     {
         let mut lane = state()?;
         let lane = made(&mut lane, bounds)?;
-        for (window, from) in moving.iter().zip(from) {
+        for (window, (from, size)) in moving.iter().zip(from) {
             // Parked twice, a window keeps the place it had the first time.
             if !lane.parked.iter().any(|p| &p.window == window) {
                 lane.parked.push(Parked {
                     pid,
                     window: window.clone(),
                     from,
+                    size,
                     own: false,
                 });
             }
@@ -160,6 +172,11 @@ pub(crate) fn park(
         ));
     }
     Ok(())
+}
+
+/// The frames of the user's screens: every display but a lane's.
+pub(crate) fn user_screens() -> Vec<Rect> {
+    display::users()
 }
 
 /// Held while `take_agents` runs, so only one runs at a time.
@@ -633,11 +650,15 @@ pub(super) fn send_back(pick: impl Fn(&Parked) -> bool) -> Result<()> {
             let _ = set_position(&parked.window, parked.from);
         }
     }
-    let all_out = wait(LIMIT, || going.iter().all(|p| !inside(&p.window, bounds)));
+    let all_out = wait(LIMIT, || going.iter().all(|p| !inside(&p.window, bounds)))
+        && stay_out(&going, bounds);
     let out: Vec<&Parked> = going
         .iter()
         .filter(|p| !inside(&p.window, bounds))
         .collect();
+    for parked in &out {
+        regrow(parked);
+    }
     let rehide = {
         let mut lane = state()?;
         let Some(lane) = lane.as_mut() else {
@@ -671,6 +692,56 @@ pub(super) fn send_back(pick: impl Fn(&Parked) -> bool) -> Result<()> {
             "the app kept its window in the lane; it stays parked".into(),
         ))
     }
+}
+
+/// Keeps windows that just left the lane out of it until they stay out.
+///
+/// An app slow to take a move can put its window back a moment later:
+/// Spotify, shrunk by the lane display and sent back 2 s after it came,
+/// returned to its place in the lane after Accessibility had reported it
+/// out, and when the lane display went, macOS left it at the corner of the
+/// user's screen (3 of 3 tries, macOS 27.2). False when one kept coming
+/// back for `LIMIT`.
+fn stay_out(going: &[Parked], bounds: Rect) -> bool {
+    // How long every window must stay out. Spotify came back within 100 ms.
+    const QUIET: Duration = Duration::from_millis(300);
+    let started = Instant::now();
+    let mut since = started;
+    while since.elapsed() < QUIET {
+        if started.elapsed() >= LIMIT {
+            return false;
+        }
+        for parked in going {
+            if inside(&parked.window, bounds) {
+                let _ = set_position(&parked.window, parked.from);
+                since = Instant::now();
+            }
+        }
+        thread::sleep(POLL);
+    }
+    true
+}
+
+/// Gives a window that is back on the user's screen the size it had before
+/// the lane shrank it.
+///
+/// Only once it is back: it can't grow on the lane display. And its place is
+/// set again after: Spotify, sized right after it was moved, went back to
+/// where it had been in the lane, by then the corner of the user's screen
+/// (macOS 27.2). Sized, read back, then placed, it stayed.
+fn regrow(parked: &Parked) {
+    let Some(was) = parked.size else { return };
+    if size(&parked.window) == Some(was) || set_size(&parked.window, was).is_err() {
+        return;
+    }
+    // How long an app may take to report its new size (Spotify: under 100 ms).
+    wait(Duration::from_millis(500), || {
+        size(&parked.window) == Some(was)
+    });
+    let _ = set_position(&parked.window, parked.from);
+    wait(Duration::from_millis(500), || {
+        position(&parked.window) == Some(parked.from)
+    });
 }
 
 /// Moves whichever of `windows` are in the lane onto the main display.

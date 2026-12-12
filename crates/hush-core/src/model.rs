@@ -51,6 +51,53 @@ impl Rect {
             && self.y < other.y + other.h
             && other.y < self.y + self.h
     }
+
+    /// Whether the rectangles in `over` hide every point of this one that
+    /// lies inside one of `screens`. A strip thinner than a point counts
+    /// as hidden.
+    pub fn hidden_by(&self, over: &[Rect], screens: &[Rect]) -> bool {
+        let mut showing = vec![*self];
+        for cover in over {
+            showing = showing
+                .into_iter()
+                .flat_map(|piece| piece.minus(cover))
+                .collect();
+        }
+        !showing
+            .iter()
+            .any(|piece| screens.iter().any(|screen| piece.overlap(screen).is_some()))
+    }
+
+    /// The part both rectangles share, when it is at least a point wide and high.
+    fn overlap(&self, other: &Rect) -> Option<Rect> {
+        let x = self.x.max(other.x);
+        let y = self.y.max(other.y);
+        let shared = Rect {
+            x,
+            y,
+            w: (self.x + self.w).min(other.x + other.w) - x,
+            h: (self.y + self.h).min(other.y + other.h) - y,
+        };
+        (!shared.is_empty()).then_some(shared)
+    }
+
+    /// What is left of this rectangle outside `cover`: up to four strips.
+    fn minus(self, cover: &Rect) -> Vec<Rect> {
+        let Some(cut) = self.overlap(cover) else {
+            return vec![self];
+        };
+        let (right, bottom) = (self.x + self.w, self.y + self.h);
+        let strip = |x: f64, y: f64, w: f64, h: f64| Rect { x, y, w, h };
+        [
+            strip(self.x, self.y, self.w, cut.y - self.y),
+            strip(self.x, cut.y + cut.h, self.w, bottom - (cut.y + cut.h)),
+            strip(self.x, cut.y, cut.x - self.x, cut.h),
+            strip(cut.x + cut.w, cut.y, right - (cut.x + cut.w), cut.h),
+        ]
+        .into_iter()
+        .filter(|piece| !piece.is_empty())
+        .collect()
+    }
 }
 
 /// Platform-neutral element roles. Platforms map their own roles onto these;
@@ -413,5 +460,55 @@ impl fmt::Debug for Image {
             self.height,
             self.jpeg.len()
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Rect;
+
+    const SCREEN: Rect = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 1728.0,
+        h: 1117.0,
+    };
+
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
+        Rect { x, y, w, h }
+    }
+
+    #[test]
+    fn a_window_under_a_larger_one_is_hidden() {
+        let window = rect(240.0, 160.0, 700.0, 520.0);
+        assert!(window.hidden_by(&[rect(0.0, 33.0, 1728.0, 1084.0)], &[SCREEN]));
+    }
+
+    #[test]
+    fn a_window_with_a_corner_showing_is_not_hidden() {
+        let window = rect(240.0, 160.0, 700.0, 520.0);
+        assert!(!window.hidden_by(&[rect(300.0, 33.0, 1428.0, 1084.0)], &[SCREEN]));
+    }
+
+    #[test]
+    fn two_windows_side_by_side_hide_the_one_under_both() {
+        let window = rect(100.0, 100.0, 800.0, 400.0);
+        let over = [
+            rect(0.0, 0.0, 500.0, 1000.0),
+            rect(500.0, 0.0, 600.0, 1000.0),
+        ];
+        assert!(window.hidden_by(&over, &[SCREEN]));
+        assert!(!window.hidden_by(&over[..1], &[SCREEN]));
+    }
+
+    #[test]
+    fn the_part_off_every_screen_does_not_count_as_showing() {
+        let window = rect(1500.0, 100.0, 600.0, 400.0);
+        assert!(window.hidden_by(&[rect(1400.0, 0.0, 328.0, 1117.0)], &[SCREEN]));
+    }
+
+    #[test]
+    fn a_window_with_nothing_over_it_shows() {
+        assert!(!rect(10.0, 10.0, 300.0, 200.0).hidden_by(&[], &[SCREEN]));
     }
 }

@@ -169,12 +169,24 @@ fn free_serial() -> u32 {
     (1..).find(|serial| !taken.contains(serial)).unwrap_or(1)
 }
 
+/// Whether a display is a lane some Hush process made.
+fn is_lane(id: u32) -> bool {
+    // SAFETY: reading a display's identity has no preconditions.
+    unsafe { CGDisplayVendorNumber(id) == VENDOR && CGDisplayModelNumber(id) == PRODUCT }
+}
+
 /// A lane display some Hush process made, to tell a window that is on one.
 pub(super) fn existing() -> Option<u32> {
-    active().into_iter().find(|&id| {
-        // SAFETY: reading a display's identity has no preconditions.
-        unsafe { CGDisplayVendorNumber(id) == VENDOR && CGDisplayModelNumber(id) == PRODUCT }
-    })
+    active().into_iter().find(|&id| is_lane(id))
+}
+
+/// The frames of the user's displays: every one that isn't a lane.
+pub(super) fn users() -> Vec<Rect> {
+    active()
+        .into_iter()
+        .filter(|&id| !is_lane(id))
+        .map(frame)
+        .collect()
 }
 
 pub(super) fn frame(id: u32) -> Rect {

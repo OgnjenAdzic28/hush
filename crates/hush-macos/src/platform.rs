@@ -6,15 +6,15 @@ use std::time::{Duration, Instant};
 
 use hush_core::timeline::Input;
 use hush_core::{
-    Activity, AppInfo, Error, Image, MenuEntry, Op, Opening, Platform, Played, Poll, Rect, Result,
-    Role, Rules, ScriptLanguage, Settle, Snapshot, Timed, WindowInfo,
+    Activity, AppInfo, Error, Image, MenuEntry, Op, Opening, Platform, Played, Rect, Result, Role,
+    ScriptLanguage, Snapshot, Timed, WindowInfo,
 };
 
 use crate::ax::{self, Element};
 use crate::script;
 use crate::seen::{self, Handle};
 use crate::watch::Watcher;
-use crate::{act, apps, capture, cf, menu, play, read, windows};
+use crate::{act, apps, capture, menu, play, read, windows};
 
 /// How long one accessibility call may block on an app that isn't
 /// answering. Long enough for a busy app, short enough that a hung one
@@ -37,6 +37,8 @@ pub struct MacPlatform {
     off_space: Mutex<windows::Known>,
     /// Chromium and Electron apps whose web content was switched on.
     web_enabled: Mutex<HashSet<i32>>,
+    /// Windows whose first read waited for a page's tree (`read_with_page`).
+    pages_awaited: Mutex<HashSet<u64>>,
     /// One lock per app for input: two sessions acting on the same app take
     /// turns, so their clicks and keys never interleave. Different apps run
     /// at the same time.
@@ -103,6 +105,7 @@ impl MacPlatform {
             windows: Mutex::default(),
             off_space: Mutex::default(),
             web_enabled: Mutex::default(),
+            pages_awaited: Mutex::default(),
             acting: Mutex::default(),
         })
     }
@@ -118,8 +121,8 @@ impl MacPlatform {
     /// content only for assistive apps that ask for it, so a first read sees
     /// little more than the window buttons. `AXManualAccessibility` asks for
     /// it without the side effect of `AXEnhancedUserInterface` (window moves
-    /// by other tools animate). The tree builds asynchronously; this waits
-    /// until its creation events stop.
+    /// by other tools animate). The tree builds in the background; the first
+    /// read of each window waits for it (`read_with_page`).
     fn enable_web_content(&self, app: &AppInfo) {
         let Some(pid) = app.pid.map(|p| p as i32) else {
             return;
@@ -128,41 +131,68 @@ impl MacPlatform {
             return;
         }
         self.watcher.watch(pid);
-        let before = self.watcher.activity(pid);
         // Chromium Embedded Framework apps (Spotify) only know the older
         // switch, so it is the fallback.
         let app_element = Element::application(pid);
-        // Already on (an earlier Hush process or another assistive app):
-        // the tree exists, so there is nothing to wait for.
-        let on = |attribute: &str| {
-            app_element
-                .value(attribute)
-                .ok()
-                .and_then(|v| cf::boolean(&v))
-                == Some(true)
+        if act::set_flag(&app_element, "AXManualAccessibility").is_err() {
+            let _ = act::set_flag(&app_element, "AXEnhancedUserInterface");
+        }
+    }
+
+    /// Reads a window of a Chromium or Electron app, waiting the first time
+    /// for its page's tree.
+    ///
+    /// The tree isn't there when the switch returns: the page's element
+    /// appears a moment later and fills over the next ones. A read before
+    /// that saw a window with only its title bar buttons, and the agent got
+    /// text read from pixels for an app with a full tree (2 of 3 first reads
+    /// of an Electron 43 app, macOS 27.2). The app's creation events can't
+    /// say when it is done, since Hush hears them only once its observer is
+    /// registered, which takes seconds while an Electron app is launching.
+    /// So the window is read again until it has a page and two reads in a
+    /// row find it the same size.
+    ///
+    /// A window that shows no page within `PAGE_LIMIT` (one with native
+    /// views only) waits once; later reads of it don't. One the user can't
+    /// see goes to the lane first (`out_of_sight`).
+    fn read_with_page(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        element: &Element,
+        menus: Vec<String>,
+    ) -> std::result::Result<Snapshot<Element>, crate::ax::Unresponsive> {
+        let mut snapshot = read::window(app, window, element, menus.clone())?;
+        if !apps::is_chromium(app) || !lock(&self.pages_awaited).insert(window.id) {
+            return Ok(snapshot);
+        }
+        let pages = |snapshot: &Snapshot<Element>| {
+            snapshot
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, node)| node.role == Role::WebArea)
+                .map(|(index, _)| snapshot.children(index).len())
+                .sum::<usize>()
         };
-        if on("AXManualAccessibility") || on("AXEnhancedUserInterface") {
-            return;
+        // A covered page doesn't draw, and a page that doesn't draw builds
+        // no tree either (Spotify, read first while covered, stayed a window
+        // of three buttons however long the wait).
+        if pages(&snapshot) == 0 {
+            let _ = self.out_of_sight(app, window, element, false);
         }
-        if act::set_flag(&app_element, "AXManualAccessibility").is_err()
-            && act::set_flag(&app_element, "AXEnhancedUserInterface").is_err()
-        {
-            return;
+        let deadline = Instant::now() + PAGE_LIMIT;
+        let mut size = None;
+        while Instant::now() < deadline {
+            let now = (pages(&snapshot) > 0).then_some(snapshot.nodes.len());
+            if now.is_some() && now == size {
+                break;
+            }
+            size = now;
+            std::thread::sleep(PAGE_POLL);
+            snapshot = read::window(app, window, element, menus.clone())?;
         }
-        let rules = Rules {
-            // A first switch starts a burst of creation events within tens of
-            // milliseconds; no events means the tree was already there.
-            reaction: Duration::from_millis(100),
-            quiet: Duration::from_millis(60),
-            limit: Duration::from_millis(1500),
-        };
-        let mut settle = Settle::begin(Instant::now(), before, rules);
-        while let Poll::WaitUntil(at) = settle.poll(Instant::now(), self.watcher.activity(pid)) {
-            std::thread::sleep(
-                at.saturating_duration_since(Instant::now())
-                    .min(Duration::from_millis(5)),
-            );
-        }
+        Ok(snapshot)
     }
 
     fn window_element(&self, app: &AppInfo, window: &WindowInfo) -> Result<Element> {
@@ -174,6 +204,64 @@ impl MacPlatform {
             .get(&window.id)
             .map(|(_, element)| element.clone())
             .ok_or_else(|| Error::Stale(format!("window \"{}\" is gone", window.title)))
+    }
+
+    /// Before a step on `window`: takes it to the lane when it only half
+    /// works where it is and the user can't see it there (see
+    /// `lane::borrow`), and returns the window as the step should see it,
+    /// at the place it is now.
+    ///
+    /// Two cases, both measured on macOS 27.2. A Chromium or Electron window
+    /// that other windows cover stops drawing, and holds scrolling, presses
+    /// and what keys change until it draws again. A hidden app ignores the
+    /// pointer and, when it is Chromium, keys too (`input`: the step sends
+    /// either). The app in front is the one the user is looking at, so it
+    /// stays, covered or not.
+    fn out_of_sight(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        element: &Element,
+        input: bool,
+    ) -> Result<WindowInfo> {
+        let pid = app.pid.map_or(0, |p| p as i32);
+        let chromium = apps::is_chromium(app);
+        let stalled = || {
+            if crate::private::front_pid() == Some(pid) || window.minimized {
+                return false;
+            }
+            if apps::is_hidden(pid) {
+                return input || chromium;
+            }
+            chromium
+                && u32::try_from(window.id)
+                    .is_ok_and(|id| crate::server::covered(id, &crate::lane::user_screens()))
+        };
+        if !crate::lane::used(pid, element) && stalled() {
+            // When the lane can't take it (no display could be made, or the
+            // app moved the window back), the step still runs where the
+            // window is, as it did before windows were borrowed.
+            let _ = crate::lane::borrow(pid, element, || {
+                let listed = self.windows(app)?;
+                let cache = lock(&self.windows);
+                Ok(listed
+                    .iter()
+                    .filter_map(|info| cache.get(&info.id).map(|(_, element)| element.clone()))
+                    .collect())
+            });
+        }
+        // The engine's frame is from its last listing; the window may have
+        // gone to the lane or come back since.
+        let mut window = window.clone();
+        if let Some(at) = element
+            .value("AXPosition")
+            .ok()
+            .and_then(|v| crate::cf::point(&v))
+        {
+            window.frame.x = at.x;
+            window.frame.y = at.y;
+        }
+        Ok(window)
     }
 
     /// Held for the whole of one action or timeline on the app.
@@ -188,6 +276,13 @@ impl Drop for MacPlatform {
         crate::lane::release();
     }
 }
+
+/// How long a window's first read waits for a page's tree: it took 0.2 to
+/// 0.5 s to appear in an Electron 43 app.
+const PAGE_LIMIT: Duration = Duration::from_millis(1500);
+/// How long between the reads of that wait. A read of a small window takes
+/// about 10 ms.
+const PAGE_POLL: Duration = Duration::from_millis(30);
 
 /// How long `/usr/bin/open` may take to answer. It returns once the app's
 /// process has started, not when it has finished launching: 0.2 s as a
@@ -271,8 +366,9 @@ impl Platform for MacPlatform {
             self.watcher.watch(pid as i32);
         }
         let menus = read::menu_titles(&Self::app_element(app)?);
-        let snapshot =
-            read::window(app, window, &element, menus).map_err(|_| not_responding(app))?;
+        let snapshot = self
+            .read_with_page(app, window, &element, menus)
+            .map_err(|_| not_responding(app))?;
         // A window that just closed still answers for a moment, as an
         // element with no role and nothing in it. GnuCash's Reconcile dialog
         // read that way after its OK, and the agent was told its pixels
@@ -339,7 +435,18 @@ impl Platform for MacPlatform {
                 && !apps::is_hidden(pid)
                 && !crate::lane::holds(&element)
             {
-                return crate::lane::give_own(pid, &app.name);
+                return crate::lane::give_own(pid, &app.name, || {
+                    let covered = u32::try_from(window.id)
+                        .is_ok_and(|id| crate::server::covered(id, &crate::lane::user_screens()));
+                    if !covered {
+                        return Err(Error::Unsupported(format!(
+                            "{} has one window and the user can see it, so it stays on \
+                             their screen; steps on it work where it is",
+                            app.name
+                        )));
+                    }
+                    crate::lane::borrow(pid, &element, || Ok(Vec::new()))
+                });
             }
             return crate::lane::park(pid, &element, || {
                 let listed = self.windows(app)?;
@@ -351,6 +458,7 @@ impl Platform for MacPlatform {
             });
         }
         let window_element = self.window_element(app, window)?;
+        let window = &self.out_of_sight(app, window, &window_element, needs_key_window(&op))?;
         if needs_key_window(&op) {
             crate::lane::check_keyboard(app, &window_element)?;
         }
@@ -462,6 +570,7 @@ impl Platform for MacPlatform {
 
     fn play(&self, app: &AppInfo, window: &WindowInfo, events: &[Timed]) -> Result<Played> {
         let window_element = self.window_element(app, window)?;
+        let window = &self.out_of_sight(app, window, &window_element, true)?;
         crate::lane::check_keyboard(app, &window_element)?;
         let target = act::Target {
             app,

@@ -84,6 +84,18 @@ pub fn serve_lane_display() -> hush_core::Result<()> {
     lane::serve_display()
 }
 
+/// The window at the back of the user's screen, for a live test to open
+/// its fixture behind: one opened in front would cover what the person
+/// using the Mac is doing.
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub fn back_window() -> Option<u32> {
+    server::windows(server::Which::OnScreen)
+        .iter()
+        .rfind(|window| window.is_document_sized())
+        .map(|window| window.id)
+}
+
 /// Gives the calling (main) thread to its run loop for good. A process
 /// serving sessions on other threads calls this, so work that must happen on
 /// the main thread (AppleScript) runs there, and NSWorkspace, which posts on
