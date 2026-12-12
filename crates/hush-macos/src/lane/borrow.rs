@@ -29,7 +29,14 @@ use crate::ax::Element;
 /// which stops Hot Corners while it exists (#206), goes soon after the work.
 const IDLE: Duration = Duration::from_secs(90);
 
-/// Borrowed windows, each with its app and when it was last used.
+/// How long after a give-back that failed the next one is tried. Given up
+/// on after one try, a window stayed in the lane until its app was switched
+/// to or the host ended: T3 Code's, borrowed by a read, was still there two
+/// minutes later (why the first try didn't take wasn't caught; an app too
+/// busy to answer Accessibility in time is one way).
+const RETRY: Duration = Duration::from_secs(5);
+
+/// Borrowed windows, each with its app and when it is due back.
 static BORROWED: Mutex<Vec<(i32, Element, Instant)>> = Mutex::new(Vec::new());
 
 /// Moves `window` of the user's app `pid` into the lane until the user
@@ -39,15 +46,20 @@ pub(crate) fn borrow(
     window: &Element,
     others: impl FnOnce() -> Result<Vec<Element>>,
 ) -> Result<()> {
-    park(pid, window, others)?;
-    let mut borrowed = lock(&BORROWED);
-    let first = borrowed.is_empty();
-    borrowed.push((pid, window.clone(), Instant::now()));
-    drop(borrowed);
-    if first {
-        thread::spawn(give_back_when_idle);
+    let parked = park(pid, window, others);
+    // Tracked even when the move reported a failure: `park` lists the
+    // window before it moves it, and a window that got there late would
+    // otherwise never be given back.
+    if is_parked(window) {
+        let mut borrowed = lock(&BORROWED);
+        let first = borrowed.is_empty();
+        borrowed.push((pid, window.clone(), Instant::now() + IDLE));
+        drop(borrowed);
+        if first {
+            thread::spawn(give_back_when_idle);
+        }
     }
-    Ok(())
+    parked
 }
 
 /// A step is running on `window` of `pid`: what was borrowed from that app
@@ -56,54 +68,58 @@ pub(crate) fn borrow(
 /// in the lane.
 pub(crate) fn used(pid: i32, window: &Element) -> bool {
     for entry in lock(&BORROWED).iter_mut().filter(|(p, _, _)| *p == pid) {
-        entry.2 = Instant::now();
+        entry.2 = Instant::now() + IDLE;
     }
     holds(window)
 }
 
-/// Sends each borrowed window back once it has been idle, until none is left.
+/// Whether the lane lists `window` as parked.
+fn is_parked(window: &Element) -> bool {
+    state().is_ok_and(|lane| {
+        lane.as_ref()
+            .is_some_and(|lane| lane.parked.iter().any(|p| &p.window == window))
+    })
+}
+
+/// Sends each borrowed window back once it is due, until none is left.
 fn give_back_when_idle() {
     loop {
-        // How often idle windows are looked for; a window goes back at most
-        // this long after `IDLE`.
+        // How often due windows are looked for; a window goes back at most
+        // this long after it is due.
         thread::sleep(Duration::from_secs(1));
-        let still_parked = |window: &Element| {
-            state().is_ok_and(|lane| {
-                lane.as_ref()
-                    .is_some_and(|lane| lane.parked.iter().any(|p| &p.window == window))
-            })
-        };
-        let idle: Vec<(i32, Element)> = {
+        let due: Vec<(i32, Element)> = {
             let mut borrowed = lock(&BORROWED);
             // One the user switched to has gone back already.
-            borrowed.retain(|(_, window, _)| still_parked(window));
-            let (idle, kept) = borrowed
-                .drain(..)
-                .partition(|(_, _, last)| last.elapsed() >= IDLE);
-            *borrowed = kept;
-            if idle.is_empty() && borrowed.is_empty() {
+            borrowed.retain(|(_, window, _)| is_parked(window));
+            if borrowed.is_empty() {
                 return;
             }
-            idle.into_iter()
-                .map(|(pid, window, _)| (pid, window))
+            let now = Instant::now();
+            borrowed
+                .iter()
+                .filter(|(_, _, due)| *due <= now)
+                .map(|(pid, window, _)| (*pid, window.clone()))
                 .collect()
         };
-        for (pid, window) in idle {
+        for (pid, window) in due {
             // A hidden app came whole (see `park`), so it goes back whole:
             // with any window of it left here, it would stay shown in the
             // lane, and the lane display would stay up.
             let whole_app = state()
                 .is_ok_and(|lane| lane.as_ref().is_some_and(|lane| lane.hidden.contains(&pid)));
-            let _ = send_back(|p| {
+            let sent = send_back(|p| {
                 if whole_app {
                     p.pid == pid
                 } else {
                     p.window == window
                 }
             });
-        }
-        if lock(&BORROWED).is_empty() {
-            return;
+            let mut borrowed = lock(&BORROWED);
+            if sent.is_ok() {
+                borrowed.retain(|(_, w, _)| w != &window);
+            } else if let Some(entry) = borrowed.iter_mut().find(|(_, w, _)| w == &window) {
+                entry.2 = Instant::now() + RETRY;
+            }
         }
     }
 }
