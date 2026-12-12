@@ -942,6 +942,7 @@ impl<P: Platform> Engine<P> {
                         gesture,
                     );
                 }
+                self.platform.ready_for_steps(app);
                 let pace = self.paces.entry(app.pid.unwrap_or(0)).or_default();
                 let pending = wait::begin(&self.platform, app, pace);
                 match self.platform.perform(app, window, route.first) {

@@ -510,6 +510,8 @@ impl Platform for MacPlatform {
             });
         }
         let window_element = self.window_element(app, window)?;
+        // In case the engine didn't ask (`ready_for_steps`); it returns at
+        // once when it did.
         self.when_web_takes_steps(app);
         let window = &self.out_of_sight(app, window, &window_element, needs_key_window(&op))?;
         if needs_key_window(&op) {
@@ -533,6 +535,10 @@ impl Platform for MacPlatform {
             Error::Unsupported("this window has no window-server id to capture".into())
         })?;
         capture::window(id, window.frame, region, max_width)
+    }
+
+    fn ready_for_steps(&self, app: &AppInfo) {
+        self.when_web_takes_steps(app);
     }
 
     fn show_out_of_sight(&self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
