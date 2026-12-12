@@ -607,6 +607,66 @@ pub(crate) fn to_top(window: &Element) -> Result<()> {
     Ok(())
 }
 
+/// Makes part of `window` (window-server id `id`) show when it is in the
+/// lane under other windows there.
+///
+/// Windows come to the same corner of the lane, so they overlap, and
+/// Chromium stops drawing a page whose window is covered, in the lane as on
+/// the user's screen (see `server::covered`): Discord, borrowed while Spotify
+/// lay over it in the lane, took each press only when the next step came.
+///
+/// An agent's own app is raised: nobody sees its windows, in the lane or
+/// later. A window of the user's goes back to their screen, where a raised
+/// window would come back in front of the ones it was behind, so it is
+/// moved instead, to the nearest place in the lane where part of it shows.
+/// With no such place (a window over the whole display), it stays.
+pub(crate) fn uncover(pid: i32, window: &Element, id: u32) {
+    let Some(bounds) = in_use() else { return };
+    let list = server::windows(Which::OnScreen);
+    let Some(at) = list.iter().position(|w| w.id == id) else {
+        return;
+    };
+    let over: Vec<Rect> = list[..at]
+        .iter()
+        .filter(|w| w.solid)
+        .map(server::ServerWindow::frame)
+        .collect();
+    let frame = list[at].frame();
+    if !frame.hidden_by(&over, &[bounds]) {
+        return;
+    }
+    if crate::workspace::is_agents(pid) {
+        let _ = act::perform_action(window, "AXRaise");
+        return;
+    }
+    // Places a window's corner may take, nearest the usual one first, each
+    // leaving at least 200 points of the window on the display.
+    const STEP: f64 = 80.0;
+    let columns = ((bounds.w - 240.0) / STEP).max(0.0) as usize;
+    let rows = ((bounds.h - 240.0) / STEP).max(0.0) as usize;
+    let mut places: Vec<(usize, usize)> = (0..=columns)
+        .flat_map(|column| (0..=rows).map(move |row| (column, row)))
+        .collect();
+    places.sort_by_key(|(column, row)| column + row);
+    let showing = places.into_iter().find_map(|(column, row)| {
+        let place = Rect {
+            x: bounds.x + 40.0 + STEP * column as f64,
+            y: bounds.y + 40.0 + STEP * row as f64,
+            ..frame
+        };
+        (!place.hidden_by(&over, &[bounds])).then_some(place)
+    });
+    if let Some(place) = showing {
+        let to = CGPoint {
+            x: place.x,
+            y: place.y,
+        };
+        if set_position(window, to).is_ok() {
+            wait(LIMIT, || position(window) == Some(to));
+        }
+    }
+}
+
 /// `pid` quit: its parked windows are gone, and when nothing else is in
 /// the lane, the display goes too. Without this, the lane outlived the
 /// agent's apps until the host ended, and macOS doesn't answer Hot Corners
