@@ -783,25 +783,32 @@ fn stay_out(going: &[Parked], bounds: Rect) -> bool {
 }
 
 /// Gives a window that is back on the user's screen the size it had before
-/// the lane shrank it.
+/// the lane shrank it, at the place it came from.
 ///
-/// Only once it is back: it can't grow on the lane display. And its place is
-/// set again after: Spotify, sized right after it was moved, went back to
-/// where it had been in the lane, by then the corner of the user's screen
-/// (macOS 27.2). Sized, read back, then placed, it stayed.
+/// Only once it is back: it can't grow on the lane display. Each is asked
+/// for until the app reports it, a few times over: Spotify applies a move
+/// or a new size a moment after it accepts it, and dropped a size set right
+/// after a move (it came back 34 points short), or went back to where it
+/// had been when sized right after one (macOS 27.2).
 fn regrow(parked: &Parked) {
     let Some(was) = parked.size else { return };
-    if size(&parked.window) == Some(was) || set_size(&parked.window, was).is_err() {
-        return;
+    let window = &parked.window;
+    // How long an app may take to report what it was just given (Spotify:
+    // under 100 ms when it takes it at all).
+    const REPORT: Duration = Duration::from_millis(400);
+    for _ in 0..5 {
+        let sized = size(window) == Some(was);
+        let placed = position(window) == Some(parked.from);
+        if sized && placed {
+            return;
+        }
+        if !sized && set_size(window, was).is_ok() {
+            wait(REPORT, || size(window) == Some(was));
+        }
+        if position(window) != Some(parked.from) && set_position(window, parked.from).is_ok() {
+            wait(REPORT, || position(window) == Some(parked.from));
+        }
     }
-    // How long an app may take to report its new size (Spotify: under 100 ms).
-    wait(Duration::from_millis(500), || {
-        size(&parked.window) == Some(was)
-    });
-    let _ = set_position(&parked.window, parked.from);
-    wait(Duration::from_millis(500), || {
-        position(&parked.window) == Some(parked.from)
-    });
 }
 
 /// Moves whichever of `windows` are in the lane onto the main display.
