@@ -42,6 +42,14 @@ pub(super) fn position(window: &Element) -> Option<CGPoint> {
     window.value("AXPosition").ok().and_then(|v| cf::point(&v))
 }
 
+pub(super) fn is_minimized(window: &Element) -> bool {
+    window
+        .value("AXMinimized")
+        .ok()
+        .and_then(|v| cf::boolean(&v))
+        .unwrap_or(false)
+}
+
 pub(super) fn size(window: &Element) -> Option<CGSize> {
     window.value("AXSize").ok().and_then(|v| cf::size(&v))
 }

@@ -48,6 +48,10 @@ struct World {
     renamed: bool,
     /// The app has no windows until File > New opens one.
     windowless: bool,
+    /// The window is minimized until the platform shows it out of sight.
+    minimized: bool,
+    /// The platform can't show a minimized window out of sight.
+    stays_minimized: bool,
     /// The app is installed but not running until it is launched.
     stopped: bool,
     /// cmd+n opens a second window, which becomes the main one.
@@ -176,11 +180,22 @@ impl Platform for Fake {
         Ok(())
     }
 
+    fn show_out_of_sight(&self, _app: &AppInfo, _window: &WindowInfo) -> Result<()> {
+        let mut world = self.world.borrow_mut();
+        if world.stays_minimized {
+            return Err(Error::Unsupported("can't show it".into()));
+        }
+        world.minimized = false;
+        world.ops.push("show out of sight".into());
+        Ok(())
+    }
+
     fn windows(&self, _app: &AppInfo) -> Result<Vec<WindowInfo>> {
         if self.world.borrow().windowless {
             return Ok(Vec::new());
         }
         let mut windows = vec![window()];
+        windows[0].minimized = self.world.borrow().minimized;
         if self.world.borrow().closed && self.world.borrow().reopens {
             windows[0].id = if self.world.borrow().older { 3 } else { 9 };
             if self.world.borrow().renamed {
@@ -434,6 +449,39 @@ fn observe_shows_the_outline_once_then_only_changes() {
     engine.platform().world.borrow_mut().saved = true;
     let changed = engine.observe("Editor", ObserveOptions::default()).unwrap();
     assert_eq!(changed, "- b1 button \"Save\"\n+ e2 sheet \"Saved\"\n");
+}
+
+#[test]
+fn a_minimized_window_is_shown_out_of_sight_and_read() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().minimized = true;
+    let first = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(first.contains("b1 button \"Save\""), "{first}");
+    assert_eq!(
+        engine.platform().world.borrow().ops,
+        ["show out of sight"],
+        "shown once, before the read"
+    );
+    // By name too.
+    engine.platform().world.borrow_mut().minimized = true;
+    let report = engine
+        .act("Editor", Some("Doc"), &steps(&["click b1"]))
+        .unwrap();
+    assert!(report.contains("sheet \"Saved\""), "{report}");
+}
+
+#[test]
+fn a_minimized_window_the_platform_cannot_show_is_refused_as_before() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().minimized = true;
+    engine.platform().world.borrow_mut().stays_minimized = true;
+    let refused = engine
+        .observe("Editor", ObserveOptions::default())
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("windows are minimized"),
+        "{refused}"
+    );
 }
 
 #[test]

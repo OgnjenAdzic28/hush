@@ -105,6 +105,7 @@ fn park(pid: i32, window: &Element) -> Result<()> {
         from: super::onto(at, bounds, display::main()),
         size: None,
         own: true,
+        minimized: false,
     });
     drop(guard);
     set_position(window, at)?;

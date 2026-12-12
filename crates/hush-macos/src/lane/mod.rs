@@ -44,7 +44,7 @@ use objc2_core_foundation::{CGPoint, CGSize};
 use crate::ax::Element;
 use crate::server::{self, Which};
 use crate::{act, apps, private};
-pub(crate) use borrow::{borrow, used};
+pub(crate) use borrow::{borrow, show, used};
 pub(crate) use helper::{serve as serve_display, use_program};
 pub(crate) use own::{check_keyboard, give_own, holds};
 use place::{inside, onto, position, set_position, set_size, size, within};
@@ -67,6 +67,9 @@ pub(super) struct Parked {
     /// Opened for an agent in an app the user is using (see `own`): it
     /// stays here when the user switches to its app.
     own: bool,
+    /// It was minimized, and is minimized again before it goes back (see
+    /// `borrow::show`).
+    minimized: bool,
 }
 
 pub(super) struct Lane {
@@ -140,6 +143,7 @@ pub(crate) fn park(
                     from,
                     size,
                     own: false,
+                    minimized: false,
                 });
             }
         }
@@ -707,6 +711,11 @@ pub(super) fn send_back(pick: impl Fn(&Parked) -> bool) -> Result<()> {
     for parked in &going {
         // One the user or its app already moved out stays where it is now.
         if inside(&parked.window, bounds) {
+            // Minimized first: moved back while shown, it would show on
+            // the user's screen, in front.
+            if parked.minimized && act::set_bool(&parked.window, "AXMinimized", true).is_ok() {
+                wait(LIMIT, || place::is_minimized(&parked.window));
+            }
             let _ = set_position(&parked.window, parked.from);
         }
     }

@@ -201,6 +201,10 @@ leave. It comes back to the same place, behind the same windows, the moment you 
 app, or 90 seconds after the last step. A window you can see is never moved: steps on it run
 where it is, whether you're using the app or not.
 
+A minimized window works the same way. It comes out of the Dock straight onto the lane, and goes
+back into the Dock, where it was, when the agent is done or you switch to its app. You see the
+Dock animation and nothing else.
+
 On Linux the lane is a hidden X server that Hush starts for itself. Every app an agent opens runs
 there from the start, whether your desktop is X11 or Wayland.
 

@@ -18,9 +18,12 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hush_core::Result;
+use hush_core::{Error, Result};
+use objc2_core_foundation::CGPoint;
 
-use super::{holds, lock, park, send_back, state};
+use super::place::{inside, is_minimized, position, set_position, size};
+use super::{LIMIT, Parked, bounds, holds, lock, made, park, send_back, state, wait};
+use crate::act;
 use crate::ax::Element;
 
 /// How long after the last step a borrowed window stays in the lane. Long
@@ -51,21 +54,69 @@ pub(crate) fn borrow(
     // window before it moves it, and a window that got there late would
     // otherwise never be given back.
     if is_parked(window) {
-        let mut borrowed = lock(&BORROWED);
-        let first = borrowed.is_empty();
-        let due = Instant::now() + IDLE;
-        // Once: borrowed again after its app moved it out, a window with
-        // two entries had its failed give-back tried every second.
-        match borrowed.iter_mut().find(|(_, w, _)| w == window) {
-            Some(entry) => entry.2 = due,
-            None => borrowed.push((pid, window.clone(), due)),
-        }
-        drop(borrowed);
-        if first {
-            thread::spawn(give_back_when_idle);
-        }
+        track(pid, window);
     }
     parked
+}
+
+/// Has `window` given back once it has been idle.
+fn track(pid: i32, window: &Element) {
+    let mut borrowed = lock(&BORROWED);
+    let first = borrowed.is_empty();
+    let due = Instant::now() + IDLE;
+    // Once: borrowed again after its app moved it out, a window with two
+    // entries had its failed give-back tried every second.
+    match borrowed.iter_mut().find(|(_, w, _)| w == window) {
+        Some(entry) => entry.2 = due,
+        None => borrowed.push((pid, window.clone(), due)),
+    }
+    drop(borrowed);
+    if first {
+        thread::spawn(give_back_when_idle);
+    }
+}
+
+/// Shows the minimized `window` of `pid` in the lane, until the user
+/// switches to its app or `IDLE` passes with no step on it; then it is
+/// minimized again and put back where it was.
+///
+/// A minimized window draws nothing and takes no input. It is moved while
+/// still minimized (a minimized window takes a new place), so that when it
+/// comes out of the Dock it appears in the lane and never on the user's
+/// screen. macOS draws its animation between the Dock and the lane; that
+/// much shows.
+pub(crate) fn show(pid: i32, window: &Element) -> Result<()> {
+    let bounds = bounds()?;
+    let from = position(window)
+        .ok_or_else(|| Error::Failed("couldn't read where the window is".into()))?;
+    let at = CGPoint {
+        x: bounds.x + 40.0,
+        y: bounds.y + 40.0,
+    };
+    {
+        let mut lane = state()?;
+        let lane = made(&mut lane, bounds)?;
+        if !lane.parked.iter().any(|p| &p.window == window) {
+            lane.parked.push(Parked {
+                pid,
+                window: window.clone(),
+                from,
+                size: size(window),
+                own: false,
+                minimized: true,
+            });
+        }
+    }
+    track(pid, window);
+    set_position(window, at)?;
+    act::set_bool(window, "AXMinimized", false)?;
+    if wait(LIMIT, || !is_minimized(window) && inside(window, bounds)) {
+        Ok(())
+    } else {
+        Err(Error::Failed(
+            "the minimized window didn't show in the lane".into(),
+        ))
+    }
 }
 
 /// A step is running on `window` of `pid`: what was borrowed from that app
