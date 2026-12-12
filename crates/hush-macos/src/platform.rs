@@ -233,11 +233,12 @@ impl MacPlatform {
             // The window the user is in stays. Another window of the app
             // they are in is borrowed like any other, and comes back when
             // they go to it (`lane::window_focused`).
+            // When the app doesn't say which window that is, none of its
+            // windows is taken.
             if crate::private::front_pid() == Some(pid)
                 && Element::application(pid)
                     .element("AXFocusedWindow")
-                    .as_ref()
-                    == Some(element)
+                    .is_none_or(|focused| &focused == element)
             {
                 return false;
             }
