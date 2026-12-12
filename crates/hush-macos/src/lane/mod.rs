@@ -973,6 +973,10 @@ fn hanging_off() -> Vec<(i32, u32, CGPoint)> {
         .collect()
 }
 
+/// How long `put_back` waits on an app's answer, in seconds. A live app
+/// answers in milliseconds.
+const PUT_BACK_TIMEOUT: f32 = 0.25;
+
 /// Puts each of `hanging` back where it was, if the display change moved it.
 /// The windows are the user's and may be in sight, so this is visible: a
 /// window moves away and back within a moment, instead of staying moved.
@@ -984,21 +988,43 @@ fn put_back(hanging: &[(i32, u32, CGPoint)]) {
     // had moved by the time the display was reported online.
     const SETTLE: Duration = Duration::from_millis(300);
     thread::sleep(SETTLE);
+    // A window on a lane display now went there on purpose: another lane
+    // was made while this one went away, and a window parked in it.
+    let lanes: Vec<Rect> = display::active()
+        .into_iter()
+        .filter(|&id| display::is_lane(id))
+        .map(display::frame)
+        .collect();
     let now = server::windows(Which::OnScreen);
     for &(pid, id, at) in hanging {
-        let moved = now
-            .iter()
-            .any(|w| w.id == id && (w.x != at.x || w.y != at.y));
+        let moved = now.iter().any(|w| {
+            w.id == id
+                && (w.x != at.x || w.y != at.y)
+                && !lanes.iter().any(|lane| {
+                    within(
+                        CGPoint {
+                            x: w.x + 1.0,
+                            y: w.y + 1.0,
+                        },
+                        *lane,
+                    )
+                })
+        });
         if !moved {
             continue;
         }
-        let Some(window) = Element::application(pid)
+        // Any app's windows, so a hung one must not hold the caller (which
+        // can hold the lane's lock) for the default timeout of seconds.
+        let app = Element::application(pid);
+        app.set_timeout(PUT_BACK_TIMEOUT);
+        let Some(window) = app
             .elements("AXWindows")
             .into_iter()
             .find(|w| private::window_id(w) == Some(id))
         else {
             continue;
         };
+        window.set_timeout(PUT_BACK_TIMEOUT);
         let _ = set_position(&window, at);
     }
 }
