@@ -44,7 +44,7 @@ use objc2_core_foundation::{CGPoint, CGSize};
 use crate::ax::Element;
 use crate::server::{self, Which};
 use crate::{act, apps, private};
-pub(crate) use borrow::{borrow, show, used};
+pub(crate) use borrow::{borrow, show, used, window_focused};
 pub(crate) use helper::{serve as serve_display, use_program};
 pub(crate) use own::{check_keyboard, give_own, holds};
 use place::{inside, onto, position, set_position, set_size, size, within};

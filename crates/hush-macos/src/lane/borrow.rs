@@ -59,6 +59,29 @@ pub(crate) fn borrow(
     parked
 }
 
+/// The focused window of `pid` changed. When the user is in the app and
+/// went to a window that is borrowed (Cmd-` or the Window menu reach one in
+/// the lane like any other), it comes back at once: they asked for it, and
+/// their typing would otherwise go to a window they can't see.
+///
+/// Only while the app is in front. Hush's own steps make a lane window key
+/// inside an app that isn't (`SyntheticFocus`), and that is not the user.
+pub(crate) fn window_focused(pid: i32) {
+    if crate::private::front_pid() != Some(pid) {
+        return;
+    }
+    let Some(focused) = Element::application(pid).element("AXFocusedWindow") else {
+        return;
+    };
+    if !lock(&BORROWED).iter().any(|(_, w, _)| w == &focused) {
+        return;
+    }
+    // Off the observer thread: sending back waits on the app.
+    thread::spawn(move || {
+        let _ = send_back(|p| p.window == focused);
+    });
+}
+
 /// Has `window` given back once it has been idle.
 fn track(pid: i32, window: &Element) {
     let mut borrowed = lock(&BORROWED);
