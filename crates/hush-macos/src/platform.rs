@@ -237,7 +237,7 @@ impl MacPlatform {
                 && u32::try_from(window.id)
                     .is_ok_and(|id| crate::server::covered(id, &crate::lane::user_screens()))
         };
-        if !crate::lane::used(element) && stalled() {
+        if !crate::lane::used(pid, element) && stalled() {
             // When the lane can't take it (no display could be made, or the
             // app moved the window back), the step still runs where the
             // window is, as it did before windows were borrowed.
