@@ -532,8 +532,19 @@ impl Platform for MacPlatform {
             (None, Some(id)) => open.args(["-b", id]),
             (None, None) => open.args(["-a", &app.name]),
         };
-        if !opening.args.is_empty() {
+        // A Chromium-family app builds its pages' accessibility trees from
+        // the start when told to at launch. Asked afterwards, Chrome and
+        // Electron build them too, but a Chromium Embedded Framework app
+        // never does: Spotify stayed a window of three buttons, read by
+        // sight, and had its whole page with this switch (macOS 27.2).
+        const WEB_TREE: &str = "--force-renderer-accessibility";
+        let web_tree =
+            starting && apps::is_chromium(app) && !opening.args.iter().any(|a| a == WEB_TREE);
+        if web_tree || !opening.args.is_empty() {
             open.arg("--args").args(&opening.args);
+            if web_tree {
+                open.arg(WEB_TREE);
+            }
         }
         if starting {
             crate::workspace::expect_agents(app);
