@@ -39,6 +39,9 @@ pub struct MacPlatform {
     web_enabled: Mutex<HashSet<i32>>,
     /// Windows whose first read waited for a page's tree (`read_with_page`).
     pages_awaited: Mutex<HashSet<u64>>,
+    /// Apps whose web content this process switched on, and when: steps
+    /// hold off until `WEB_READY` after that (`when_web_takes_steps`).
+    web_switched: Mutex<std::collections::HashMap<i32, Instant>>,
     /// One lock per app for input: two sessions acting on the same app take
     /// turns, so their clicks and keys never interleave. Different apps run
     /// at the same time.
@@ -106,6 +109,7 @@ impl MacPlatform {
             off_space: Mutex::default(),
             web_enabled: Mutex::default(),
             pages_awaited: Mutex::default(),
+            web_switched: Mutex::default(),
             acting: Mutex::default(),
         })
     }
@@ -137,6 +141,32 @@ impl MacPlatform {
         if act::set_flag(&app_element, "AXManualAccessibility").is_err() {
             let _ = act::set_flag(&app_element, "AXEnhancedUserInterface");
         }
+        lock(&self.web_switched).insert(pid, Instant::now());
+    }
+
+    /// Waits until an app whose web content was just switched on takes
+    /// steps.
+    ///
+    /// For about two seconds after the switch, Chromium has a tree to read
+    /// but drops what is asked of it: a press through Accessibility
+    /// reported success and the page never saw it. Measured with Electron
+    /// 43 on macOS 27.2, pressing a button every 0.25 s from the switch:
+    /// the presses 1.3, 1.5 and 1.9 s after it were lost, and all 11 from
+    /// 2.2 s on landed. Hush hears none of the app's events that early (its
+    /// observer is still registering), so this is a wait by the clock, once
+    /// per app. An agent that reads first and acts a few seconds later never
+    /// waits.
+    fn when_web_takes_steps(&self, app: &AppInfo) {
+        let Some(pid) = app.pid.map(|p| p as i32) else {
+            return;
+        };
+        let Some(switched) = lock(&self.web_switched).get(&pid).copied() else {
+            return;
+        };
+        if let Some(left) = WEB_READY.checked_sub(switched.elapsed()) {
+            std::thread::sleep(left);
+        }
+        lock(&self.web_switched).remove(&pid);
     }
 
     /// Reads a window of a Chromium or Electron app, waiting the first time
@@ -299,6 +329,9 @@ impl Drop for MacPlatform {
 /// How long a window's first read waits for a page's tree: it took 0.2 to
 /// 0.5 s to appear in an Electron 43 app.
 const PAGE_LIMIT: Duration = Duration::from_millis(1500);
+/// How long after its web content is switched on an app takes steps (see
+/// `when_web_takes_steps`): lost at 1.9 s, landed from 2.2 s.
+const WEB_READY: Duration = Duration::from_millis(2500);
 /// How long between the reads of that wait. A read of a small window takes
 /// about 10 ms.
 const PAGE_POLL: Duration = Duration::from_millis(30);
@@ -477,6 +510,7 @@ impl Platform for MacPlatform {
             });
         }
         let window_element = self.window_element(app, window)?;
+        self.when_web_takes_steps(app);
         let window = &self.out_of_sight(app, window, &window_element, needs_key_window(&op))?;
         if needs_key_window(&op) {
             crate::lane::check_keyboard(app, &window_element)?;
@@ -609,6 +643,7 @@ impl Platform for MacPlatform {
 
     fn play(&self, app: &AppInfo, window: &WindowInfo, events: &[Timed]) -> Result<Played> {
         let window_element = self.window_element(app, window)?;
+        self.when_web_takes_steps(app);
         let window = &self.out_of_sight(app, window, &window_element, true)?;
         crate::lane::check_keyboard(app, &window_element)?;
         let target = act::Target {
