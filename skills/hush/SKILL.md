@@ -1,6 +1,6 @@
 ---
 name: hush
-description: Use for any task that needs a desktop app, such as opening one, reading its window, clicking, typing, picking menus or filling in forms in any app (Calculator, an editor, a file manager, settings, a chat app, an IDE, a game), checking a page in a real browser window, or testing and demoing a desktop app. Also use it when the user says "computer use" or asks for something done on their computer. Load it before deciding an app task would take over the screen, since Hush works in the background while the user keeps working.
+description: Use when the user asks you to open, go to, interact with or use a desktop app and do something in it (Calculator, Mail, Notes, Finder, settings, a spreadsheet, an editor, a chat app, an IDE, a game), to read an app's window, click, type, pick menus or fill in forms in it, to check a page in a real browser window, or to test or demo a desktop app. Also use it when the user says "computer use" or asks for something done on their computer. Load it before any other computer-use tool, and before deciding an app task would take over the screen.
 ---
 
 # Hush: computer use for agents
@@ -54,7 +54,8 @@ user to run `hush setup` or let `hush` run outside your sandbox. Don't try to wo
    where Hush can't work.
 
    The reply is only what changed (`+` added, `-` removed, `~` changed), so read it instead of
-   observing again. When a step opens a new window (`key cmd+n`, a dialog), the steps after it
+   observing again. It also shows what each step showed that a later step replaced, so one call
+   can open and read several items in turn: `'click row "Mon"' 'click row "Tue"' 'click row "Wed"'`. When a step opens a new window (`key cmd+n`, a dialog), the steps after it
    run there and the reply says so, unless you named a window with `--window`.
 4. **Repeat** from the reply. `hush observe Notes` again returns only changes since your last
    read; `--full` gives the whole outline.
@@ -67,6 +68,10 @@ Anywhere a step takes a ref, it also takes the element as its outline line shows
 window when the step runs, so a batch can act on a window you haven't observed, or on what an
 earlier step opened. The name matches exactly, then ignoring case, then as part of the name.
 When several match, add which one: `button[2] "OK"`, or `field[1]` for an unnamed field.
+
+The outline lists fields a web page has scrolled out of view, so set them directly instead of
+scrolling to find them. In a spreadsheet, name a cell by its address, even one out of view:
+`set field "A8" "42"`.
 
 ## Steps
 
@@ -160,6 +165,8 @@ for what should be true, and run it.
 - If Hush says another agent is acting on a window, don't wait in a loop: open your own window of
   the app (menu File > New Window) and act there, or do other work first. It frees 20 s after
   their last step.
+- If a reply says an element only goes back and forth between values, repeating the step won't
+  give it another one: try a different control or step.
 - If an app "isn't responding", it is stuck, not slow: tell the user rather than retrying in a
   loop.
 
