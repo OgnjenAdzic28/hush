@@ -942,6 +942,68 @@ pub(super) fn bounds() -> Result<Rect> {
 
 /// A new lane display, with its guard.
 fn make() -> Result<Lane> {
+    let hanging = hanging_off();
+    let made = make_display();
+    put_back(&hanging);
+    made
+}
+
+/// The user's windows that hang off the edge of their screens, with where
+/// each is.
+///
+/// Making the lane display is a display change, and on one macOS pulls
+/// every window that hangs off a screen's edge back onto it: a window of
+/// another app at 300,700, its bottom below the screen, was at 300,597 once
+/// the display was made, and stayed there (macOS 27.2). These go back.
+fn hanging_off() -> Vec<(i32, u32, CGPoint)> {
+    let screens = display::users();
+    server::windows(Which::OnScreen)
+        .into_iter()
+        .filter(|w| w.is_document_sized())
+        .filter(|w| {
+            let frame = w.frame();
+            !screens.iter().any(|s| {
+                frame.x >= s.x
+                    && frame.y >= s.y
+                    && frame.x + frame.w <= s.x + s.w
+                    && frame.y + frame.h <= s.y + s.h
+            })
+        })
+        .map(|w| (w.pid, w.id, CGPoint { x: w.x, y: w.y }))
+        .collect()
+}
+
+/// Puts each of `hanging` back where it was, if the display change moved it.
+/// The windows are the user's and may be in sight, so this is visible: a
+/// window moves away and back within a moment, instead of staying moved.
+fn put_back(hanging: &[(i32, u32, CGPoint)]) {
+    if hanging.is_empty() {
+        return;
+    }
+    // How long macOS may take to move them after the display appears. They
+    // had moved by the time the display was reported online.
+    const SETTLE: Duration = Duration::from_millis(300);
+    thread::sleep(SETTLE);
+    let now = server::windows(Which::OnScreen);
+    for &(pid, id, at) in hanging {
+        let moved = now
+            .iter()
+            .any(|w| w.id == id && (w.x != at.x || w.y != at.y));
+        if !moved {
+            continue;
+        }
+        let Some(window) = Element::application(pid)
+            .elements("AXWindows")
+            .into_iter()
+            .find(|w| private::window_id(w) == Some(id))
+        else {
+            continue;
+        };
+        let _ = set_position(&window, at);
+    }
+}
+
+fn make_display() -> Result<Lane> {
     let (display, id) = match helper::program() {
         Some(program) => {
             let (helper, id) = helper::start(&program)?;
@@ -1041,11 +1103,19 @@ pub(super) fn close_if_empty(bounds: Rect, left: &[u32]) {
     if !empty(&lane) || !occupants(bounds).is_empty() {
         return;
     }
-    if let Some(mut closing) = lane.take()
-        && let Some(guard) = closing.guard.take()
-    {
+    let Some(mut closing) = lane.take() else {
+        return;
+    };
+    drop(lane);
+    if let Some(guard) = closing.guard.take() {
         guard.stop();
     }
+    // Taking the display away is a display change too (see `hanging_off`).
+    let id = closing.id;
+    let hanging = hanging_off();
+    drop(closing);
+    wait(LIMIT, || !display::online(id));
+    put_back(&hanging);
 }
 
 /// The windows of any app that the window server has on the lane display.
