@@ -108,6 +108,15 @@ pub trait Platform {
         ))
     }
 
+    /// Shows a minimized window where the user can't see it, so calls can
+    /// read it and work in it; the platform minimizes it again once they
+    /// stop. A platform that can't says so, and the window stays as it is.
+    fn show_out_of_sight(&self, _app: &AppInfo, _window: &WindowInfo) -> Result<()> {
+        Err(Error::Unsupported(
+            "this platform can't show a minimized window out of sight".into(),
+        ))
+    }
+
     /// Starts an installed app in the background: it opens behind the
     /// user's front app and doesn't take focus.
     fn launch(&self, _app: &AppInfo) -> Result<()> {
@@ -204,6 +213,9 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
     }
     fn press_menu(&self, app: &AppInfo, path: &[String]) -> Result<()> {
         (**self).press_menu(app, path)
+    }
+    fn show_out_of_sight(&self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
+        (**self).show_out_of_sight(app, window)
     }
     fn launch(&self, app: &AppInfo) -> Result<()> {
         (**self).launch(app)

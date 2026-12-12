@@ -489,6 +489,15 @@ impl Platform for MacPlatform {
         capture::window(id, window.frame, region, max_width)
     }
 
+    fn show_out_of_sight(&self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
+        let pid = app
+            .pid
+            .map(|p| p as i32)
+            .ok_or_else(|| Error::NotFound(format!("{} isn't running", app.name)))?;
+        let element = self.window_element(app, window)?;
+        crate::lane::show(pid, &element)
+    }
+
     fn launch(&self, app: &AppInfo) -> Result<()> {
         self.open(app, &Opening::default())
     }

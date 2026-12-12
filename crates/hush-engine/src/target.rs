@@ -42,7 +42,7 @@ impl<P: Platform> Engine<P> {
         window: Option<&str>,
     ) -> Result<(AppInfo, WindowInfo, String)> {
         let app = self.find_app(app)?;
-        let windows = self.platform.windows(&app)?;
+        let mut windows = self.platform.windows(&app)?;
         let chosen = match window {
             Some(title) => {
                 // An empty name is the window with no title (reports tell
@@ -90,7 +90,25 @@ impl<P: Platform> Engine<P> {
                 }
             }
         };
-        let Some(chosen) = chosen.cloned() else {
+        // A minimized window draws nothing and takes no input. The one
+        // the call named, or the app's first when every window is
+        // minimized, is shown out of the user's sight first, where the
+        // platform can do that.
+        let minimized = match chosen {
+            Some(window) => Some(window).filter(|w| w.minimized),
+            None if window.is_none() => windows.iter().find(|w| w.minimized),
+            None => None,
+        }
+        .map(|w| w.id);
+        let mut chosen = chosen.cloned();
+        if let Some(id) = minimized
+            && let Some(hidden) = windows.iter().find(|w| w.id == id)
+            && self.platform.show_out_of_sight(&app, hidden).is_ok()
+        {
+            windows = self.platform.windows(&app)?;
+            chosen = windows.iter().find(|w| w.id == id).cloned();
+        }
+        let Some(chosen) = chosen else {
             let titles: Vec<String> = windows.iter().map(|w| format!("\"{}\"", w.title)).collect();
             return Err(Error::NotFound(match (window, titles.is_empty()) {
                 (_, true) => format!("{} has no open windows", app.name),
