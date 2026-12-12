@@ -53,7 +53,13 @@ pub(crate) fn borrow(
     if is_parked(window) {
         let mut borrowed = lock(&BORROWED);
         let first = borrowed.is_empty();
-        borrowed.push((pid, window.clone(), Instant::now() + IDLE));
+        let due = Instant::now() + IDLE;
+        // Once: borrowed again after its app moved it out, a window with
+        // two entries had its failed give-back tried every second.
+        match borrowed.iter_mut().find(|(_, w, _)| w == window) {
+            Some(entry) => entry.2 = due,
+            None => borrowed.push((pid, window.clone(), due)),
+        }
         drop(borrowed);
         if first {
             thread::spawn(give_back_when_idle);
