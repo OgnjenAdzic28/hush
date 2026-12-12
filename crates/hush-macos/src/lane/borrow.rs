@@ -107,16 +107,31 @@ pub(crate) fn show(pid: i32, window: &Element) -> Result<()> {
             });
         }
     }
-    track(pid, window);
-    set_position(window, at)?;
-    act::set_bool(window, "AXMinimized", false)?;
-    if wait(LIMIT, || !is_minimized(window) && inside(window, bounds)) {
-        Ok(())
-    } else {
-        Err(Error::Failed(
-            "the minimized window didn't show in the lane".into(),
-        ))
+    // Shown only once it reports its place in the lane: restored from
+    // anywhere else, it would come out onto the user's screen.
+    let moved = set_position(window, at).is_ok() && wait(LIMIT, || inside(window, bounds));
+    let shown = moved
+        && act::set_bool(window, "AXMinimized", false).is_ok()
+        && wait(LIMIT, || !is_minimized(window) && inside(window, bounds));
+    if shown {
+        track(pid, window);
+        return Ok(());
     }
+    // As it was: minimized, at its old place, and not the lane's any more.
+    if !is_minimized(window) {
+        let _ = act::set_bool(window, "AXMinimized", true);
+        wait(LIMIT, || is_minimized(window));
+    }
+    let _ = set_position(window, from);
+    if let Ok(mut lane) = state()
+        && let Some(lane) = lane.as_mut()
+    {
+        lane.parked.retain(|p| &p.window != window);
+    }
+    super::close_if_empty(bounds, &[]);
+    Err(Error::Failed(
+        "the minimized window couldn't be shown in the lane".into(),
+    ))
 }
 
 /// A step is running on `window` of `pid`: what was borrowed from that app

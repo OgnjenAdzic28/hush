@@ -713,8 +713,13 @@ pub(super) fn send_back(pick: impl Fn(&Parked) -> bool) -> Result<()> {
         if inside(&parked.window, bounds) {
             // Minimized first: moved back while shown, it would show on
             // the user's screen, in front.
-            if parked.minimized && act::set_bool(&parked.window, "AXMinimized", true).is_ok() {
-                wait(LIMIT, || place::is_minimized(&parked.window));
+            // One that won't minimize stays here, and counts as not sent
+            // back, so the give-back is tried again.
+            if parked.minimized
+                && !(act::set_bool(&parked.window, "AXMinimized", true).is_ok()
+                    && wait(LIMIT, || place::is_minimized(&parked.window)))
+            {
+                continue;
             }
             let _ = set_position(&parked.window, parked.from);
         }
@@ -977,7 +982,7 @@ static RECOVERING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// window's new place a moment after Accessibility does, and macOS moves
 /// whatever it still thinks is on a display that goes away, so the lane
 /// waits until the server has them elsewhere too.
-fn close_if_empty(bounds: Rect, left: &[u32]) {
+pub(super) fn close_if_empty(bounds: Rect, left: &[u32]) {
     let empty = |lane: &Option<Lane>| {
         *lock(&STARTING) == 0
             && lane
