@@ -108,6 +108,11 @@ pub trait Platform {
         ))
     }
 
+    /// Returns once the app takes steps. An app can need a moment after a
+    /// platform first reaches into it; waited for here, before a step's
+    /// reaction is timed, the wait doesn't count as the app's.
+    fn ready_for_steps(&self, _app: &AppInfo) {}
+
     /// Shows a minimized window where the user can't see it, so calls can
     /// read it and work in it; the platform minimizes it again once they
     /// stop. A platform that can't says so, and the window stays as it is.
@@ -213,6 +218,9 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
     }
     fn press_menu(&self, app: &AppInfo, path: &[String]) -> Result<()> {
         (**self).press_menu(app, path)
+    }
+    fn ready_for_steps(&self, app: &AppInfo) {
+        (**self).ready_for_steps(app);
     }
     fn show_out_of_sight(&self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
         (**self).show_out_of_sight(app, window)
