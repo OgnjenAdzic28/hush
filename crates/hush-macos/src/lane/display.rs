@@ -170,7 +170,7 @@ fn free_serial() -> u32 {
 }
 
 /// Whether a display is a lane some Hush process made.
-fn is_lane(id: u32) -> bool {
+pub(super) fn is_lane(id: u32) -> bool {
     // SAFETY: reading a display's identity has no preconditions.
     unsafe { CGDisplayVendorNumber(id) == VENDOR && CGDisplayModelNumber(id) == PRODUCT }
 }
