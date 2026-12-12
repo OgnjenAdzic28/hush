@@ -115,22 +115,32 @@ pub(crate) fn park(
     if hidden {
         moving.extend(others()?.into_iter().filter(|window| window != target));
     }
-    let bounds = bounds()?;
-    // Read before taking the lock: a slow app answers slowly.
-    let from = moving
+    // Read before the lane exists, and before taking the lock (a slow app
+    // answers slowly). Making the lane display is a display change, and on
+    // one macOS pulls a window that hangs off the screen's edge back onto
+    // it: an Aside window at 7,124, its bottom below the screen, read 0,33
+    // once the display was made, and went back there (macOS 27.2).
+    let places = moving
         .iter()
         .map(|window| {
             let at = position(window)
                 .ok_or_else(|| Error::Failed("couldn't read where the window is".into()))?;
-            // One the app reopened in the lane has no place of its own.
+            Ok((at, size(window)))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let bounds = bounds()?;
+    // One the app reopened in the lane has no place of its own.
+    let from: Vec<_> = places
+        .into_iter()
+        .map(|(at, size)| {
             let from = if within(at, bounds) {
                 onto(at, bounds, display::main())
             } else {
                 at
             };
-            Ok((from, size(window)))
+            (from, size)
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect();
     {
         let mut lane = state()?;
         let lane = made(&mut lane, bounds)?;
@@ -721,7 +731,8 @@ pub(super) fn send_back(pick: impl Fn(&Parked) -> bool) -> Result<()> {
             {
                 continue;
             }
-            let _ = set_position(&parked.window, parked.from);
+            let fits = fitting(parked.from, size(&parked.window));
+            let _ = set_position(&parked.window, fits);
         }
     }
     let all_out = wait(LIMIT, || going.iter().all(|p| !inside(&p.window, bounds)))
@@ -805,23 +816,54 @@ fn stay_out(going: &[Parked], bounds: Rect) -> bool {
 /// after a move (it came back 34 points short), or went back to where it
 /// had been when sized right after one (macOS 27.2).
 fn regrow(parked: &Parked) {
-    let Some(was) = parked.size else { return };
     let window = &parked.window;
     // How long an app may take to report what it was just given (Spotify:
     // under 100 ms when it takes it at all).
     const REPORT: Duration = Duration::from_millis(400);
     for _ in 0..5 {
-        let sized = size(window) == Some(was);
+        let sized = parked.size.is_none_or(|was| size(window) == Some(was));
         let placed = position(window) == Some(parked.from);
         if sized && placed {
             return;
         }
-        if !sized && set_size(window, was).is_ok() {
+        if let Some(was) = parked.size
+            && !sized
+            && set_size(window, was).is_ok()
+        {
             wait(REPORT, || size(window) == Some(was));
         }
-        if position(window) != Some(parked.from) && set_position(window, parked.from).is_ok() {
-            wait(REPORT, || position(window) == Some(parked.from));
+        if position(window) != Some(parked.from) {
+            // A place that hangs off the screen's edge isn't taken from
+            // another display: an Aside window sent from the lane to 7,124,
+            // 1084 high on a 1117-high screen, stopped at 7,1147, below the
+            // screen. From a place where it fits on that screen, it moves
+            // to its own (macOS 27.2).
+            let fits = fitting(parked.from, size(window));
+            if fits != parked.from && set_position(window, fits).is_ok() {
+                wait(REPORT, || position(window) == Some(fits));
+            }
+            if set_position(window, parked.from).is_ok() {
+                wait(REPORT, || position(window) == Some(parked.from));
+            }
         }
+    }
+}
+
+/// `at`, moved up and left as little as it takes for a window of `size`
+/// to fit on the user's screen that holds `at`.
+fn fitting(at: CGPoint, size: Option<CGSize>) -> CGPoint {
+    let Some(size) = size else { return at };
+    let screens = display::users();
+    let Some(screen) = screens
+        .iter()
+        .find(|s| within(at, **s))
+        .or_else(|| screens.first())
+    else {
+        return at;
+    };
+    CGPoint {
+        x: at.x.min(screen.x + screen.w - size.width).max(screen.x),
+        y: at.y.min(screen.y + screen.h - size.height).max(screen.y),
     }
 }
 
