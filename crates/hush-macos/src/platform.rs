@@ -153,7 +153,8 @@ impl MacPlatform {
     /// row find it the same size.
     ///
     /// A window that shows no page within `PAGE_LIMIT` (one with native
-    /// views only) waits once; later reads of it don't.
+    /// views only) waits once; later reads of it don't. One the user can't
+    /// see goes to the lane first (`out_of_sight`).
     fn read_with_page(
         &self,
         app: &AppInfo,
@@ -174,6 +175,12 @@ impl MacPlatform {
                 .map(|(index, _)| snapshot.children(index).len())
                 .sum::<usize>()
         };
+        // A covered page doesn't draw, and a page that doesn't draw builds
+        // no tree either (Spotify, read first while covered, stayed a window
+        // of three buttons however long the wait).
+        if pages(&snapshot) == 0 {
+            let _ = self.out_of_sight(app, window, element, false);
+        }
         let deadline = Instant::now() + PAGE_LIMIT;
         let mut size = None;
         while Instant::now() < deadline {

@@ -2,7 +2,7 @@
 //! geometry of moving one between the lane and the main display.
 
 use hush_core::{Error, Rect, Result};
-use objc2_core_foundation::{CFRetained, CGPoint};
+use objc2_core_foundation::{CFRetained, CGPoint, CGSize};
 
 use crate::ax::Element;
 use crate::{act, cf};
@@ -40,6 +40,23 @@ pub(super) fn set_position(window: &Element, at: CGPoint) -> Result<()> {
 
 pub(super) fn position(window: &Element) -> Option<CGPoint> {
     window.value("AXPosition").ok().and_then(|v| cf::point(&v))
+}
+
+pub(super) fn size(window: &Element) -> Option<CGSize> {
+    window.value("AXSize").ok().and_then(|v| cf::size(&v))
+}
+
+pub(super) fn set_size(window: &Element, size: CGSize) -> Result<()> {
+    // SAFETY: AXValueCreate copies the size.
+    let value = unsafe {
+        objc2_application_services::AXValue::new(
+            objc2_application_services::AXValueType::CGSize,
+            std::ptr::NonNull::from(&size).cast(),
+        )
+    }
+    .ok_or_else(|| Error::Failed("couldn't build a size".into()))?;
+    let value: CFRetained<objc2_core_foundation::CFType> = value.into();
+    act::set(window, "AXSize", &value)
 }
 
 #[cfg(test)]

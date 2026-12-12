@@ -103,6 +103,7 @@ fn park(pid: i32, window: &Element) -> Result<()> {
         window: window.clone(),
         // `unlane` shows it to the user at the same place on the main display.
         from: super::onto(at, bounds, display::main()),
+        size: None,
         own: true,
     });
     drop(guard);
