@@ -250,6 +250,13 @@ impl MacPlatform {
                     .collect())
             });
         }
+        // In the lane, another window there may lie over it.
+        if chromium
+            && crate::lane::holds(element)
+            && let Ok(id) = u32::try_from(window.id)
+        {
+            crate::lane::uncover(pid, element, id);
+        }
         // The engine's frame is from its last listing; the window may have
         // gone to the lane or come back since.
         let mut window = window.clone();
