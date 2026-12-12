@@ -8,6 +8,10 @@
 //! lane display it is on that display's current Space and unoccluded, so
 //! all of that works, and the user never sees it.
 //!
+//! A window comes here three ways: an app Hush opened for an agent starts
+//! here, an agent's `lane` step parks one, and a window of the user's that
+//! they can't see is borrowed for the steps on it (see `borrow`).
+//!
 //! Only the window an agent asks for moves, and Hush remembers where it
 //! was. It goes back there on `unlane`, when the user switches to its app
 //! (they want it, so they get it), and when the process ends normally. A
@@ -20,6 +24,7 @@
 //! Corners on the user's screens while a virtual display is attached
 //! (#206), so an idle Hush must leave no display behind.
 
+mod borrow;
 mod display;
 mod guard;
 mod helper;
@@ -39,6 +44,7 @@ use objc2_core_foundation::CGPoint;
 use crate::ax::Element;
 use crate::server::{self, Which};
 use crate::{act, apps, private};
+pub(crate) use borrow::{borrow, used};
 pub(crate) use helper::{serve as serve_display, use_program};
 pub(crate) use own::{check_keyboard, give_own, holds};
 use place::{inside, onto, position, set_position, within};
@@ -160,6 +166,11 @@ pub(crate) fn park(
         ));
     }
     Ok(())
+}
+
+/// The frames of the user's screens: every display but a lane's.
+pub(crate) fn user_screens() -> Vec<Rect> {
+    display::users()
 }
 
 /// Held while `take_agents` runs, so only one runs at a time.

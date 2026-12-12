@@ -1,10 +1,11 @@
 //! The window server's list of windows: always current, in front-to-back
 //! order, and covering every Space, unlike Accessibility's per-app list.
 
+use hush_core::Rect;
 use objc2_core_foundation::{CFArray, CFDictionary, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
-    CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID, kCGWindowBounds,
-    kCGWindowLayer, kCGWindowName, kCGWindowNumber, kCGWindowOwnerPID,
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID, kCGWindowAlpha,
+    kCGWindowBounds, kCGWindowLayer, kCGWindowName, kCGWindowNumber, kCGWindowOwnerPID,
 };
 
 use crate::cf;
@@ -20,12 +21,23 @@ pub(crate) struct ServerWindow {
     pub(crate) height: f64,
     /// Has a title. Untitled ones are mostly an app's helper surfaces.
     pub(crate) titled: bool,
+    /// Drawn at full strength, so what is behind it doesn't show through.
+    pub(crate) solid: bool,
 }
 
 impl ServerWindow {
     /// Status items, hidden panels and other helpers are tiny.
     pub(crate) fn is_document_sized(&self) -> bool {
         self.width >= 100.0 && self.height >= 60.0
+    }
+
+    pub(crate) fn frame(&self) -> Rect {
+        Rect {
+            x: self.x,
+            y: self.y,
+            w: self.width,
+            h: self.height,
+        }
     }
 }
 
@@ -65,13 +77,14 @@ fn list(which: Which, keep_layer: impl Fn(f64) -> bool) -> Vec<ServerWindow> {
     let list: CFRetained<CFArray<CFDictionary<CFString, CFType>>> =
         unsafe { CFRetained::cast_unchecked(list) };
     // SAFETY: framework constants that are always set.
-    let (pid_key, layer_key, number_key, bounds_key, name_key) = unsafe {
+    let (pid_key, layer_key, number_key, bounds_key, name_key, alpha_key) = unsafe {
         (
             kCGWindowOwnerPID,
             kCGWindowLayer,
             kCGWindowNumber,
             kCGWindowBounds,
             kCGWindowName,
+            kCGWindowAlpha,
         )
     };
     list.iter()
@@ -101,7 +114,35 @@ fn list(which: Which, keep_layer: impl Fn(f64) -> bool) -> Vec<ServerWindow> {
                     .get(name_key)
                     .and_then(|v| cf::string(&v))
                     .is_some_and(|name| !name.is_empty()),
+                solid: number(alpha_key).is_none_or(|alpha| alpha >= 1.0),
             })
         })
         .collect()
+}
+
+/// Whether the user can see none of window `id`: it is on screen on the
+/// current Space, and solid windows in front of it cover every part of it
+/// that is on one of `screens`.
+///
+/// Chromium stops drawing a page whose window is covered like this (the
+/// page's `visibilityState` goes to `hidden`), and a page that isn't drawing
+/// holds scrolling, presses through Accessibility and what keys change until
+/// it draws again (measured with Electron 43 on macOS 27.2: a wheel event
+/// and an `AXPress` posted to a covered window arrived only after the next
+/// time its app was made active).
+///
+/// A window with a clear background counts as solid here, since the window
+/// server doesn't say what a window draws; a window behind one would be
+/// taken for covered while it shows through.
+pub(crate) fn covered(id: u32, screens: &[Rect]) -> bool {
+    let list = windows(Which::OnScreen);
+    let Some(at) = list.iter().position(|w| w.id == id) else {
+        return false;
+    };
+    let over: Vec<Rect> = list[..at]
+        .iter()
+        .filter(|w| w.solid)
+        .map(ServerWindow::frame)
+        .collect();
+    list[at].frame().hidden_by(&over, screens)
 }

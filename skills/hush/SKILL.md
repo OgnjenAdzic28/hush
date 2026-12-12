@@ -91,7 +91,7 @@ scrolling to find them. In a spreadsheet, name a cell by its address, even one o
 | `ask [until COND] [within 5m]` | hand the window to the user (sign-in, captcha, 2FA, payment) and wait till they're done. First tell them in chat what you need and to switch to the app; Hush won't bring it forward |
 | `keep NAME REF`, then `{NAME}` | carry a value to a later step in any app (`type t1 "{total}"`) without reading it yourself or touching the clipboard |
 | `wait change [REF] within 10m` | sleep until the window (or that element) changes: a reply arrives, a build ends, a dialog opens. Returns what changed |
-| `lane`, `unlane` | move the window off screen, where it still renders and takes input; put it back. In an app the user is using, `lane` opens your own window of it there instead, and the steps after it run in that window |
+| `lane`, `unlane` | move the window off screen, where it still renders and takes input; put it back. In an app the user is using, `lane` opens your own window of it there instead, and the steps after it run in that window. You rarely need it: a window the user can't see (covered by others, or in a hidden app) goes there by itself when a step needs it, and comes back when the user switches to its app |
 
 ## The other commands
 

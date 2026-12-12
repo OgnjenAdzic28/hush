@@ -1,6 +1,7 @@
 //! An agent's own window of an app the user is using.
 //!
-//! Moving the user's window into the lane takes it off their screen. For
+//! Moving a window the user can see into the lane takes it off their screen
+//! (one they can't see is borrowed instead, see `borrow`). For
 //! one of the user's apps (`workspace::is_users`), `lane` instead opens
 //! another window of the app, the way the user would with File > New
 //! Window, and parks that one. It is the same app working on the same data,
@@ -26,7 +27,10 @@ use crate::{act, menu, private};
 /// Opens another window of the user's app `pid` and parks it, leaving the
 /// user's window where it is. The engine follows the new window, as it does
 /// any window a step opens.
-pub(crate) fn give_own(pid: i32, name: &str) -> Result<()> {
+///
+/// An app with no New Window item has one window, the user's. `only` takes
+/// that one when the user can't see it, and says why not when they can.
+pub(crate) fn give_own(pid: i32, name: &str, only: impl FnOnce() -> Result<()>) -> Result<()> {
     if private::front_pid() == Some(pid) {
         return Err(Error::Unsupported(format!(
             "the user is in {name} right now, and a new window would take their typing; \
@@ -40,12 +44,9 @@ pub(crate) fn give_own(pid: i32, name: &str) -> Result<()> {
     }
     let app = Element::application(pid);
     let entries = menu::catalog(&app)?;
-    let item = hush_core::menus::new_window(&entries).ok_or_else(|| {
-        Error::Unsupported(format!(
-            "{name} is the user's and has no New Window item, so Hush won't take their \
-             window; act on it where it is (Hush works in the background) or ask the user"
-        ))
-    })?;
+    let Some(item) = hush_core::menus::new_window(&entries) else {
+        return only();
+    };
     let before = app.elements("AXWindows");
     menu::press_path(&app, &item.path)?;
     let mut opened = None;

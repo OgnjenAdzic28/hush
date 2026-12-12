@@ -190,8 +190,16 @@ In an app you're using, the agent doesn't take your window. `lane` opens another
 New Window would, and parks that. It's the same app on the same data, so the agent's work shows up
 in your window, and it stays on the lane when you switch to the app. While you're in the app, its
 keyboard and pointer stay yours: the agent keeps working through Accessibility actions, and steps
-that need keys or clicks wait until you switch away. An app with no New Window item is refused
-rather than taken.
+that need keys or clicks wait until you switch away.
+
+A window of yours that you can't see is the one case where Hush moves it without being asked.
+Chromium and Electron apps (Discord, Slack, VS Code, a browser) stop drawing a page once other
+windows cover it, and a page that isn't drawing holds scrolling, presses and typing until you
+look at it again. So when a step targets a covered window of such an app, or a window of an app
+you hid, Hush takes it to the lane first. You couldn't see it where it was, so you don't see it
+leave. It comes back to the same place, behind the same windows, the moment you switch to its
+app, or 90 seconds after the last step. A window you can see is never moved: steps on it run
+where it is, whether you're using the app or not.
 
 On Linux the lane is a hidden X server that Hush starts for itself. Every app an agent opens runs
 there from the start, whether your desktop is X11 or Wayland.
