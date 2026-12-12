@@ -215,8 +215,8 @@ impl MacPlatform {
     /// that other windows cover stops drawing, and holds scrolling, presses
     /// and what keys change until it draws again. A hidden app ignores the
     /// pointer and, when it is Chromium, keys too (`input`: the step sends
-    /// either). The app in front is the one the user is looking at, so it
-    /// stays, covered or not.
+    /// either). The focused window of the app in front is the one the
+    /// user is looking at, so it stays, covered or not.
     fn out_of_sight(
         &self,
         app: &AppInfo,
@@ -227,7 +227,19 @@ impl MacPlatform {
         let pid = app.pid.map_or(0, |p| p as i32);
         let chromium = apps::is_chromium(app);
         let stalled = || {
-            if crate::private::front_pid() == Some(pid) || window.minimized {
+            if window.minimized {
+                return false;
+            }
+            // The window the user is in stays. Another window of the app
+            // they are in is borrowed like any other, and comes back when
+            // they go to it (`lane::window_focused`).
+            // When the app doesn't say which window that is, none of its
+            // windows is taken.
+            if crate::private::front_pid() == Some(pid)
+                && Element::application(pid)
+                    .element("AXFocusedWindow")
+                    .is_none_or(|focused| &focused == element)
+            {
                 return false;
             }
             if apps::is_hidden(pid) {

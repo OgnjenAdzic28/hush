@@ -229,7 +229,12 @@ fn registrar(run_loop: Loop, thread: Thread, created: Arc<Created>) -> mpsc::Sen
                     pid,
                     created: Arc::clone(&created),
                 };
-                let notifications = ["AXWindowCreated", "AXApplicationActivated", "AXWindowMoved"];
+                let notifications = [
+                    "AXWindowCreated",
+                    "AXApplicationActivated",
+                    "AXWindowMoved",
+                    "AXFocusedWindowChanged",
+                ];
                 if let Some(observer) = observe(&run_loop, &thread, pid, &notifications, counter) {
                     observers.push(observer);
                 }
@@ -302,6 +307,10 @@ unsafe extern "C-unwind" fn callback(
             let notification = notification.to_string();
             if notification == "AXWindowMoved" {
                 crate::lane::window_moved(*pid, &Element::from_raw(element));
+                return;
+            }
+            if notification == "AXFocusedWindowChanged" {
+                crate::lane::window_focused(*pid);
                 return;
             }
             let found = if notification == "AXApplicationActivated" {

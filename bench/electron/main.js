@@ -18,6 +18,22 @@ app.whenReady().then(() => {
   })
   ipcMain.on('log', (_event, line) => log(line))
   window.loadFile('index.html')
+  // `--second` opens another window of the same page, for tests of an app
+  // with two.
+  if (process.argv.includes('--second')) {
+    const second = new BrowserWindow({
+      width: 500, height: 400, x: 300, y: 220, show: false, title: 'Hush Web 2',
+      webPreferences: { nodeIntegration: true, contextIsolation: false },
+    })
+    second.loadFile('index.html')
+    second.once('ready-to-show', () => {
+      second.setTitle('Hush Web 2')
+      if (under) second.moveAbove(`window:${under}:0`)
+      else second.showInactive()
+      log('second shown')
+    })
+    second.on('page-title-updated', event => event.preventDefault())
+  }
   window.once('ready-to-show', () => {
     // Ordered just above the window given, which is behind the user's:
     // `showInactive` alone would put it in front of everything.
