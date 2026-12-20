@@ -38,3 +38,15 @@ For hover, the target process saw three moves at the expected point, but
 the hidden view received no mouseMoved callback. All three remain failures.
 This is a Hush regression suite. Its tasks and environment differ from
 TandemClick's published benchmark and it cannot rank the two tools.
+
+## Full local planner check
+
+Set VOICE_APP to the absolute path of a built Hush Voice.app and use
+`scripts/live background --voice-only`. This mode uses the app's bundled
+Hush binary, speech runner and actual Apple Intelligence planner. It
+requires the system model to be available. The first prompt is a WAV
+with a wake word and two questions about one fixture. Both jobs must
+run together and verify the count and window title. A separate transcript
+asks for one field edit. The harness approves only the expected command
+on the disposable target after checking the field was untouched. It checks
+the fixture's own recorded value and requires one completed step.
