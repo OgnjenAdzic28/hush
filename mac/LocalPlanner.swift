@@ -58,9 +58,13 @@ struct EditTrail {
       let ref = String(parts[1])
       if parts[0] == "click" {
         guard let name = Self.label(ref, in: prior) else { return }
-        if consume(Self.literal(name))
+        let buttons = Self.controls(in: prior, roles: ["button"])
+        let target =
+          buttons.contains(where: { $0.0 == ref })
+          ? Self.labelPattern(name, among: buttons) : Self.literal(name)
+        if consume(target)
           || consume(
-            #"(?:open|click|select|press|choose)\s+(?:(?:the|my)\s+)?"# + Self.literal(name)
+            #"(?:open|click|select|press|choose)\s+(?:(?:the|my)\s+)?"# + target
               + #"(?:\s+(?:tab|button|link|field))?"#)
         {
           continue
@@ -76,18 +80,58 @@ struct EditTrail {
         !value.isEmpty,
         let line = Self.field(ref, value: value, in: outline),
         let name = Self.label(ref, in: line),
-        Self.label(ref, in: prior).map({ $0 == name }) ?? true
+        prior.isEmpty || Self.label(ref, in: prior) == name
       else { return }
-      let field = Self.fieldPattern(name, among: Self.controls(in: outline, roles: Self.editable))
+      let fields = Self.controls(in: outline, roles: Self.editable)
+      guard Self.unique(name, in: fields) else { return }
+      if !prior.isEmpty {
+        guard Self.unique(name, in: Self.controls(in: prior, roles: Self.editable)),
+          Self.role(ref, in: prior) == Self.role(ref, in: line)
+        else { return }
+      }
+      let field = Self.fieldPattern(name, among: fields)
       let verb = #"(?:change|rename|edit|set|fill|enter|type|update|replace)"#
       let forward =
         "(?:" + verb + #"\s+)?"# + field + #"\s+(?:to|with|as|=)\s+"# + Self.literal(value)
       let reverse = verb + #"\s+"# + Self.literal(value) + #"\s+(?:in|into|for)\s+"# + field
       let direct = #"(?:enter|type|fill)\s+"# + Self.literal(value)
-      guard consume("(?:" + forward + "|" + reverse + "|" + direct + ")") else { return }
+      if !consume("(?:" + forward + "|" + reverse + "|" + direct + ")") {
+        // A user-approved single write is bound to the stable control. The
+        // request can describe it in different words. Never infer a missing
+        // target from just the value or skip a separate instruction.
+        guard !prior.isEmpty, recent.compactMap(\.step).count == 1,
+          let suffix = remaining.range(
+            of: Self.literal(value) + #"[.!?]*$"#, options: .regularExpression)
+        else { return }
+        let prefix = String(remaining[..<suffix.lowerBound])
+        guard
+          prefix.last?.isWhitespace == true,
+          prefix.range(of: #"(?i)^(?:please\s+)?"# + verb + #"\s+"#, options: .regularExpression)
+            != nil,
+          prefix.range(
+            of: #"(?i)[,;.!?\n]|\b(?:and|then|after|before|also|or)\b"#, options: .regularExpression
+          ) == nil,
+          !fields.contains(where: { id, other in
+            guard id != ref, let first = other.split(separator: " ").first else { return false }
+            return prefix.range(
+              of: #"(?i)\b"# + NSRegularExpression.escapedPattern(for: String(first)) + #"\b"#,
+              options: .regularExpression) != nil
+          })
+        else { return }
+        remaining = ""
+      }
       lines.append(line)
     }
     uncertain = lines.isEmpty
+  }
+
+  static func unique(_ label: String, in controls: [(String, String)]) -> Bool {
+    controls.filter { $0.1.caseInsensitiveCompare(label) == .orderedSame }.count == 1
+  }
+
+  static func role(_ ref: String, in outline: String) -> Substring? {
+    outline.split(separator: "\n").lazy.map { $0.split(separator: " ") }
+      .first { $0.count >= 2 && $0[0] == ref }?[1]
   }
 
   static func controls(in outline: String, roles: [String]) -> [(String, String)] {
@@ -105,7 +149,7 @@ struct EditTrail {
 
   // A short name like "email" must pick out just one field. Use precisely
   // the same name matching for proposals and for approved steps.
-  static func fieldPattern(_ label: String, among fields: [(String, String)]) -> String {
+  static func labelPattern(_ label: String, among fields: [(String, String)]) -> String {
     var aliases = [literal(label)]
     let words = label.split(separator: " ")
     if words.count > 1 {
@@ -120,8 +164,12 @@ struct EditTrail {
         }
       }
     }
-    return #"(?:(?:the|my)\s+)?(?:"# + aliases.joined(separator: "|")
-      + #")(?:\s+(?:field|box|text area))?"#
+    return "(?:" + aliases.joined(separator: "|") + ")"
+  }
+
+  static func fieldPattern(_ label: String, among fields: [(String, String)]) -> String {
+    #"(?:(?:the|my)\s+)?"# + labelPattern(label, among: fields)
+      + #"(?:\s+(?:field|box|line|text area))?"#
   }
 
   func namedEdit(in outline: String) throws -> String? {
@@ -130,7 +178,7 @@ struct EditTrail {
     func button(_ text: String) -> String? {
       let matches = buttons.filter { _, label in
         let pattern =
-          #"(?i)^(?:(?:click|press)\s+(?:the\s+)?)?"# + Self.literal(label)
+          #"(?i)^(?:(?:click|press)\s+(?:the\s+)?)?"# + Self.labelPattern(label, among: buttons)
           + #"(?:\s+button)?[.!?]*$"#
         return text.range(of: pattern, options: .regularExpression) != nil
       }
