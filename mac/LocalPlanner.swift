@@ -45,10 +45,11 @@ struct EditTrail {
     let recent = request.recent.dropFirst(start)
     let goal = start > 0 ? request.recent[start - 1].correction ?? request.task : request.task
     remaining = goal.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let last = recent.last?.step, last.hasPrefix("set ") else { return }
+    guard recent.contains(where: { $0.step?.hasPrefix("set ") == true }) else { return }
     uncertain = true
     var prior = ""
-    for turn in recent {
+    for i in recent.indices {
+      let turn = recent[i]
       defer { prior = turn.outline ?? "" }
       guard let step = turn.step else { continue }
       guard turn.app == app else { return }
@@ -56,10 +57,16 @@ struct EditTrail {
       guard parts.count >= 2 else { return }
       let ref = String(parts[1])
       if parts[0] == "click" {
-        guard let name = Self.label(ref, in: prior),
-          consume(
-            #"(?:open|click|select|press|choose)\s+(?:the\s+)?"# + Self.literal(name)
-              + #"(?:\s+(?:tab|button|link))?"#)
+        guard let name = Self.label(ref, in: prior) else { return }
+        if consume(
+          #"(?:open|click|select|press|choose)\s+(?:(?:the|my)\s+)?"# + Self.literal(name)
+            + #"(?:\s+(?:tab|button|link|field))?"#)
+        {
+          continue
+        }
+        // A click into the very field being edited can be preparatory.
+        guard i + 1 < recent.endIndex, recent[i + 1].step?.hasPrefix("set " + ref + " ") == true,
+          name == Self.label(ref, in: turn.outline ?? "")
         else { return }
         continue
       }
@@ -70,7 +77,7 @@ struct EditTrail {
         let name = Self.label(ref, in: line),
         Self.label(ref, in: prior).map({ $0 == name }) ?? true
       else { return }
-      let field = #"(?:the\s+)?"# + Self.literal(name) + #"(?:\s+(?:field|box|text area))?"#
+      let field = #"(?:(?:the|my)\s+)?"# + Self.literal(name) + #"(?:\s+(?:field|box|text area))?"#
       let verb = #"(?:change|rename|edit|set|fill|enter|type|update|replace)"#
       let forward =
         "(?:" + verb + #"\s+)?"# + field + #"\s+(?:to|with|as|=)\s+"# + Self.literal(value)
@@ -95,7 +102,7 @@ struct EditTrail {
     func targets(_ text: String) -> [(String, String)] {
       fields.compactMap { ref, label in
         let pattern =
-          #"(?i)^(?:please\s+)?(?:(?:change|rename|set|edit|update)\s+)?(?:the\s+)?"#
+          #"(?i)^(?:please\s+)?(?:(?:change|rename|set|edit|update)\s+)?(?:(?:the|my)\s+)?"#
           + Self.literal(label) + #"(?:\s+field)?\s+(?:to|with|as|=)\s+"#
         guard let prefix = text.range(of: pattern, options: .regularExpression) else { return nil }
         return (ref, String(text[prefix.upperBound...]))
@@ -211,8 +218,11 @@ struct EditTrail {
         return
       }
       if progress.remaining.isEmpty, let evidence = progress.lines.last {
+        // A successful click confirms the action, not remote persistence.
+        let clicked = previous?.step?.hasPrefix("click ") == true
         try reply([
-          "app": app, "done": "Field updated", "evidence": evidence,
+          "app": app, "done": clicked ? "Fields verified and control clicked" : "Field updated",
+          "evidence": evidence,
           "verified_fields": progress.lines,
         ])
         return
