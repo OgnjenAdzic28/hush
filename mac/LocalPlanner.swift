@@ -59,19 +59,22 @@ struct EditTrail {
       if parts[0] == "click" {
         guard let name = Self.label(ref, in: prior) else { return }
         let buttons = Self.controls(in: prior, roles: ["button"])
-        let target =
-          buttons.contains(where: { $0.0 == ref })
-          ? Self.labelPattern(name, among: buttons) : Self.literal(name)
-        if consume(target)
-          || consume(
-            #"(?:open|click|select|press|choose)\s+(?:(?:the|my)\s+)?"# + target
-              + #"(?:\s+(?:tab|button|link|field))?"#)
+        if buttons.contains(where: { $0.0 == ref }) {
+          guard Self.unique(name, in: buttons) else { return }
+          if consume(Self.buttonPattern(name, among: buttons)) { continue }
+        }
+        if consume(
+          #"(?:open|click|select|press|choose)\s+(?:(?:the|my)\s+)?"# + Self.literal(name)
+            + #"(?:\s+(?:tab|button|link|field))?"#)
         {
           continue
         }
-        // A click into the very field being edited can be preparatory.
-        guard i + 1 < recent.endIndex, recent[i + 1].step?.hasPrefix("set " + ref + " ") == true,
-          name == Self.label(ref, in: turn.outline ?? "")
+        // An approved click may have opened the form or focused the field.
+        // Keep the edit request intact for independent verification below.
+        guard lines.isEmpty,
+          recent[(i + 1)...].contains(where: { $0.step?.hasPrefix("set ") == true }),
+          remaining.range(
+            of: #"(?i)^(?:please\s+)?"# + Self.verb + #"\s+"#, options: .regularExpression) != nil
         else { return }
         continue
       }
@@ -90,7 +93,7 @@ struct EditTrail {
         else { return }
       }
       let field = Self.fieldPattern(name, among: fields)
-      let verb = #"(?:change|rename|edit|set|fill|enter|type|update|replace)"#
+      let verb = Self.verb
       let forward =
         "(?:" + verb + #"\s+)?"# + field + #"\s+(?:to|with|as|=)\s+"# + Self.literal(value)
       let reverse = verb + #"\s+"# + Self.literal(value) + #"\s+(?:in|into|for)\s+"# + field
@@ -99,7 +102,7 @@ struct EditTrail {
         // A user-approved single write is bound to the stable control. The
         // request can describe it in different words. Never infer a missing
         // target from just the value or skip a separate instruction.
-        guard !prior.isEmpty, recent.compactMap(\.step).count == 1,
+        guard !prior.isEmpty, lines.isEmpty, i == recent.indices.last,
           let suffix = remaining.range(
             of: Self.literal(value) + #"[.!?]*$"#, options: .regularExpression)
         else { return }
@@ -145,6 +148,7 @@ struct EditTrail {
     }
   }
 
+  static let verb = #"(?:change|rename|edit|set|fill|enter|type|update|replace)"#
   static let editable = ["field", "textarea", "search", "combo"]
 
   // A short name like "email" must pick out just one field. Use precisely
@@ -172,14 +176,17 @@ struct EditTrail {
       + #"(?:\s+(?:field|box|line|text area))?"#
   }
 
+  static func buttonPattern(_ label: String, among buttons: [(String, String)]) -> String {
+    #"(?:(?:click|press|choose|select|open)\s+(?:the\s+)?)?"# + labelPattern(label, among: buttons)
+      + #"(?:\s+(?:button|it|this|that|the (?:form|changes)))?"#
+  }
+
   func namedEdit(in outline: String) throws -> String? {
     let fields = Self.controls(in: outline, roles: Self.editable)
     let buttons = Self.controls(in: outline, roles: ["button"])
     func button(_ text: String) -> String? {
       let matches = buttons.filter { _, label in
-        let pattern =
-          #"(?i)^(?:(?:click|press)\s+(?:the\s+)?)?"# + Self.labelPattern(label, among: buttons)
-          + #"(?:\s+button)?[.!?]*$"#
+        let pattern = "(?i)^" + Self.buttonPattern(label, among: buttons) + #"[.!?]*$"#
         return text.range(of: pattern, options: .regularExpression) != nil
       }
       return matches.count == 1 ? matches[0].0 : nil
@@ -350,6 +357,14 @@ struct EditTrail {
       switch plan.action {
       case .clarify: try reply(["ask": plan.target])
       case .answer:
+        if !progress.lines.isEmpty,
+          remaining.range(
+            of: #"(?i)^(?:click|press|choose|open|select|send|submit|save|"# + EditTrail.verb
+              + #")\b"#, options: .regularExpression) != nil
+        {
+          try reply(["ask": "Check the remaining action before continuing."])
+          return
+        }
         guard !plan.target.isEmpty, last.contains(plan.target) else {
           try reply(["ask": "Could not verify the answer on screen."])
           return

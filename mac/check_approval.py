@@ -36,3 +36,29 @@ hits = sum(check(*case) for case in cases)
 print(hits, "of", len(cases))
 if hits != len(cases):
     raise SystemExit(1)
+
+# Approval of a navigation click does not replace approval of the write.
+opened = [(None, 'b7 button "Profile"'), ("click b7", start)]
+focused = [(None, start), ("click t1", start)]
+written = ('set t1 "Hello"', end)
+send = form.replace("Save", '"Send"')
+edited = [(rename[0], send)]
+sent = edited + [("click b1", send)]
+send_task = "Set Name to Ada and send it"
+additional = [
+    ("Change my headline to Hello", opened + [written], "done"),
+    ("Change my headline to Hello", focused + [written], "done"),
+    ("Change my headline to Hello and save", focused + [written], "ask"),
+    ("Open Security and change Subject to Hello", opened + [written], "ask"),
+    (send_task, edited, "step"),
+    (send_task, sent, "done"),
+    (send_task, edited + [("click b2", send)], "ask"),
+    (send_task, [rename, ("click b1", form)], "ask"),
+    (send_task, edited + [("click b1", send.replace("Ada", "Jane"))], "ask"),
+    ("Set Name to Ada and press the Send button", sent, "done"),
+    ("Set Name to Ada and send it and click Save", sent, "ask"),
+]
+passed = sum(check(*case) for case in additional)
+print(hits + passed, "of", len(cases) + len(additional))
+if passed != len(additional):
+    raise SystemExit(1)
