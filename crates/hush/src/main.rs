@@ -45,6 +45,7 @@ usage:
   hush test FILE|FOLDER... [--record] [--repeat N] [--report] [--out DIR]
                                             run .hush test files, each in a fresh session;
                                             --report writes junit.xml and report.html to DIR
+  HUSH_SESSION=NAME hush end-session          release a named shell session and its saved values
   hush save APP FILE                        write what was done in APP as a test file
 
 steps: ";
@@ -132,6 +133,11 @@ fn main() -> ExitCode {
     };
     let result = match in_daemon {
         Some(result) => result,
+        None if args[0] == "end-session"
+            || (args[0] != "mcp" && std::env::var_os("HUSH_SESSION").is_some()) =>
+        {
+            Err("named sessions require a running Hush host".into())
+        }
         None => match platform::platform() {
             Ok(platform) => run(Engine::new(platform), &args),
             Err(message) => Err(message),
