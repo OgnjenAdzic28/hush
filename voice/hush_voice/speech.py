@@ -72,7 +72,7 @@ class Speech:
         self.language = language
         # Give English models the context that isolated one-word controls lack.
         self.prompt = (
-            "Pause, resume, stop, status, check, read, change task, also, Hush."
+            "Hush. Status. Pause task. Resume task. Stop task. Read. Check. Change task."
             if language == "en" or (not language and str(model).endswith(".en"))
             else None
         )
