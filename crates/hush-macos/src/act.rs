@@ -109,6 +109,23 @@ fn perform_in(
         Op::ScrollIntoView(element) => perform_action(element, "AXScrollToVisible"),
         Op::Focus(element) => set(element, "AXFocused", CFBoolean::new(true)),
         Op::TakeFocus(element) => take_focus(element),
+        Op::SelectText(element, needle) => {
+            take_focus(element)?;
+            let value = element
+                .string("AXValue")
+                .ok_or_else(|| Error::Unsupported("no readable text".into()))?;
+            let (start, len) = selection(&value, needle)?;
+            let span = range(start, len)?;
+            set(element, "AXSelectedTextRange", &span)?;
+            if element.string("AXSelectedText").as_deref() != Some(needle) {
+                return Err(Error::Failed("could not verify the selection".into()));
+            }
+            Ok(())
+        }
+        Op::Paste(element, text) => {
+            take_focus(element)?;
+            set(element, "AXSelectedText", &CFString::from_str(text))
+        }
         Op::Select(element) => select(element).map(|()| {
             // A spreadsheet's cursor follows focus, not selection.
             if is_cell(element) {
@@ -607,6 +624,27 @@ pub(crate) fn wait_for_key_window(app: &Element, window: &Element) -> bool {
         }
         thread::sleep(Duration::from_millis(2));
     }
+}
+
+// Accessibility offsets count UTF-16 units. Reject ambiguous matches, even overlapping ones.
+fn selection(value: &str, needle: &str) -> Result<(usize, usize)> {
+    let start = value
+        .find(needle)
+        .ok_or_else(|| Error::Failed("text not found".into()))?;
+    if needle.is_empty() || Some(start) != value.rfind(needle) {
+        return Err(Error::Failed("choose a unique passage".into()));
+    }
+    Ok((
+        value[..start].encode_utf16().count(),
+        needle.encode_utf16().count(),
+    ))
+}
+
+#[test]
+fn selection_uses_utf16() {
+    assert_eq!(selection("😃café🚲", "é🚲").unwrap(), (5, 3));
+    assert!(selection("aaa", "aa").is_err());
+    assert!(selection("a", "b").is_err());
 }
 
 fn range(location: usize, length: usize) -> Result<CFRetained<AXValue>> {

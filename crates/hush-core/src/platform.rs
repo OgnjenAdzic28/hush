@@ -30,6 +30,8 @@ pub enum Op<'a, H> {
     /// Focus the element, and fail unless it took the focus, so keys sent
     /// next can't land on whatever held it before.
     TakeFocus(&'a H),
+    SelectText(&'a H, &'a str),
+    Paste(&'a H, &'a str),
     Select(&'a H),
     ScrollIntoView(&'a H),
     /// Type text, into an element if given, else wherever the app's focus is.

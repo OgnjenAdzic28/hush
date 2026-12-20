@@ -48,6 +48,9 @@ pub(crate) async fn perform(
         Op::TakeFocus(_) => Err(Error::Unsupported(
             "no keyboard press out of view here".into(),
         )),
+        Op::SelectText(..) | Op::Paste(..) => Err(Error::Unsupported(
+            "text selection and paste need macOS".into(),
+        )),
         Op::Select(element) => select(bus, element).await,
         Op::ScrollIntoView(element) => {
             refused(bus.scroll_to(element).await.map_err(refuse)?, "scroll")

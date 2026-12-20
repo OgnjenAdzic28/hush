@@ -753,6 +753,40 @@ impl<P: Platform> Engine<P> {
                 self.kept.insert(name.clone(), value);
                 Ok(None)
             }
+            Step::Hover { target } => {
+                if *dirty {
+                    self.refresh(app, window, dirty)?;
+                }
+                let mirror = self.mirror(app, window);
+                let (x, y) = crate::route::point(target, &|r| {
+                    mirror
+                        .node(r)
+                        .ok_or_else(|| Error::Stale(format!("missing {r}")))
+                })?;
+                let pending = wait::begin(
+                    &self.platform,
+                    app,
+                    self.paces.entry(app.pid.unwrap_or(0)).or_default(),
+                );
+                self.platform.play(
+                    app,
+                    window,
+                    &[hush_core::Timed {
+                        at: Duration::ZERO,
+                        input: hush_core::Input::PointerMove { x, y },
+                    }],
+                )?;
+                let outcome = pending.finish(
+                    &self.platform,
+                    app,
+                    self.paces.entry(app.pid.unwrap_or(0)).or_default(),
+                );
+                *dirty = true;
+                Ok(Some(format!(
+                    "hover sent, settled in {} ms",
+                    outcome.after.as_millis()
+                )))
+            }
             Step::Drag { from, to } => {
                 for target in [from, to] {
                     if let hush_core::Target::Ref(r) = target
@@ -1298,6 +1332,11 @@ fn target_ref(step: &Step) -> Option<Ref> {
             ..
         }
         | Step::Set { r, .. }
+        | Step::SelectText { r, .. }
+        | Step::Paste { r, .. }
+        | Step::Hover {
+            target: hush_core::Target::Ref(r),
+        }
         | Step::Select { r }
         | Step::Focus { r }
         | Step::Show { r }
