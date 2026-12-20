@@ -192,3 +192,21 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 self.send(phrase)
         self.assertFalse(self.jobs)
+
+    def test_workflows_only_reuse_named_targets(self):
+        from hush_voice.workflows import unstable
+
+        for step in [
+            "click 120, 48",
+            "select b7",
+            'set field[1] "hello"',
+            'drag button "Q4 Report" to -10.5,2',
+            "scroll 10,20 up 2",
+        ]:
+            self.assertTrue(unstable(step), step)
+        for step in [
+            'click button "Q4 Report"',
+            'set field "Seat" "B12"',
+            'type field "Amount" "1,000"',
+        ]:
+            self.assertFalse(unstable(step), step)
