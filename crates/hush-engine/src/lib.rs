@@ -133,6 +133,16 @@ impl<P: Platform> Engine<P> {
         self.lease = Some(lease);
     }
 
+    /// A test starts with empty refs and history but owns the same windows.
+    pub fn for_test(&self) -> Self
+    where
+        P: Clone,
+    {
+        let mut test = Self::new(self.platform.clone());
+        test.lease = self.lease.clone();
+        test
+    }
+
     /// The agent's name, as other sessions see it when this one holds a
     /// window (an MCP client's name).
     pub fn name_agent(&mut self, name: &str) {

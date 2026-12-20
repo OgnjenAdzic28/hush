@@ -182,11 +182,7 @@ fn handle<P: Shared>(host: &Host<P>, stream: UnixStream) {
                 return Ok(String::new());
             }
             let lease = || host.leases.holder(&format!("shell session {name}"));
-            if args.first().is_some_and(|s| s == "test") {
-                fresh(host, lease())
-            } else {
-                sessions.get(name, || fresh(host, lease()))?
-            }
+            sessions.get(name, || fresh(host, lease()))?
         } else if end {
             return Err("set HUSH_SESSION to the session to end".into());
         } else if args.first().is_some_and(|s| s == "test") {
@@ -195,8 +191,16 @@ fn handle<P: Shared>(host: &Host<P>, stream: UnixStream) {
             shell_engine(host, &args)
         };
         let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-        engine.set_limits(limits);
-        cli::command(&mut engine, &args)
+        // Serialize named tests with commands from the same session.
+        let mut test;
+        let selected = if name.is_some() && args.first().is_some_and(|s| s == "test") {
+            test = engine.for_test();
+            &mut test
+        } else {
+            &mut *engine
+        };
+        selected.set_limits(limits);
+        cli::command(selected, &args)
     });
     let reply = match result {
         Ok(text) => json!({ "ok": true, "text": text }),
