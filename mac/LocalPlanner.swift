@@ -58,9 +58,10 @@ struct EditTrail {
       let ref = String(parts[1])
       if parts[0] == "click" {
         guard let name = Self.label(ref, in: prior) else { return }
-        if consume(
-          #"(?:open|click|select|press|choose)\s+(?:(?:the|my)\s+)?"# + Self.literal(name)
-            + #"(?:\s+(?:tab|button|link|field))?"#)
+        if consume(Self.literal(name))
+          || consume(
+            #"(?:open|click|select|press|choose)\s+(?:(?:the|my)\s+)?"# + Self.literal(name)
+              + #"(?:\s+(?:tab|button|link|field))?"#)
         {
           continue
         }
@@ -77,33 +78,70 @@ struct EditTrail {
         let name = Self.label(ref, in: line),
         Self.label(ref, in: prior).map({ $0 == name }) ?? true
       else { return }
-      let field = #"(?:(?:the|my)\s+)?"# + Self.literal(name) + #"(?:\s+(?:field|box|text area))?"#
+      let field = Self.fieldPattern(name, among: Self.controls(in: outline, roles: Self.editable))
       let verb = #"(?:change|rename|edit|set|fill|enter|type|update|replace)"#
       let forward =
         "(?:" + verb + #"\s+)?"# + field + #"\s+(?:to|with|as|=)\s+"# + Self.literal(value)
       let reverse = verb + #"\s+"# + Self.literal(value) + #"\s+(?:in|into|for)\s+"# + field
-      guard consume("(?:" + forward + "|" + reverse + ")") else { return }
+      let direct = #"(?:enter|type|fill)\s+"# + Self.literal(value)
+      guard consume("(?:" + forward + "|" + reverse + "|" + direct + ")") else { return }
       lines.append(line)
     }
     uncertain = lines.isEmpty
   }
 
-  /// Bind an explicit field name to a single visible control. Leave ambiguous
-  /// boundaries and indirect requests for the model or for clarification.
-  func namedEdit(in outline: String) throws -> String? {
-    let fields = outline.split(separator: "\n").compactMap { line -> (String, String)? in
+  static func controls(in outline: String, roles: [String]) -> [(String, String)] {
+    outline.split(separator: "\n").compactMap { line -> (String, String)? in
       let words = line.split(separator: " ", maxSplits: 2)
-      guard words.count == 3, ["field", "textarea", "search", "combo"].contains(words[1]),
+      guard words.count >= 2, roles.contains(String(words[1])),
         words[0].range(of: "^[a-z][0-9]+$", options: .regularExpression) != nil,
         let label = Self.label(String(words[0]), in: String(line)), !label.isEmpty
       else { return nil }
       return (String(words[0]), label)
     }
+  }
+
+  static let editable = ["field", "textarea", "search", "combo"]
+
+  // A short name like "email" must pick out just one field. Use precisely
+  // the same name matching for proposals and for approved steps.
+  static func fieldPattern(_ label: String, among fields: [(String, String)]) -> String {
+    var aliases = [literal(label)]
+    let words = label.split(separator: " ")
+    if words.count > 1 {
+      let names = fields.map { $0.1.lowercased() }
+      for i in 1..<words.count {
+        let prefix = words.prefix(i).joined(separator: " ")
+        if names.filter({ $0 == prefix.lowercased() || $0.hasPrefix(prefix.lowercased() + " ") })
+          .count == 1
+        {
+          aliases.append(literal(prefix))
+          break
+        }
+      }
+    }
+    return #"(?:(?:the|my)\s+)?(?:"# + aliases.joined(separator: "|")
+      + #")(?:\s+(?:field|box|text area))?"#
+  }
+
+  func namedEdit(in outline: String) throws -> String? {
+    let fields = Self.controls(in: outline, roles: Self.editable)
+    let buttons = Self.controls(in: outline, roles: ["button"])
+    func button(_ text: String) -> String? {
+      let matches = buttons.filter { _, label in
+        let pattern =
+          #"(?i)^(?:(?:click|press)\s+(?:the\s+)?)?"# + Self.literal(label)
+          + #"(?:\s+button)?[.!?]*$"#
+        return text.range(of: pattern, options: .regularExpression) != nil
+      }
+      return matches.count == 1 ? matches[0].0 : nil
+    }
+    if !lines.isEmpty, let ref = button(remaining) { return "click " + ref }
     func targets(_ text: String) -> [(String, String)] {
       fields.compactMap { ref, label in
         let pattern =
-          #"(?i)^(?:please\s+)?(?:(?:change|rename|set|edit|update)\s+)?(?:(?:the|my)\s+)?"#
-          + Self.literal(label) + #"(?:\s+field)?\s+(?:to|with|as|=)\s+"#
+          #"(?i)^(?:please\s+)?(?:(?:change|rename|set|edit|update)\s+)?"#
+          + Self.fieldPattern(label, among: fields) + #"\s+(?:to|with|as|=)\s+"#
         guard let prefix = text.range(of: pattern, options: .regularExpression) else { return nil }
         return (ref, String(text[prefix.upperBound...]))
       }
@@ -118,7 +156,7 @@ struct EditTrail {
       let before = String(raw[..<range.lowerBound])
       guard before.filter({ "“”\"".contains($0) }).count.isMultiple(of: 2) else { continue }
       let next = String(raw[range.upperBound...])
-      if !targets(next).isEmpty
+      if !targets(next).isEmpty || button(next) != nil
         || next.range(
           of: #"(?i)^(?:click|press|open|select|choose)\s+"#, options: .regularExpression) != nil
       {
@@ -167,6 +205,7 @@ struct EditTrail {
         of: "\\\"", with: "\"")
     }
     let columns = head.split(separator: " ", maxSplits: 2)
+    if columns.count == 2 && editable.contains(String(columns[1])) { return String(columns[1]) }
     return columns.count == 3 ? String(columns[2]) : nil
   }
 
@@ -176,7 +215,7 @@ struct EditTrail {
       .filter { $0.hasPrefix(ref + " ") }
     guard matches.count == 1, let line = matches.first,
       let role = line.split(separator: " ").dropFirst().first,
-      ["field", "textarea", "search", "combo"].contains(role),
+      editable.contains(String(role)),
       line.hasSuffix(suffix)
     else { return nil }
     return line
