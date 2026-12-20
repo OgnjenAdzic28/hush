@@ -30,3 +30,7 @@ models and the custom planner interface.
 To check local planning on synthetic window data, run
 `python3 mac/check_planner.py "/path/to/Hush Voice.app/Contents/Resources/bin/local-planner"`.
 This measures the model alone. It does not use the microphone or click anything.
+
+The local planner handles a single app per task. Use “also” to start a
+separate task for another app. A paused task needs clarification or a
+manual check before it can continue.
