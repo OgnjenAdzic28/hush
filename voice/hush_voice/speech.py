@@ -81,8 +81,11 @@ class Speech:
     def transcribe(self, audio):
         if not len(audio) or np.max(np.abs(audio)) < 0.001:
             return ""
+        # Short recordings can start or stop mid speech-detector window.
+        # Give the detector the same quiet context as an open mic.
+        buffered = np.pad(audio, (RATE * 280 // 1000, RATE * 600 // 1000))
         segments, _ = self.model.transcribe(
-            audio,
+            buffered,
             language=self.language,
             beam_size=1,
             condition_on_previous_text=False,
