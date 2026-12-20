@@ -31,7 +31,7 @@ def test_router():
         raise AssertionError("unsafe local read matching")
 
 
-def generate(folder):
+def generate(folder, voice):
     phrases = [
         "Read Notes.",
         "Check Mail.",
@@ -46,7 +46,7 @@ def generate(folder):
         raw = folder / f"{i}.aiff"
         wav = folder / f"{i}.wav"
         subprocess.run(
-            ["say", "-v", "Samantha", "-o", raw, text], check=True, timeout=10
+            ["say", "-v", voice, "-o", raw, text], check=True, timeout=10
         )
         subprocess.run(
             [
@@ -104,9 +104,10 @@ def run(name, clips):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("models", nargs="+")
+    parser.add_argument("--voice", default="Samantha")
     args = parser.parse_args()
     test_router()
     with tempfile.TemporaryDirectory() as root:
-        samples = list(generate(Path(root)))
+        samples = list(generate(Path(root), args.voice))
         for model in args.models:
             run(model, samples)
