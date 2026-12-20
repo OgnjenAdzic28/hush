@@ -1,6 +1,6 @@
 # Hush Voice for macOS
 
-Run `mac/build` from a checkout on macOS 15 or later with Xcode, Rust and
+Run `mac/build` from a checkout on macOS 15 or later with a macOS 26 or newer SDK, Rust and
 uv. It downloads the English speech model, sets up a Python environment in
 Application Support and builds a local ad hoc signed app in target. Give
 the script an unused absolute output path to keep the app elsewhere.
@@ -13,7 +13,11 @@ It depends on this Mac's runtime, CLI paths and model cache.
 3. Press Talk to allow the microphone. Say “Hush, read Notes” and
    “Hush, also read Mail”. Mute stops dictation independently of the jobs.
 4. For free-form tasks, finish or stop active jobs and open Settings.
-   Choose an installed CLI. The planner gets your request and recent app
+   For local questions, clicks and field edits, choose **On this Mac**.
+   It requires macOS 26 or later with Apple Intelligence already available.
+   Name one allowed app per task. The planner sees the first 3,600 characters
+   of its latest outline. Read the proposed action before approving.
+   For other tasks choose an installed CLI or a trusted Custom executable. The planner gets your request and recent app
    text. Its own permissions, usage and data policies apply. Check every
    proposed action before approving it. Voice cannot approve actions.
 5. Connect MCP is optional. It registers the bundled Hush server in the
@@ -22,3 +26,11 @@ It depends on this Mac's runtime, CLI paths and model cache.
 
 See the [task runner](../voice) for local commands, alternative speech
 models and the custom planner interface.
+
+To check local planning on synthetic window data, run
+`python3 mac/check_planner.py "/path/to/Hush Voice.app/Contents/Resources/bin/local-planner"`.
+This measures the model alone. It does not use the microphone or click anything.
+
+The local planner handles a single app per task. Use “also” to start a
+separate task for another app. A paused task needs clarification or a
+manual check before it can continue.
