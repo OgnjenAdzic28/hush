@@ -66,7 +66,12 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
                 )));
             }
         }
-        if has_pointer && focus.is_some() {
+        // A hover must never send even a synthetic press or release.
+        if focus.is_some()
+            && events
+                .iter()
+                .any(|e| matches!(e.input, Input::PointerDown { .. }))
+        {
             let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
             pointer::prime(&pointer, source.as_deref())?;
         }
