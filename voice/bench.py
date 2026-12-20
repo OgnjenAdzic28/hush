@@ -45,9 +45,7 @@ def generate(folder, voice):
     for i, text in enumerate(phrases):
         raw = folder / f"{i}.aiff"
         wav = folder / f"{i}.wav"
-        subprocess.run(
-            ["say", "-v", voice, "-o", raw, text], check=True, timeout=10
-        )
+        subprocess.run(["say", "-v", voice, "-o", raw, text], check=True, timeout=10)
         subprocess.run(
             [
                 "ffmpeg",
@@ -67,7 +65,7 @@ def generate(folder, voice):
         yield text, read_audio(wav)
 
 
-def run(name, clips):
+def run(name, clips, voice):
     speech = Speech(name)
     times = []
     hits = 0
@@ -92,6 +90,7 @@ def run(name, clips):
         json.dumps(
             dict(
                 model=name,
+                voice=voice,
                 hits=hits,
                 clips=len(times),
                 median_ms=round(statistics.median(times) * 1000),
@@ -110,4 +109,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as root:
         samples = list(generate(Path(root), args.voice))
         for model in args.models:
-            run(model, samples)
+            run(model, samples, args.voice)

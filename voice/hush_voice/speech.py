@@ -70,6 +70,12 @@ class Speech:
         from faster_whisper import WhisperModel
 
         self.language = language
+        # Give English models the context that isolated one-word controls lack.
+        self.prompt = (
+            "Pause, resume, stop, status, check, read, change task, also, Hush."
+            if language == "en" or (not language and str(model).endswith(".en"))
+            else None
+        )
         self.model = WhisperModel(
             model,
             device="cpu",
@@ -87,6 +93,7 @@ class Speech:
         segments, _ = self.model.transcribe(
             buffered,
             language=self.language,
+            initial_prompt=self.prompt,
             beam_size=1,
             condition_on_previous_text=False,
             vad_filter=True,
