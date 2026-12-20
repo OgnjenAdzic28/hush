@@ -43,7 +43,7 @@ class Job:
 def classify(text):
     clean = text.strip().rstrip(".?!").strip()
     clean = re.sub(
-        r"^(stop|pause|change|cancel|resume|approve)[,:]\s*",
+        r"^(stop|pause|change|cancel|resume|approve)[,:.]\s*",
         r"\1 ",
         clean,
         flags=re.IGNORECASE,
@@ -63,7 +63,7 @@ def classify(text):
     ):
         raise ValueError("Which task? Say the task number.")
     cmd = re.fullmatch(
-        r"(stop|cancel|pause|resume|change|approve)\s+(?:task\s+)?(\w+)[,:]?\s*(.*)",
+        r"(stop|cancel|pause|resume|change|approve)\s+(?:task[,:.]?\s+)?(\w+)[,:]?\s*(.*)",
         clean,
         re.IGNORECASE,
     )
