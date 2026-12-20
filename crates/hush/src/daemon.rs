@@ -64,7 +64,8 @@ pub(crate) fn build() -> String {
 pub(crate) fn request(args: &[String]) -> Option<Result<String, String>> {
     let cwd = std::env::current_dir().ok()?;
     let args = cli::with_absolute_out(args, &cwd);
-    let message = json!({ "args": args, "build": build() }).to_string();
+    let session = std::env::var("HUSH_SESSION").ok();
+    let message = json!({ "args": args, "build": build(), "session": session }).to_string();
     let (stream, reply) = open(&message)?;
     drop(stream);
     Some(answer(reply))

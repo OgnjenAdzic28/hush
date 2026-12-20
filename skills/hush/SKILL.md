@@ -60,8 +60,13 @@ user to run `hush setup` or let `hush` run outside your sandbox. Don't try to wo
 4. **Repeat** from the reply. `hush observe Notes` again returns only changes since your last
    read; `--full` gives the whole outline.
 
-Refs stay valid across calls while the element exists. All `hush` shell commands share one
-session, so refs from one command work in the next.
+Refs stay valid across calls while the element exists. Shell commands normally share a session per app.
+For a private clipboard across apps, export a unique `HUSH_SESSION` (for example,
+`export HUSH_SESSION="invoice-$$"`) before observing. Use `keep total t3` then
+`set t1 "{total}"` in another app. Check the source again after a host restart or
+ten idle minutes, since missing names stay literal. Use `hush end-session` and
+`unset HUSH_SESSION` when finished. Use separate names for parallel agents.
+A name separates jobs, it does not protect against other processes run by the same user.
 
 Anywhere a step takes a ref, it also takes the element as its outline line shows it:
 `click button "Save"`, `type field "Name" "Ada"`, `wait sheet "Saved"`. Hush finds it in the
