@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { animate, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll } from 'motion/react'
 import { BENCH, INSTALL, REPO, SKILLS } from '../lib/data'
 import { AppIcon, Mascot } from './Mascot'
+import { Wave, voiceSetup } from './Voice'
 import { Desk } from './Desk'
 import { GitHubMark, Stars } from './Stars'
 import { ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
@@ -40,8 +41,8 @@ export function Nav() {
     <header inert={!shown} className={`fixed inset-x-0 top-0 z-40 ${shown ? '' : 'pointer-events-none'}`}>
       <div className={`flex h-[54px] items-center justify-between bg-surface/75 px-(--edge) shadow-[0_.5px_0_var(--color-line)] backdrop-blur-[10px] backdrop-saturate-[1.4] transition-transform duration-[320ms] ease-glide will-change-transform ${shown ? 'translate-y-0' : '-translate-y-[calc(100%+2px)]'}`}>
         <Brand />
-        <nav className="flex items-center gap-7 text-body">
-          <a className={`${link} max-sm:hidden`} href={`${REPO}/releases`}>Releases</a>
+        <nav className="flex items-center gap-7 text-body max-sm:gap-4">
+          <a className={link} href="#voice">Voice</a>
           <a className={`${link} max-sm:hidden`} href={`${REPO}#readme`}>Docs</a>
           <a className={`${link} flex items-center gap-1.5 max-sm:hidden`} href={REPO}>GitHub<Stars className="text-code text-mute" /></a>
           <ButtonLink href="#install">Install</ButtonLink>
@@ -65,13 +66,15 @@ export function Hero() {
         {/* Sizes and gaps follow the Rex page's hero: a 64 px icon, a display headline, large buttons. */}
         <motion.div variants={rise} id="hero-mark" className="mb-9 w-fit max-sm:mb-7"><AppIcon size={64} track /></motion.div>
         <motion.h1 variants={rise} className="text-display">
-          Meet Hush. <span className="block text-mute">The fastest computer use ever.</span>
+          Meet Hush. <span className="block text-mute">Your agents work in the background.</span>
         </motion.h1>
+        <motion.p variants={rise} className="mt-5 max-w-[31em] text-body text-pretty">Let Codex update a spreadsheet while Claude checks your calendar. Keep using your cursor and keyboard.</motion.p>
         <motion.div variants={rise} className="mt-7 flex flex-wrap gap-2.5">
           <ButtonLink href="#install">Install</ButtonLink>
           <ButtonLink href={REPO} variant="soft"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
         </motion.div>
-        <motion.div variants={rise} className="mt-8 flex gap-4.5 font-mono text-code text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
+        <motion.a variants={rise} href="#voice" className="mt-5 flex w-fit items-center gap-2 text-body hover:opacity-70"><Wave /> Try the Voice demo ↓</motion.a>
+        <motion.div variants={rise} className="mt-8 flex flex-wrap gap-4.5 font-mono text-code text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
       </motion.div>
       <motion.div initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.9, ease: easeOut, delay: 0.15 }} className="h-full">
         <Desk />
@@ -99,7 +102,7 @@ export function Speed() {
   return (
     <section className={`${tile} ${pad} py-(--section-y)`}>
       <Reveal>
-        <p className={`${lede} max-w-[1000px]`}>Hush lets any agent see and drive the apps on your computer while you keep working. <span className="text-mute">Read a window, click, type and read it again in 178 ms. Nothing comes to the front, your pointer stays put and your clipboard is left alone.</span></p>
+        <p className={`${lede} max-w-[1000px]`}>Hush took 178 ms. <span className="text-mute">Each tool read the same window, clicked, typed and read it again.</span></p>
       </Reveal>
       <div ref={bars} className="mt-[clamp(48px,6vw,88px)] grid gap-3.5">
         {BENCH.map((b, i) => {
@@ -146,7 +149,7 @@ export function Score() {
       </div>
       <div className="max-w-[620px] pb-2">
         <Reveal>
-          <p className={lede}>Every task, every time. <span className="text-mute">Claude Opus 5.5 with Hush passed all 24 trials: mail, chat, calendars, spreadsheets, accounting and Chrome, while the Mac's owner kept working on it.</span></p>
+          <p className={lede}>Eight tasks, three runs each. <span className="text-mute">Claude Opus 5.5 with Hush passed all 24 background trials in December 2026. The benchmark covered mail, chat, calendars, spreadsheets, accounting and Chrome.</span></p>
         </Reveal>
         <div ref={grid} className="mt-10 grid w-fit grid-cols-12 gap-2 max-sm:grid-cols-8">
           {Array.from({ length: TRIALS }, (_, i) => (
@@ -207,10 +210,10 @@ const FEATS: { h: string; p: string; icon: ReactNode }[] = [
   { h: 'Settles, then answers', p: "Hush learns each app's pace.", icon: <><circle cx="26" cy="26" r="18" /><path d="M26 15v11l7 5" /></> },
   { h: 'Only the diff', p: 'Short refs that survive re-renders.', icon: <><path d="M10 16h32M10 26h20M10 36h12" /><path d="M36 32l4 4 6-8" /></> },
   { h: 'Exact typing', p: 'Emoji, right-to-left and combining marks.', icon: <><rect x="8" y="14" width="36" height="24" rx="4" /><path d="M16 22h2M23 22h2M30 22h2M37 22h-1M16 30h20" /></> },
-  { h: 'Timeline', p: 'Keys under a millisecond off schedule.', icon: <path d="M8 38V20M17 38V12M26 38V24M35 38V16M44 38V28" /> },
+  { h: 'Timeline', p: 'Schedule keystrokes, curved drags and pen strokes.', icon: <path d="M8 38V20M17 38V12M26 38V24M35 38V16M44 38V28" /> },
   { h: 'Any harness', p: 'CLI, MCP server or skill.', icon: <path d="M14 18l-7 8 7 8M38 18l7 8-7 8M30 12l-8 28" /> },
   { h: 'Asks when it must', p: 'You do the sign-in, then it carries on.', icon: <><circle cx="26" cy="19" r="7" /><path d="M12 42c2-8 8-12 14-12s12 4 14 12" /></> },
-  { h: 'Hush Bench', p: '0 disturbances, every ref kept.', icon: <><path d="M12 30a14 14 0 0 1 28 0" /><path d="M26 30l8-9" /><circle cx="26" cy="30" r="2" /><path d="M8 38h36" /></> },
+  { h: 'Private clipboard', p: 'Pass text between apps without replacing what you copied.', icon: <><path d="M20 10h-5a3 3 0 0 0-3 3v28a3 3 0 0 0 3 3h22a3 3 0 0 0 3-3V13a3 3 0 0 0-3-3h-5" /><rect x="20" y="7" width="12" height="7" rx="2" /><path d="M19 23h14M19 29h14M19 35h9" /></> },
 ]
 
 export function Features() {
@@ -234,7 +237,7 @@ export function Closing() {
     <section id="install" className="scroll-mt-16">
       <Reveal className="flex flex-wrap items-center gap-7 px-(--inset) py-[clamp(64px,9vw,140px)] max-sm:pb-16 max-sm:pt-18">
         <AppIcon size={64} track />
-        <h2 className="min-w-[280px] flex-1 text-display">Your agent drives. You keep working.</h2>
+        <h2 className="min-w-[min(280px,100%)] flex-1 text-display">Your agent drives. You keep working.</h2>
         <div className="flex flex-wrap gap-2.5">
           <ButtonLink variant="soft" href={`${REPO}#install`}>Docs</ButtonLink>
           <CopyButton text={INSTALL} label="Copy install" className={buttonClass('dark')} />
@@ -246,7 +249,7 @@ export function Closing() {
         <CopyButton text={INSTALL} className="shrink-0 rounded-full bg-surface px-3.5 py-1.5 font-sans text-caption shadow-[0_0_0_1px_var(--color-line)] transition-colors hover:bg-paper-2" />
       </Reveal>
       <p className="mx-(--inset) mt-3 text-caption text-mute">
-        Then ask your agent to do something in an app. Prefer to pick your agents? <code className="font-mono text-code text-ink">{SKILLS}</code>
+        This installs the CLI and MCP server. <a href={voiceSetup} className="border-b border-track text-ink hover:border-ink">Set up Voice separately on Mac.</a> Prefer to pick your agents? <code className="font-mono text-code text-ink">{SKILLS}</code>
       </p>
     </section>
   )
@@ -263,7 +266,7 @@ export function Footer() {
         <a className={link} href={`${REPO}/blob/main/LICENSE`}>MIT</a>
         <span className="group relative cursor-default">
           © 2026
-          <span className="pointer-events-none absolute bottom-[150%] right-0 translate-y-1 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-sans text-caption text-on-ink opacity-0 transition duration-200 group-hover:translate-y-0 group-hover:opacity-100">0 focus steals</span>
+          <span className="pointer-events-none absolute bottom-[150%] right-0 translate-y-1 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-sans text-caption text-on-ink opacity-0 transition duration-200 group-hover:translate-y-0 group-hover:opacity-100">Built for background work</span>
         </span>
       </nav>
     </footer>

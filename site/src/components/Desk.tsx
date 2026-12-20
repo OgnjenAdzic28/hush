@@ -177,7 +177,7 @@ function Hud({ calls, total }: { calls: Call[]; total: number }) {
         <Mascot className="h-[1.5cqw] w-[1.4cqw] text-white" eye="#171716" />
         <span className="text-[1.3cqw] font-semibold tracking-[-0.04em] text-white">hush</span>
         <span className="ml-auto flex items-center gap-[.4cqw] text-[1cqw] text-[#8d8a83]">
-          <span className="size-[.55cqw] animate-pulse rounded-full bg-[#5aa45a]" />live
+          <span className="size-[.55cqw] animate-pulse rounded-full bg-[#5aa45a]" />demo
         </span>
       </div>
       <ul className="relative flex h-[9.5cqw] flex-col justify-end overflow-hidden">
@@ -201,7 +201,7 @@ function Hud({ calls, total }: { calls: Call[]; total: number }) {
       </ul>
       <div className="mt-[.7cqw] flex justify-between border-t border-white/10 pt-[.8cqw] text-[.95cqw] text-[#8d8a83]">
         <span className="tabular-nums">{total.toLocaleString('en-US')} calls</span>
-        <span>0 focus steals</span>
+        <span>call in front</span>
       </div>
     </motion.div>
   )
