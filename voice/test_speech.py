@@ -32,3 +32,21 @@ class Audio(unittest.TestCase):
                 gate.feed(voice)
         for f in [voice] * 30 + [quiet] * 20:
             self.assertIsNone(gate.feed(f))
+
+    def test_speech_context_does_not_force_english_or_rewrite_predictions(self):
+        from unittest.mock import patch
+
+        with patch("faster_whisper.WhisperModel") as constructor:
+            transcribe = constructor.return_value.transcribe
+            transcribe.return_value = ([], None)
+            for model, language, english in (
+                ("base.en", None, True),
+                ("turbo", "en", True),
+                ("turbo", "fr", False),
+                ("turbo", None, False),
+            ):
+                speech = Speech(model, language)
+                self.assertEqual(speech.transcribe(voice), "")
+                self.assertEqual(
+                    bool(transcribe.call_args.kwargs["initial_prompt"]), english
+                )
