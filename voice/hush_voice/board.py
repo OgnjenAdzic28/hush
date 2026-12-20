@@ -27,6 +27,8 @@ class Job:
     task: asyncio.Task | None = None
     acted: bool = False
     steps: list = field(default_factory=list)
+    proof: dict | None = None
+    workflow: list | None = None
 
     def describe(self):
         return {
@@ -54,6 +56,12 @@ def classify(text):
         re.IGNORECASE,
     ):
         return "status", None, ""
+    if re.fullmatch(
+        r"(?:stop|pause|change|cancel|resume|approve) (?:it|that|this|that one|this one|the other one|the first one)",
+        clean,
+        re.IGNORECASE,
+    ):
+        raise ValueError("Which task? Say the task number.")
     cmd = re.fullmatch(
         r"(stop|cancel|pause|resume|change|approve)\s+(?:task\s+)?(\w+)[,:]?\s*(.*)",
         clean,
@@ -112,6 +120,20 @@ class Board:
         self.emit({"jobs": [j.describe() for j in self.jobs.values()]})
 
     def submit(self, text, *, spoken=False):
+        if text.startswith("/save "):
+            parts = text.split(maxsplit=2)
+            if (
+                spoken
+                or len(parts) != 3
+                or not parts[1].isdecimal()
+                or int(parts[1]) not in self.jobs
+            ):
+                raise ValueError("Type /save NUMBER NAME for a completed job")
+            path = self.runner.workflows.save(
+                self.jobs[int(parts[1])], parts[2].casefold()
+            )
+            self.emit({"saved": str(path)})
+            return
         action, target, rest = classify(text)
         if action == "new":
             goals = split_goals(rest)
@@ -151,6 +173,7 @@ class Board:
                     job.pending, job.approved, job.confirmation = None, False, False
                     job.note = ""
                     if action == "change":
+                        job.workflow = None
                         job.goal += "\nCorrection: " + rest
                         job.history.append({"correction": rest})
                     else:
