@@ -13,6 +13,8 @@
 //! 600 tap 120,80    a click: press, release 40 ms later
 //! ```
 
+mod motion;
+
 use std::time::Duration;
 
 use crate::key::KeyCombo;
@@ -22,7 +24,8 @@ use crate::step::Button;
 pub const SYNTAX: &str = "One event per line, MS VERB ARGS (MS = time from the start): \
 MS down KEY · MS up KEY · MS tap KEY [HOLD_MS] · MS down X,Y [right] · MS up X,Y [right] · \
 MS move X,Y · MS tap X,Y [HOLD_MS] [right]. KEY like a, shift+a, space, left. \
-X,Y are window points. HOLD_MS defaults to 40.";
+X,Y are window points. HOLD_MS defaults to 40. MS glide|stroke DURATION_MS START_X,Y CONTROL_X,Y END_X,Y \
+plays a quadratic curve without/with a left press. MS keys INTERVAL_MS KEY KEY ... types paced keys.";
 
 /// Longest timeline one call plays.
 pub const MAX_LENGTH: Duration = Duration::from_secs(600);
@@ -89,6 +92,13 @@ fn parse_line(line: &str, events: &mut Vec<Timed>) -> Result<(), String> {
     let target = words.next().ok_or("missing a key or X,Y")?;
     let rest: Vec<&str> = words.collect();
 
+    match verb {
+        "glide" | "stroke" => {
+            return motion::curve(at, millis(target)?, &rest, verb == "stroke", events);
+        }
+        "keys" => return motion::keys(at, millis(target)?, &rest, events),
+        _ => {}
+    }
     let point = point(target);
     let button = if rest.contains(&"right") {
         Button::Right
