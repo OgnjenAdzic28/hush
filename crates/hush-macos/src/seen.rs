@@ -77,12 +77,18 @@ pub(crate) fn with_pixels(snapshot: Snapshot<Element>, window: &WindowInfo) -> S
             // The shared reader's elements, minus labels Accessibility already
             // names; their parents are indexes into the same list.
             let mut placed: Vec<Option<usize>> = Vec::new();
+            let native = nodes.len();
             for element in hush_core::reader::elements(&read) {
-                let duplicate = element.role == Role::Seen
-                    && nodes.iter().any(|n| {
-                        n.name.eq_ignore_ascii_case(&element.name)
-                            && n.frame.is_some_and(|f| f.intersects(&element.frame))
-                    });
+                let duplicate = nodes[..native].iter().any(|n| {
+                    duplicate_at(
+                        n.role,
+                        &n.name,
+                        n.frame,
+                        element.role,
+                        &element.name,
+                        element.frame,
+                    )
+                });
                 if duplicate {
                     placed.push(None);
                     continue;
@@ -159,4 +165,34 @@ pub(crate) fn to_ax<'a>(op: Op<'a, Handle>) -> Result<Op<'a, Element>> {
         },
         Op::Scroll { x, y, dx, dy } => Op::Scroll { x, y, dx, dy },
     })
+}
+
+// A drawn checkbox may be the same control Accessibility already exposes.
+// A second copy makes a unique named target ambiguous and may disagree on state.
+fn duplicate_at(
+    role: Role,
+    name: &str,
+    frame: Option<hush_core::Rect>,
+    detected: Role,
+    label: &str,
+    at: hush_core::Rect,
+) -> bool {
+    !label.is_empty()
+        && (detected == Role::Seen || role == detected)
+        && name.eq_ignore_ascii_case(label)
+        && frame.is_some_and(|f| f.intersects(&at))
+}
+
+#[test]
+fn suppress_only_the_matching_control_in_place() {
+    let at = hush_core::Rect {
+        x: 5.,
+        y: 20.,
+        w: 70.,
+        h: 15.,
+    };
+    let same = |role, rect| duplicate_at(role, "Agree", Some(rect), Role::CheckBox, "Agree", at);
+    assert!(same(Role::CheckBox, at));
+    assert!(!same(Role::CheckBox, hush_core::Rect { y: 60., ..at }));
+    assert!(!same(Role::Button, at));
 }
