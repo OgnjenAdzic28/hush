@@ -40,6 +40,12 @@ class Job:
 
 def classify(text):
     clean = text.strip().rstrip(".?!").strip()
+    clean = re.sub(
+        r"^(stop|pause|change|cancel|resume|approve)[,:]\s*",
+        r"\1 ",
+        clean,
+        flags=re.IGNORECASE,
+    )
     if not clean:
         raise ValueError("Say a task or ask for status.")
     if re.fullmatch(

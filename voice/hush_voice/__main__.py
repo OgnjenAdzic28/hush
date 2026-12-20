@@ -101,7 +101,10 @@ async def serve(args):
                 text = raw.decode().strip()
                 if text == "/quit":
                     break
-                submit(text)
+                if text.startswith("/spoken "):
+                    submit(text[8:], True)
+                else:
+                    submit(text)
         finally:
             transport.close()
 

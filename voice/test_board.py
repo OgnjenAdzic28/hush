@@ -134,6 +134,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p, {"ask": "what?"})
 
     def test_grammar(self):
+        self.assertEqual(classify("Stop, task two."), ("stop", 2, ""))
         self.assertEqual(
             split_goals("Open Notes and read. Also, check Mail"),
             ["Open Notes and read", "check Mail"],
