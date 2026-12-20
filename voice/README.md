@@ -27,3 +27,25 @@ result needs a fresh outline containing the proposed evidence. A match
 verifies visible text only. Check consequential outcomes independently.
 Jobs and transcripts stay in memory until exit, subject to your planner's
 own logging. Run `python3 -m unittest` for offline tests.
+
+## Local dictation
+
+Create a virtual environment here and install the speech dependencies.
+Download a model once or point `--model` at a local faster-whisper directory.
+
+    uv venv --python 3.12
+    uv pip install -r requirements.txt
+    .venv/bin/python -m hush_voice --download --model base.en
+    .venv/bin/python -m hush_voice --listen --dictate
+    .venv/bin/python -m hush_voice --listen --wake Hush --agent codex --allow Notes
+
+Use `--model turbo` on both commands for multilingual speech. For a file,
+use `--wav clip.wav --dictate` with mono 16 kHz 16-bit PCM. File mode
+exits after processing the input. Use interactive mode to approve steps.
+
+Microphone input is opt-in. While listening, a local level detector keeps
+320 ms of context and ends a phrase after 640 ms of quiet. Adjust
+`--floor` for room noise. Silence does not call a planner. Whisper filters
+non-speech locally. A wake word filters transcripts, it does not authenticate
+the speaker. Check the text and approve proposed changes by hand. A protected
+press needs a second approval with the app's warning. Use /quit to disconnect.
