@@ -1,0 +1,208 @@
+"""Independent jobs. Only the owner of a turn can commit its result."""
+
+import asyncio
+import re
+from dataclasses import dataclass, field
+
+NUMBER = dict(
+    zip(
+        ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"],
+        range(1, 11),
+    )
+)
+TERMINAL = {"done", "failed", "stopped"}
+
+
+@dataclass
+class Job:
+    id: int
+    goal: str
+    state: str = "queued"
+    note: str = ""
+    revision: int = 0
+    history: list = field(default_factory=list)
+    pending: dict | None = None
+    approved: bool = False
+    task: asyncio.Task | None = None
+    acted: bool = False
+    steps: list = field(default_factory=list)
+
+    def describe(self):
+        return {
+            "id": self.id,
+            "goal": self.goal,
+            "state": self.state,
+            "note": self.note,
+            "steps": len(self.steps),
+        }
+
+
+def classify(text):
+    clean = text.strip().rstrip(".?!").strip()
+    if not clean:
+        raise ValueError("Say a task or ask for status.")
+    if re.fullmatch(
+        r"(?:status|list tasks|what (?:have you finished|are you doing)(?: so far)?)",
+        clean,
+        re.IGNORECASE,
+    ):
+        return "status", None, ""
+    cmd = re.fullmatch(
+        r"(stop|cancel|pause|resume|change|approve)\s+(?:task\s+)?(\w+)[,:]?\s*(.*)",
+        clean,
+        re.IGNORECASE,
+    )
+    if cmd:
+        verb, target, rest = cmd.groups()
+        verb = {"cancel": "stop"}.get(verb.lower(), verb.lower())
+        target = target.lower()
+        if (
+            target in ("all", "everything")
+            and verb in ("pause", "resume", "stop")
+            and not rest
+        ):
+            return verb, "all", ""
+        number = int(target) if target.isdecimal() else NUMBER.get(target)
+        if not number or (verb == "change") != bool(rest):
+            raise ValueError(
+                "Name a task number, for example ‘change task two, use December’."
+            )
+        return verb, number, rest
+    if re.match(
+        r"^(?:actually|instead|stop|cancel|pause|resume|approve|change task|update task)\b",
+        clean,
+        re.IGNORECASE,
+    ):
+        raise ValueError(
+            "Which task? Say ‘change task two’ followed by the correction."
+        )
+    return "new", None, text.strip()
+
+
+def split_goals(text):
+    # Don't split on an ordinary “and”, which frequently describes dependent work.
+    items = re.split(
+        r"\s*;\s*|[.!?,]\s+(?:and\s+)?also[, ]+|\s+and also\s+|\s+in parallel[, ]+",
+        re.sub(r"^also[, ]+", "", text, flags=re.IGNORECASE),
+        flags=re.IGNORECASE,
+    )
+    goals = [g.strip() for g in items if g.strip()]
+    if not goals or len(goals) > 8:
+        raise ValueError("Give between one and eight tasks at a time.")
+    return goals
+
+
+class Board:
+    def __init__(self, runner, emit, workers=3):
+        if not 1 <= workers <= 8:
+            raise ValueError("Choose 1 to 8 workers.")
+        self.runner, self.emit = runner, emit
+        self.slots = asyncio.Semaphore(workers)
+        self.jobs = {}
+        self.serial = 0
+
+    def status(self):
+        self.emit({"jobs": [j.describe() for j in self.jobs.values()]})
+
+    def submit(self, text, *, spoken=False):
+        action, target, rest = classify(text)
+        if action == "new":
+            goals = split_goals(rest)
+            if (
+                len(goals) + sum(j.state not in TERMINAL for j in self.jobs.values())
+                > 32
+            ):
+                raise ValueError("Finish or stop some tasks first.")
+            for goal in goals:
+                self.serial += 1
+                job = self.jobs[self.serial] = Job(self.serial, goal)
+                self.schedule(job)
+            for j in list(self.jobs.values()):
+                if len(self.jobs) > 64 and j.state in TERMINAL and j.task is None:
+                    del self.jobs[j.id]
+        elif action != "status":
+            if target != "all" and target not in self.jobs:
+                raise ValueError("Unknown task number.")
+            if spoken and action == "approve":
+                raise ValueError("Approve the displayed action by hand.")
+            for job in (
+                list(self.jobs.values()) if target == "all" else [self.jobs[target]]
+            ):
+                if job.state in TERMINAL or job.state == "stopping":
+                    if target != "all":
+                        raise ValueError("This task has ended. Start another one.")
+                    continue
+                if action == "approve":
+                    if job.state != "review":
+                        raise ValueError("No action awaiting approval.")
+                    job.approved = True
+                elif action == "resume":
+                    if job.state != "paused":
+                        continue
+                else:
+                    job.revision += 1
+                    job.pending, job.approved = None, False
+                    job.note = ""
+                    if action == "change":
+                        job.goal += "\nCorrection: " + rest
+                        job.history.append({"correction": rest})
+                    else:
+                        job.state = (
+                            "stopping"
+                            if action == "stop" and job.task
+                            else ("stopped" if action == "stop" else "paused")
+                        )
+                    if job.task and job.state != "stopping" and job.state != "paused":
+                        job.state = "queued"
+                    if job.task and not self.runner.in_action(job):
+                        job.task.cancel()
+                    if action != "change":
+                        if job.state == "stopped":
+                            self.runner.release(job)
+                        continue
+                self.schedule(job)
+        self.status()
+
+    def schedule(self, job):
+        job.state = "queued"
+        if not job.task:
+            job.task = asyncio.create_task(self.run(job, job.revision))
+            job.task.add_done_callback(lambda task: self.finished(job, task))
+
+    def finished(self, job, task):
+        job.task = None
+        if job.state == "queued":
+            self.schedule(job)
+        elif job.state == "stopping":
+            job.state = "stopped"
+        if job.state in TERMINAL:
+            self.runner.release(job)
+        self.status()
+
+    async def run(self, job, revision):
+        try:
+            async with self.slots:
+                while job.revision == revision:
+                    job.state = "working"
+                    self.status()
+                    if len(job.history) >= 40:
+                        raise ValueError("Step limit reached. Check the last result.")
+                    state, note = await self.runner.turn(job)
+                    if job.revision != revision:
+                        job.pending, job.approved = None, False
+                        return
+                    job.state, job.note = state, note
+                    if state != "working":
+                        return
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            if job.revision == revision:
+                job.state, job.note = "failed", str(e)[:240] or type(e).__name__
+
+    async def close(self):
+        self.submit("stop all")
+        await asyncio.gather(
+            *(j.task for j in self.jobs.values() if j.task), return_exceptions=True
+        )
+        await self.runner.close()
