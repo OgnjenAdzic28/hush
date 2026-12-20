@@ -107,4 +107,19 @@ raw = subprocess.run(
 plan = json.loads(raw.stdout)
 if plan.get("step") != "click b3":
     raise AssertionError(plan)
+for value in ("Smith, Jane", "Fruit and veg"):
+    req["task"] = "Set the Name field to " + value
+    req["recent"][0].update(
+        step=f'set t1 "{value}"', outline=f't1 field "Name" = "{value}"'
+    )
+    raw = subprocess.run(
+        [sys.argv[1]],
+        input=json.dumps(req),
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=20,
+    )
+    if "done" not in json.loads(raw.stdout):
+        raise AssertionError(raw.stdout)
 print("Field verification and follow-up passed.")

@@ -89,28 +89,27 @@ struct Proposal {
         // An edit proves only that edit. Never drop a remaining instruction.
         let separators = #"(?i)\s+(?:and then|then|and|after that)\s+|[.;,]\s+"#
         let task = request.task.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let split = task.range(of: separators, options: .regularExpression) {
-          let first = String(task[..<split.lowerBound])
-          guard !value.isEmpty, first.localizedCaseInsensitiveContains(value) else {
-            try reply(["ask": "Field updated. What should I do next?"])
-            return
-          }
-          remaining = String(task[split.upperBound...])
-        } else if !value.isEmpty,
-          task.range(of: #"(?i)^(change|edit|set|fill|enter|type)\b"#, options: .regularExpression)
-            != nil,
-          let lastValue = task.range(of: value, options: [.caseInsensitive, .backwards]),
-          !task.contains("\n")
+        guard !value.isEmpty, !task.contains("\n"),
+          let literal = task.range(of: value, options: [.caseInsensitive, .backwards]),
+          task[..<literal.lowerBound].range(of: separators, options: .regularExpression) == nil
+        else {
+          try reply(["ask": "Field updated. Is there another step?"])
+          return
+        }
+        // Punctuation and conjunctions inside the approved value are data.
+        let suffix = String(task[literal.upperBound...])
+        if let split = suffix.range(of: separators, options: .regularExpression),
+          suffix[..<split.lowerBound].allSatisfy({ $0.isWhitespace || $0.isPunctuation })
         {
-          let suffix = task[lastValue.upperBound...]
-          if suffix.allSatisfy({ $0.isWhitespace || $0.isPunctuation }) {
-            try reply(["app": app, "done": "Field updated", "evidence": matches[0]])
-          } else {
-            try reply(["ask": "Field updated. What should I do next?"])
-          }
+          remaining = String(suffix[split.upperBound...])
+        } else if suffix.allSatisfy({ $0.isWhitespace || $0.isPunctuation }),
+          task.range(of: #"(?i)^(change|edit|set|fill|enter|type)\b"#, options: .regularExpression)
+            != nil
+        {
+          try reply(["app": app, "done": "Field updated", "evidence": matches[0]])
           return
         } else {
-          try reply(["ask": "Field updated. Is there another step?"])
+          try reply(["ask": "Field updated. What should I do next?"])
           return
         }
       }
