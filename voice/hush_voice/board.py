@@ -23,6 +23,7 @@ class Job:
     history: list = field(default_factory=list)
     pending: dict | None = None
     approved: bool = False
+    confirmation: bool = False
     task: asyncio.Task | None = None
     acted: bool = False
     steps: list = field(default_factory=list)
@@ -52,7 +53,7 @@ def classify(text):
         clean,
         re.IGNORECASE,
     )
-    if cmd:
+    if cmd and (cmd[2].isdecimal() or cmd[2].lower() in (*NUMBER, "all", "everything")):
         verb, target, rest = cmd.groups()
         verb = {"cancel": "stop"}.get(verb.lower(), verb.lower())
         target = target.lower()
@@ -69,7 +70,7 @@ def classify(text):
             )
         return verb, number, rest
     if re.match(
-        r"^(?:actually|instead|stop|cancel|pause|resume|approve|change task|update task)\b",
+        r"^(?:actually|instead|(?:stop|cancel|pause|resume|approve)(?: task|$)|change task|update task)\b",
         clean,
         re.IGNORECASE,
     ):
@@ -141,7 +142,7 @@ class Board:
                         continue
                 else:
                     job.revision += 1
-                    job.pending, job.approved = None, False
+                    job.pending, job.approved, job.confirmation = None, False, False
                     job.note = ""
                     if action == "change":
                         job.goal += "\nCorrection: " + rest
@@ -189,7 +190,7 @@ class Board:
                         raise ValueError("Step limit reached. Check the last result.")
                     state, note = await self.runner.turn(job)
                     if job.revision != revision:
-                        job.pending, job.approved = None, False
+                        job.pending, job.approved, job.confirmation = None, False, False
                         return
                     job.state, job.note = state, note
                     if state != "working":

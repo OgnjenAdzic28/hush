@@ -8,11 +8,15 @@ from .board import Board
 from .driver import ADAPTERS, Runner, propose
 
 
+def safe(text):
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+
+
 def display(event):
     if "jobs" in event:
         for row in event["jobs"]:
             print(
-                f"#{row['id']} {row['state']}  {row['goal'][:72]}  {row['note']}",
+                safe(f"#{row['id']} {row['state']}  {row['goal'][:72]}  {row['note']}"),
                 flush=True,
             )
     else:
@@ -22,18 +26,31 @@ def display(event):
 def options():
     parser = argparse.ArgumentParser(prog="hush-voice")
     parser.add_argument(
-        "--allow", action="append", required=True, help="One permitted app per flag"
+        "--allow", action="append", default=[], help="One permitted app per flag"
     )
     parser.add_argument("--workers", type=int, default=3)
     harness = parser.add_mutually_exclusive_group()
     harness.add_argument("--agent", choices=ADAPTERS)
     harness.add_argument(
-        "--planner", help="Trusted executable that reads stdin and returns JSON"
+        "--planner", help="Trusted executable reading stdin and returning JSON"
     )
     parser.add_argument(
         "--instant", action="store_true", help="Experimental exact local reads only"
     )
     parser.add_argument("--json", action="store_true")
+    audio = parser.add_mutually_exclusive_group()
+    audio.add_argument("--listen", action="store_true")
+    audio.add_argument("--wav")
+    audio.add_argument(
+        "--download", action="store_true", help="Cache the chosen speech model and exit"
+    )
+    parser.add_argument("--model", default="base.en")
+    parser.add_argument("--language")
+    parser.add_argument("--floor", type=float, default=0.009)
+    parser.add_argument(
+        "--wake", default="", help="Required spoken prefix, such as Hush"
+    )
+    parser.add_argument("--dictate", action="store_true", help="Only print transcripts")
     return parser
 
 
@@ -47,23 +64,72 @@ async def serve(args):
         else:
             display(record)
 
+    if args.listen or args.download or args.wav:
+        from .speech import Speech, listen, read_audio
+
+        speech = await asyncio.to_thread(
+            Speech, args.model, args.language, download=args.download
+        )
+        if args.download:
+            emit({"cached": args.model})
+            return
+    if not args.allow and not args.dictate:
+        raise ValueError("Choose --allow APP or --dictate")
     board = Board(Runner(args.allow, planner, instant=args.instant), emit, args.workers)
-    lines = asyncio.StreamReader()
-    transport, _ = await asyncio.get_running_loop().connect_read_pipe(
-        lambda: asyncio.StreamReaderProtocol(lines), sys.stdin
-    )
+
+    def submit(text, spoken=False):
+        if spoken:
+            emit({"transcript": text})
+            if args.wake:
+                prefix, _, text = text.partition(" ")
+                if prefix.rstrip(".,:!").casefold() != args.wake.casefold():
+                    return
+        if args.dictate:
+            return
+        try:
+            board.submit(text, spoken=spoken)
+        except ValueError as e:
+            emit({"error": str(e)})
+
+    async def commands():
+        lines = asyncio.StreamReader()
+        transport, _ = await asyncio.get_running_loop().connect_read_pipe(
+            lambda: asyncio.StreamReaderProtocol(lines), sys.stdin
+        )
+        try:
+            while raw := await lines.readline():
+                text = raw.decode().strip()
+                if text == "/quit":
+                    break
+                submit(text)
+        finally:
+            transport.close()
+
+    listeners = []
     try:
         emit({"ready": True})
-        while raw := await lines.readline():
-            line = raw.decode().strip()
-            if line == "/quit":
-                break
-            try:
-                board.submit(line)
-            except ValueError as e:
-                emit({"error": str(e)})
+        if args.wav:
+            text = await asyncio.to_thread(speech.transcribe, read_audio(args.wav))
+            if text:
+                submit(text, True)
+            await asyncio.gather(*(j.task for j in board.jobs.values() if j.task))
+            if any(j.state != "done" for j in board.jobs.values()):
+                raise ValueError("Unfinished tasks. Use interactive mode for review.")
+            return
+        listeners.append(asyncio.create_task(commands()))
+        if args.listen:
+            listeners.append(
+                asyncio.create_task(
+                    listen(speech, lambda t: submit(t, True), emit, args.floor)
+                )
+            )
+        done, _ = await asyncio.wait(listeners, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
     finally:
-        transport.close()
+        for task in listeners:
+            task.cancel()
+        await asyncio.gather(*listeners, return_exceptions=True)
         await board.close()
 
 
@@ -73,6 +139,8 @@ def main():
         asyncio.run(serve(args))
     except KeyboardInterrupt:
         pass
+    except (OSError, ValueError, RuntimeError) as e:
+        sys.exit(safe(str(e)))
 
 
 if __name__ == "__main__":

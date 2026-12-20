@@ -141,3 +141,12 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             classify("Actually, cancel it")
         self.assertIsNone(local_read("Read Mail and press Send", ["Mail"]))
+
+    async def test_control_words_in_new_request(self):
+        self.assertEqual(classify("Change the subject in Mail")[0], "new")
+        self.assertEqual(classify("Pause playback in Music")[0], "new")
+        self.plans = [{"app": "Mail", "step": "click b1\x1b[2K"}]
+        self.send("Check subject")
+        await self.settle(1)
+        self.assertEqual(self.jobs[1].state, "failed")
+        self.assertFalse(self.devices[1].calls)
