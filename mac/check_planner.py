@@ -71,6 +71,9 @@ if hits != len(cases):
 
 for outline, expected in [
     ('t1 field "Name" = "Ada"', "done"),
+    ('t1 search "Name" = "Ada"', "done"),
+    ('t1 textarea "Name" = "Ada"', "done"),
+    ('t1 combo "Name" = "Ada"', "done"),
     ('t1 field "Name" = "Bob"\nt2 field "Other" = "Ada"', "ask"),
     ('t11 field "Name" = "Ada"', "ask"),
     ('t1 field "Name" = "Ada Lovelace"', "ask"),
@@ -91,4 +94,17 @@ for outline, expected in [
     result = json.loads(raw.stdout)
     if expected not in result or "step" in result:
         raise AssertionError((outline, result))
-print("Field verification passed all four cases.")
+req["task"] = "Change the Name field to Ada and then click Save"
+req["recent"][0]["outline"] = 't1 field "Name" = "Ada"\nb3 button Save'
+raw = subprocess.run(
+    [sys.argv[1]],
+    input=json.dumps(req),
+    text=True,
+    capture_output=True,
+    check=True,
+    timeout=20,
+)
+plan = json.loads(raw.stdout)
+if plan.get("step") != "click b3":
+    raise AssertionError(plan)
+print("Field verification and follow-up passed.")
