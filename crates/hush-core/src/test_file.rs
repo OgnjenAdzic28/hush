@@ -120,11 +120,16 @@ pub fn uses_ref(line: &str) -> bool {
     };
     let is_ref = |target: &Target| matches!(target, Target::Ref(_));
     let places = match &step {
-        Step::Click { target, .. } | Step::Scroll { target, .. } => usize::from(is_ref(target)),
+        Step::Hover { target } | Step::Click { target, .. } | Step::Scroll { target, .. } => {
+            usize::from(is_ref(target))
+        }
         Step::Drag { from, to } => usize::from(is_ref(from)) + usize::from(is_ref(to)),
         Step::Set { .. }
         | Step::Type { into: Some(_), .. }
         | Step::Pick { .. }
+        | Step::SelectText { .. }
+        | Step::Paste { .. }
+        | Step::Keep { .. }
         | Step::Select { .. }
         | Step::Focus { .. }
         | Step::Show { .. } => 1,

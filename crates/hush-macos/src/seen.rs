@@ -136,6 +136,8 @@ pub(crate) fn to_ax<'a>(op: Op<'a, Handle>) -> Result<Op<'a, Element>> {
         Op::SetValue(h, value) => Op::SetValue(ax(h)?, value),
         Op::Focus(h) => Op::Focus(ax(h)?),
         Op::TakeFocus(h) => Op::TakeFocus(ax(h)?),
+        Op::SelectText(h, t) => Op::SelectText(ax(h)?, t),
+        Op::Paste(h, t) => Op::Paste(ax(h)?, t),
         Op::Select(h) => Op::Select(ax(h)?),
         Op::ScrollIntoView(h) => Op::ScrollIntoView(ax(h)?),
         Op::Type { text, into } => Op::Type {
