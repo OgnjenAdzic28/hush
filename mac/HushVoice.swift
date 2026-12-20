@@ -11,7 +11,7 @@ struct Job: Decodable, Identifiable {
 
 struct Update: Decodable {
   let jobs: [Job]?
-  let error, transcript: String?
+  let error, transcript, saved: String?
   let ready, listening: Bool?
 }
 
@@ -70,6 +70,11 @@ final class Channel {
       try? input.fileHandleForWriting.write(contentsOf: Data((text + "\n").utf8))
     }
   }
+  // The dictation helper cannot read EOF during model loading.
+  func cancelCapture() {
+    if process.isRunning { process.terminate() }
+    close()
+  }
   func close() { try? input.fileHandleForWriting.close() }
 }
 
@@ -101,6 +106,7 @@ final class Desk: ObservableObject {
       return
     }
     if let j = event.jobs { jobs = j }
+    if let path = event.saved { info = "Saved " + path }
     if let e = event.error { info = e }
     if event.ready == true {
       ready = true
@@ -139,7 +145,8 @@ final class Desk: ObservableObject {
   }
   func mute() {
     epoch += 1
-    mic?.close()
+    mic?.cancelCapture()
+    if mic != nil { info = "Microphone off" }
     mic = nil
     listening = false
     micBusy = false
@@ -182,6 +189,7 @@ final class Desk: ObservableObject {
         },
         onExit: { [weak self] _ in
           guard let self, self.epoch == token else { return }
+          self.mic = nil
           self.mute()
         })
     } catch {
@@ -298,6 +306,9 @@ struct DeskView: View {
         Image(systemName: "cursorarrow").foregroundStyle(j.color)
         Text("#\(j.id) · " + j.state.capitalized).bold()
         Spacer()
+        if j.state == "done" && j.steps > 0 {
+          Button("Save…") { desk.line = "/save \(j.id) " }
+        }
         if j.active {
           if j.state == "review" {
             Button("Approve") { desk.send("approve \(j.id)") }.disabled(j.note.isEmpty)
