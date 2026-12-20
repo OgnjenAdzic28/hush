@@ -151,3 +151,44 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         await self.settle(1)
         self.assertEqual(self.jobs[1].state, "failed")
         self.assertFalse(self.devices[1].calls)
+
+    async def test_workflow_replays_without_planner_but_requires_review(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from hush_voice.workflows import Workflows
+
+        with TemporaryDirectory() as root:
+            self.runner.workflows = Workflows(Path(root))
+            self.plans = [
+                {"app": "Notes", "step": 'set field "Name" "Ada"'},
+                {"app": "Notes", "done": "Updated", "evidence": "Ada"},
+            ]
+            self.send("name this Ada")
+            await self.settle(1)
+            self.send("approve 1")
+            await self.settle(1)
+            with self.assertRaises(ValueError):
+                self.board.submit("/save 1 demo", spoken=True)
+            with self.assertRaises(ValueError):
+                self.send("/save 1 ../demo")
+            self.send("/save 1 demo")
+            self.runner.planner = None
+            self.send("Run workflow demo.")
+            await self.settle(2)
+            self.assertEqual(self.jobs[2].state, "review")
+            self.assertFalse(self.devices[2].calls)
+            self.send("approve 2")
+            await self.settle(2)
+            self.assertEqual(self.jobs[2].state, "done")
+            self.assertEqual(self.devices[2].calls, self.devices[1].calls)
+            self.runner.apps = ["Mail"]
+            self.send("run workflow demo")
+            await self.settle(3)
+            self.assertEqual(self.jobs[3].state, "failed")
+            self.assertFalse(self.devices[3].calls)
+
+    def test_ambiguous_control_never_starts_another_task(self):
+        for phrase in ["Stop that", "pause it", "resume this one"]:
+            with self.assertRaises(ValueError):
+                self.send(phrase)
+        self.assertFalse(self.jobs)

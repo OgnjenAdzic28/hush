@@ -88,7 +88,7 @@ async def serve(args):
             return
         try:
             board.submit(text, spoken=spoken)
-        except ValueError as e:
+        except (ValueError, OSError) as e:
             emit({"error": str(e)})
 
     async def commands():
@@ -142,7 +142,7 @@ def main():
         asyncio.run(serve(args))
     except KeyboardInterrupt:
         pass
-    except (OSError, ValueError, RuntimeError) as e:
+    except (OSError, ValueError, RuntimeError, ImportError) as e:
         sys.exit(safe(str(e)))
 
 
