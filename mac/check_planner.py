@@ -68,3 +68,27 @@ print(
 )
 if hits != len(cases):
     sys.exit(1)
+
+for outline, expected in [
+    ('t1 field "Name" = "Ada"', "done"),
+    ('t1 field "Name" = "Bob"\nt2 field "Other" = "Ada"', "ask"),
+    ('t11 field "Name" = "Ada"', "ask"),
+    ('t1 field "Name" = "Ada Lovelace"', "ask"),
+]:
+    req = {
+        "task": "Change the Name field to Ada",
+        "allowed_apps": ["Ledger"],
+        "recent": [{"step": 'set t1 "Ada"', "app": "Ledger", "outline": outline}],
+    }
+    raw = subprocess.run(
+        [sys.argv[1]],
+        input=json.dumps(req),
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=20,
+    )
+    result = json.loads(raw.stdout)
+    if expected not in result or "step" in result:
+        raise AssertionError((outline, result))
+print("Field verification passed all four cases.")
