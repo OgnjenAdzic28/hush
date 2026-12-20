@@ -239,13 +239,19 @@ pub(crate) fn post_motion(
         ) => CGEventType::RightMouseDragged,
         (Motion::Move { held: None }, _) => CGEventType::MouseMoved,
     };
-    let click_state = i64::from(!matches!(motion, Motion::Move { held: None }));
+    if matches!(motion, Motion::Move { held: None }) {
+        // Keep click subtype and grouping fields off free movement.
+        let event = CGEvent::new_mouse_event(source, kind, screen(target, at), mouse_button)
+            .ok_or_else(|| Error::Failed("couldn't create a hover event".into()))?;
+        stamp(target, &event, at)?;
+        return private::post_to_pid(target.pid, &event);
+    }
     post(
         target,
         source,
         kind,
         at,
-        click_state,
+        1,
         3,
         button_number,
         mouse_button,
