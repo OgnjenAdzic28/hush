@@ -6,6 +6,13 @@ import re
 from pathlib import Path
 
 
+def unstable(step):
+    # Quoted labels and values can contain refs or commas. A drag has
+    # two targets, so continue checking after each quoted string.
+    targets = re.sub(r'"(?:[^"\\]|\\.)*"', '""', step)
+    return bool(re.search(r"(?<!\w)[a-z]\d+(?!\w)|,|\[\d+\]", targets, re.I))
+
+
 class Workflows:
     def __init__(self, root=None):
         self.root = root or Path.home() / ".config" / "hush" / "workflows"
@@ -21,7 +28,7 @@ class Workflows:
         if job.state != "done" or not job.steps or not job.proof:
             raise ValueError("Choose a completed task with verified changes")
         for item in job.steps:
-            if re.search(r"(?<!\w)(?:[a-z]\d+|\d+,\d+)(?!\w)", item["step"], re.I):
+            if unstable(item["step"]):
                 raise ValueError(
                     "Use named controls instead of temporary refs or coordinates"
                 )
@@ -46,4 +53,8 @@ class Workflows:
             )
         ):
             raise ValueError("Invalid saved workflow")
+        if any(
+            not isinstance(s["step"], str) or unstable(s["step"]) for s in plan[:-1]
+        ):
+            raise ValueError("Use named controls in saved workflows")
         return plan
