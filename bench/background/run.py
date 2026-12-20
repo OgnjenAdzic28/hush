@@ -1,0 +1,317 @@
+"""Run two disposable AppKit targets behind the wallpaper, never a user app."""
+
+import concurrent.futures
+import json
+import os
+import plistlib
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+root = Path(tempfile.mkdtemp(prefix="hb-", dir="/tmp"))
+token = uuid.uuid4().hex[:8]
+hush = root / "hush"
+shutil.copy2(sys.argv[1], hush)
+env = dict(os.environ, TMPDIR=str(root))
+env.pop("HUSH_NO_DAEMON", None)
+env.pop("HUSH_SESSION", None)
+host = None
+dirs = []
+rows = []
+
+
+def run(*args, session="bench"):
+    return subprocess.run(
+        [hush, *args],
+        env=dict(env, HUSH_SESSION=session),
+        timeout=8,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def wait_for(predicate):
+    deadline = time.monotonic() + 3
+    while not predicate():
+        if time.monotonic() > deadline:
+            raise TimeoutError("Target did not reach expected state")
+        time.sleep(0.015)
+
+
+def start(name):
+    folder = root / name
+    dirs.append(folder)
+    contents = folder / (name + ".app") / "Contents"
+    (contents / "MacOS").mkdir(parents=True)
+    shutil.copy2(root / "Fixture", contents / "MacOS" / name)
+    with (contents / "Info.plist").open("wb") as info:
+        plistlib.dump(
+            {
+                "CFBundleName": name,
+                "CFBundleExecutable": name,
+                "CFBundleIdentifier": "local.Hush." + name,
+                "CFBundlePackageType": "APPL",
+                "CFBundleVersion": "1",
+            },
+            info,
+        )
+    subprocess.run(["codesign", "--force", "--sign", "-", contents.parent], check=True)
+    run("open", contents.parent)
+    wait_for(lambda: (folder / "state.json").exists())
+    return str(state(folder)["pid"])
+
+
+def state(folder):
+    path = folder / "state.json"
+    data = json.loads(path.read_text())
+    if data["front"]:
+        raise RuntimeError("A fixture came to the front")
+    if time.time() - path.stat().st_mtime > 3:
+        raise RuntimeError("Fixture heartbeat stale")
+    return data
+
+
+def trial(name, action, check):
+    before = [state(p) for p in dirs]
+    t = time.perf_counter()
+    try:
+        outcome = action()
+        latency = time.perf_counter() - t
+        for reply in outcome if isinstance(outcome, (tuple, list)) else [outcome]:
+            if "# stopped at" in reply:
+                raise ValueError(reply[:260])
+        wait_for(lambda: check(before, [state(p) for p in dirs], outcome))
+        row = {"task": name, "ms": round(latency * 1000, 2), "passed": True}
+    except (subprocess.CalledProcessError, TimeoutError, ValueError) as e:
+        row = {
+            "task": name,
+            "passed": False,
+            "reason": getattr(e, "stderr", str(e))[:180],
+        }
+    rows.append(row)
+    print(json.dumps(row), flush=True)
+
+
+def suite(i):
+    def act(*steps):
+        return run("act", a, *steps)
+
+    def inc(field):
+        return lambda x, y, _: y[0][field] > x[0][field]
+
+    def value(n):
+        return lambda _, y, out: y[0]["name"] == n
+
+    n = 100 + i
+    trial("click", lambda: act('click button "Increment"'), inc("count"))
+    trial("field", lambda: act(f'set field[1] "bench-{n}"'), value(n))
+    trial(
+        "slider",
+        lambda: act(f"set slider[1] {i * 9}"),
+        lambda _, y, out: y[0]["amount"] == i * 9,
+    )
+    trial(
+        "checkbox",
+        lambda: act('click checkbox "Agree"'),
+        lambda x, y, out: x[0]["agree"] != y[0]["agree"],
+    )
+    trial("menu", lambda: act("menu Test > Mark"), inc("mark"))
+    trial(
+        "selection",
+        lambda: act(f'select-text field[1] "{n}"', f'paste field[1] "{n + 100}"'),
+        value(n + 100),
+    )
+    trial("canvas", lambda: act("click 65,280"), inc("click"))
+    trial("drag", lambda: act("drag 60,280 to 225,280"), inc("drag"))
+    trial("hover", lambda: act("hover 120,280"), inc("hover"))
+    trial(
+        "batch",
+        lambda: act('click button "Increment"', f'set field[1] "bench-{n + 200}"'),
+        lambda x, y, out: inc("count")(x, y, out) and value(n + 200)(x, y, out),
+    )
+    trial(
+        "cross_app",
+        lambda: (act("keep total field[1]"), run("act", b, 'set field[1] "{total}"')),
+        lambda x, y, out: y[1]["name"] == n + 200 and x[1]["name"] != n + 200,
+    )
+    trial(
+        "wait",
+        lambda: act(f'wait field[1] = "bench-{n + 200}"'),
+        lambda x, y, out: "# 1/1 steps" in out and value(n + 200)(x, y, out),
+    )
+    run("end-session")
+
+    def both():
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            return list(
+                pool.map(
+                    lambda app: run(
+                        "act",
+                        app,
+                        f'set field[1] "bench-{n + 400 + int(app == b)}"',
+                        session=app,
+                    ),
+                    [a, b],
+                )
+            )
+
+    trial(
+        "parallel",
+        both,
+        lambda x, y, out: value(n + 400)(x, y, out) and y[1]["name"] == n + 401,
+    )
+    for app in [a, b]:
+        run("end-session", session=app)
+
+
+def voice():
+    phrase = "Read the first window. Also read the second window."
+    aiff = root / "pair.aiff"
+    wav = root / "pair.wav"
+    subprocess.run(
+        ["say", "-v", "Samantha", "-o", aiff, phrase], check=True, timeout=10
+    )
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", aiff, "-ar", "16000", "-ac", "1", wav],
+        check=True,
+        timeout=10,
+    )
+    result = subprocess.run(
+        [
+            os.environ["VOICE_PYTHON"],
+            "-m",
+            "hush_voice",
+            "--json",
+            "--wav",
+            wav,
+            "--planner",
+            Path(__file__).resolve().with_name("planner.py"),
+            "--allow",
+            a,
+            "--allow",
+            b,
+        ],
+        check=False,
+        cwd="voice",
+        env=dict(
+            env,
+            PATH=str(root) + os.pathsep + env["PATH"],
+            HF_HUB_OFFLINE="1",
+            PYTHONDONTWRITEBYTECODE="1",
+        ),
+        capture_output=True,
+        text=True,
+        timeout=65,
+    )
+    print(result.stdout, flush=True)
+    if result.returncode:
+        raise RuntimeError(result.stderr)
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    jobs = events[-1]["jobs"]
+    if [(j["id"], j["state"]) for j in jobs] != [(1, "done"), (2, "done")] or [
+        j["note"] for j in jobs
+    ] != ["Read window · First target", "Read window · Second target"]:
+        raise RuntimeError("Both tasks must independently verify their target")
+    if not any(
+        [j["state"] for j in e.get("jobs", [])] == ["working", "working"]
+        for e in events
+    ):
+        raise RuntimeError("Tasks never ran together")
+
+
+def interrupted(*_):
+    raise KeyboardInterrupt
+
+
+signal.signal(signal.SIGTERM, interrupted)
+try:
+    subprocess.run(
+        [
+            "scripts/quiet",
+            "swiftc",
+            Path(__file__).with_name("Fixture.swift"),
+            "-o",
+            root / "Fixture",
+        ],
+        check=True,
+    )
+    host = subprocess.Popen([hush, "daemon"], env=env)
+    wait_for(lambda: (root / "hush.sock").exists())
+    a = start("BenchA" + token)
+    b = start("BenchB" + token)
+    start_sample = [state(p) for p in dirs]
+    if os.environ.get("VOICE_PYTHON"):
+        voice()
+    elif "--voice-only" in sys.argv[2:]:
+        raise ValueError("Set VOICE_PYTHON to a Python with voice dependencies")
+    if "--voice-only" not in sys.argv[2:]:
+        for i in range(1, 4):
+            suite(i)
+    last = [state(p) for p in dirs]
+    print(
+        json.dumps(
+            {
+                "delta": {
+                    key: max(y[key] - x[key] for x, y in zip(start_sample, last))
+                    for key in [
+                        "front",
+                        "clipboard",
+                        "switch",
+                        "pointer",
+                        "samples",
+                        "received",
+                    ]
+                }
+            }
+        )
+    )
+    passed = [r["ms"] for r in rows if r["passed"]]
+    print(
+        json.dumps(
+            {
+                "passed": len(passed),
+                "attempts": len(rows),
+                "median_ms": statistics.median(passed) if passed else None,
+            }
+        )
+    )
+    if any(
+        y[k] != x[k]
+        for x, y in zip(start_sample, last)
+        for k in ("front", "pointer", "clipboard", "switch")
+    ):
+        sys.exit(
+            "Interference signals changed. Inspect the counters before attributing cause."
+        )
+    if len(passed) != len(rows):
+        sys.exit(1)
+finally:
+    for path in dirs:
+        if path.exists():
+            (path / "stop").touch()
+    if host and host.poll() is None:
+        host.send_signal(signal.SIGTERM)
+        try:
+            host.wait(4)
+        except subprocess.TimeoutExpired:
+            host.kill()
+            host.wait()
+    for path in dirs:
+        if (path / "state.json").exists():
+            pid = json.loads((path / "state.json").read_text())["pid"]
+            wait_for(
+                lambda pid=pid: (
+                    subprocess.run(
+                        ["ps", "-p", str(pid)], check=False, capture_output=True
+                    ).returncode
+                    != 0
+                )
+            )
+    shutil.rmtree(root)

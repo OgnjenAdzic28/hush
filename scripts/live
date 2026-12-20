@@ -10,6 +10,13 @@
 #   scripts/live live_keep     one test file
 set -u
 here=$(dirname "$0")
+if [ "${1:-}" = background ]; then
+  shift
+  cd "$here/.." || exit 1
+  if [ -z "${HUSH_BENCH_BIN:-}" ]; then scripts/quiet cargo build -p hush || exit 1; fi
+  target=$(scripts/quiet sh -c 'echo "$CARGO_TARGET_DIR"')
+  exec scripts/quiet python3 bench/background/run.py "${HUSH_BENCH_BIN:-$target/debug/hush}" "$@"
+fi
 tests=${*:-$(cd "$here/../crates/hush/tests" && ls live_*.rs | grep -v live_bench | sed 's/\.rs$//')}
 failed=""
 for test in $tests; do
