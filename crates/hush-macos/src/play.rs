@@ -26,6 +26,18 @@ const LEAD_IN: Duration = Duration::from_millis(20);
 /// scheduler's usual wake-up delay for a user-interactive thread.
 const SPIN: Duration = Duration::from_micros(1500);
 
+// Unpressed moves already identify the window. Taking synthetic focus for
+// a long glide can interfere with a drag in another app. Keep the existing
+// focus protocol for Chromium, button sequences and mixed timelines.
+fn needs_focus(events: &[Timed], chromium: bool) -> bool {
+    let pointer = events.iter().any(|e| e.input.is_pointer());
+    (chromium && !events.is_empty())
+        || (pointer
+            && events
+                .iter()
+                .any(|e| !matches!(e.input, Input::PointerMove { .. })))
+}
+
 pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
     let pointer = target.pointer()?;
     let has_pointer = events.iter().any(|e| e.input.is_pointer());
@@ -41,14 +53,8 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
         }
     }
 
-    // Focus is for pointer events, and for keys into Chromium, which takes
-    // them only in its key window; AppKit apps take keys in the background,
-    // as `act` relies on. A timeline holds it for its whole length, and the
-    // window server has one focused window: a keys-only piece holding it for
-    // minutes made every drag in other apps fail to drop.
     let chromium = apps::is_chromium(target.app);
-    let needs_focus = has_pointer || (has_keys && chromium);
-    let focus = (!target.app.frontmost && needs_focus)
+    let focus = (!target.app.frontmost && needs_focus(events, chromium))
         .then(|| SyntheticFocus::begin(pointer.pid, pointer.window))
         .transpose()?;
     let result = (|| {
@@ -178,5 +184,30 @@ fn wait_until(due: Instant) {
         } else {
             std::hint::spin_loop();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appkit_hover_and_glide_leave_synthetic_focus_alone() {
+        let point = Timed {
+            at: Duration::ZERO,
+            input: Input::PointerMove { x: 12., y: 18. },
+        };
+        let press = Timed {
+            input: Input::PointerDown {
+                x: 12.,
+                y: 18.,
+                button: hush_core::Button::Left,
+            },
+            ..point
+        };
+        assert!(!needs_focus(&[point], false));
+        assert!(!needs_focus(&[point, point], false));
+        assert!(needs_focus(&[point, press], false));
+        assert!(needs_focus(&[point], true));
     }
 }
