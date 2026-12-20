@@ -11,13 +11,16 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "install.sh"
+      - "mac/build"
+      - "mac/install"
 
 permissions:
   contents: read
 
 jobs:
   macos:
-    runs-on: macos-15
+    # The optional local planner links the macOS 26 Foundation Models SDK.
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -37,10 +40,20 @@ jobs:
           dist/hush --version
           tar -czf hush-macos.tar.gz -C dist hush
           shasum -a 256 hush-macos.tar.gz > hush-macos.tar.gz.sha256
+          mac/build --package dist/hush hush-voice-macos.tar.gz
+          shasum -a 256 hush-voice-macos.tar.gz > hush-voice-macos.tar.gz.sha256
+          tar -xzf hush-voice-macos.tar.gz
+          bash -n hush-voice/install
+          test -x hush-voice/install
+          cmp dist/hush hush-voice/bin/hush
+          test -f hush-voice/hush_voice/__main__.py
+          test ! -e hush-voice/python
       - uses: actions/upload-artifact@v4
         with:
           name: hush-macos
-          path: hush-macos.tar.gz*
+          path: |
+            hush-macos.tar.gz*
+            hush-voice-macos.tar.gz*
 
   linux:
     # Static (musl) binaries: Hush's D-Bus and X11 clients are pure Rust,
@@ -100,6 +113,7 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             hush-macos.tar.gz hush-macos.tar.gz.sha256 \
+            hush-voice-macos.tar.gz hush-voice-macos.tar.gz.sha256 \
             hush-linux-x86_64.tar.gz hush-linux-x86_64.tar.gz.sha256 \
             hush-linux-aarch64.tar.gz hush-linux-aarch64.tar.gz.sha256 \
             --title "Hush $GITHUB_REF_NAME" --generate-notes
