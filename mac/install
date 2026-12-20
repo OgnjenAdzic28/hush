@@ -1,0 +1,53 @@
+#!/bin/bash
+# The runtime and command search path belong to the Mac running this installer.
+set -euo pipefail
+out=${1:-"$HOME/Applications/Hush Voice.app"}
+[[ $out = /* ]] || out="$PWD/$out"
+if [[ -e "$out" || -L "$out" ]]; then echo "Choose an unused output path: $out" >&2; exit 1; fi
+if [[ $(uname -s) != Darwin || $(sw_vers -productVersion | cut -d. -f1) -lt 15 ]]; then
+    echo "Hush Voice requires macOS 15 or later." >&2
+    exit 1
+fi
+command -v uv >/dev/null || { echo "Install uv first (brew install uv)." >&2; exit 1; }
+cd "$(dirname "$0")"
+version=$(bin/hush --version)
+version=${version#hush }
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+unset PYTHONPATH
+runtime="$HOME/Library/Application Support/Hush Voice/runtime"
+if [[ ! -x "$runtime/bin/python" ]]; then
+    uv venv --python 3.12 "$runtime"
+fi
+uv pip install --python "$runtime/bin/python" -r requirements.txt
+"$runtime/bin/python" -m hush_voice --model base.en --download
+mkdir -p "$(dirname "$out")"
+work=$(mktemp -d "$(dirname "$out")/.hush-voice.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+app="$work/Hush Voice.app"
+res="$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$res/bin" "$res/hush_voice"
+cp bin/HushVoice "$app/Contents/MacOS/"
+cp bin/local-planner bin/hush "$res/bin/"
+cp hush_voice/*.py "$res/hush_voice/"
+printf %s "$runtime/bin/python" > "$res/python"
+printf %s "$PATH" > "$res/path"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Hush Voice</string>
+<key>CFBundleIdentifier</key><string>dev.hushdesktop.voice</string>
+<key>CFBundleExecutable</key><string>HushVoice</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>$version</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSMicrophoneUsageDescription</key><string>Transcribe your commands on this Mac while Talk is on.</string>
+</dict></plist>
+PLIST
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+mv -n "$app" "$out"
+[[ ! -e "$app" ]] || exit 1
+echo "$out"
