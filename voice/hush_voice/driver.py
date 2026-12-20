@@ -6,6 +6,7 @@ import os
 import re
 import signal
 import tempfile
+from .workflows import Workflows
 
 
 class Session:
@@ -151,6 +152,7 @@ def local_read(goal, apps):
 
 class Runner:
     def __init__(self, apps, planner=None, *, instant=False, factory=Session):
+        self.workflows = Workflows()
         self.apps, self.planner, self.instant = apps, planner, instant
         self.sessions, self.active, self.locks = {}, set(), {}
         self.factory, self.closing = factory, set()
@@ -170,8 +172,20 @@ class Runner:
 
     async def turn(self, job):
         direct = local_read(job.goal, self.apps) if self.instant else None
+        if (
+            job.workflow is None
+            and "\nCorrection:" not in job.goal
+            and job.goal.lower().startswith("run workflow ")
+        ):
+            job.workflow = self.workflows.load(
+                job.goal[13:].strip().rstrip(".!?").casefold()
+            )
+            if any(item["app"] not in self.apps for item in job.workflow):
+                raise ValueError("Workflow uses apps outside the allowed list")
         if job.pending:
             plan = job.pending
+        elif job.workflow:
+            plan = job.workflow[len(job.steps)]
         elif direct:
             plan = {"read": True, "app": direct}
         elif self.planner:
@@ -261,5 +275,10 @@ class Runner:
                 or evidence not in outline
             ):
                 return "paused", "Could not verify the result in a fresh read."
+            job.proof = {
+                **target,
+                "done": str(plan["done"])[:180],
+                "evidence": evidence,
+            }
             return "done", f"{str(plan['done'])[:180]} · {evidence[:100]}"
         return "working", f"{app} · {step or 'read'}"

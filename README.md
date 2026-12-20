@@ -13,6 +13,14 @@ That's fast enough to win one-minute bullet against a 2200 chess.com bot, to pla
 movement of the Moonlight Sonata at full tempo with every note on time, and to run ten agents on ten
 apps at once on one machine, all without anything coming to the front.
 
+## Voice and parallel tasks
+
+[Hush Voice](mac/) is an optional Mac menu bar app. Say “Hush, read Notes”
+and then “Hush, also read Mail”. Each task has its own history. Pause, edit
+or stop one while the other keeps going. Speech recognition runs locally.
+Choose a trusted planner for free-form requests or use local reads.
+The [command line runner](voice/) also accepts text and WAV files.
+
 ## How it compares
 
 Same window, same machine, one round of read, click, type, read

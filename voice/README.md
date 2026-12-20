@@ -49,3 +49,16 @@ Microphone input is opt-in. While listening, a local level detector keeps
 non-speech locally. A wake word filters transcripts, it does not authenticate
 the speaker. Check the text and approve proposed changes by hand. A protected
 press needs a second approval with the app's warning. Use /quit to disconnect.
+
+## Replay an agent's work
+
+After a task finishes, type `/save 2 report` to save task 2 as “report”.
+Say “run workflow report” to replay the actions locally. Each action still
+needs approval, and the last check needs fresh evidence. Editing the goal
+during replay returns the job to your planner. A saved workflow uses the
+same values. It cannot generalize dates, amounts or recipients.
+
+Use named controls. Temporary references and coordinates are rejected.
+Saving writes the step text and final evidence in plain text under
+`~/.config/hush/workflows/`. This may include typed values. Only save
+non-sensitive workflows. Existing names are never overwritten.

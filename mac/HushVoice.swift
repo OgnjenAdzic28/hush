@@ -1,0 +1,331 @@
+import AppKit
+import SwiftUI
+
+struct Job: Decodable, Identifiable {
+  let id: Int
+  let goal, state, note: String
+  let steps: Int
+  var active: Bool { !["stopped", "failed", "done"].contains(state) }
+  var color: Color { [.blue, .purple, .teal, .indigo, .orange][(id - 1) % 5] }
+}
+
+struct Update: Decodable {
+  let jobs: [Job]?
+  let error, transcript: String?
+  let ready, listening: Bool?
+}
+
+final class Channel {
+  private let process = Process()
+  private let input = Pipe()
+  private let output = Pipe()
+  private let errors = Pipe()
+  private var reader: Task<Void, Never>?
+  private var failures: Task<Void, Never>?
+
+  @MainActor
+  init(
+    _ command: String, _ args: [String], onLine: @escaping @MainActor (String) -> Void,
+    onExit: @escaping @MainActor (Int32) -> Void
+  ) throws {
+    let root = Bundle.main.resourceURL!
+    let path = try String(contentsOf: root.appendingPathComponent("path"), encoding: .utf8)
+    let target =
+      command == "python"
+      ? try String(contentsOf: root.appendingPathComponent("python"), encoding: .utf8) : command
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = [target] + args
+    process.currentDirectoryURL = root
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = errors
+    let env = ProcessInfo.processInfo.environment
+    var vars = env
+    vars["PATH"] =
+      root.path + "/bin:"
+      + path
+    vars["PYTHONNOUSERSITE"] = "1"
+    vars["PYTHONDONTWRITEBYTECODE"] = "1"
+    vars.removeValue(forKey: "PYTHONPATH")
+    process.environment = vars
+    try process.run()
+    reader = Task {
+      do {
+        for try await line in output.fileHandleForReading.bytes.lines { onLine(line) }
+      } catch { onLine(error.localizedDescription) }
+      await Task.detached { [process] in process.waitUntilExit() }.value
+      onExit(process.terminationStatus)
+    }
+    failures = Task {
+      do {
+        for try await line in errors.fileHandleForReading.bytes.lines
+        where !line.contains("[warning]") {
+          onLine(line)
+        }
+      } catch {}
+    }
+  }
+  func send(_ text: String) {
+    if process.isRunning {
+      try? input.fileHandleForWriting.write(contentsOf: Data((text + "\n").utf8))
+    }
+  }
+  func close() { try? input.fileHandleForWriting.close() }
+}
+
+@MainActor
+final class Desk: ObservableObject {
+  @Published var jobs: [Job] = []
+  @Published var line = ""
+  @Published var info = ""
+  @Published var ready = false
+  @Published var listening = false
+  @Published var busy = false
+  @Published var micBusy = false
+  @Published var connectBusy = false
+  @AppStorage("apps") var apps = ""
+  @AppStorage("agent") var agent = "Local reads"
+  @AppStorage("wake") var wake = "Hush"
+  private var runner: Channel?
+  private var mic: Channel?
+  private var connection: Channel?
+  private var epoch = 0
+  var allowed: [String] {
+    apps.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty }
+  }
+  var active: Int { jobs.filter(\.active).count }
+  func receive(_ text: String) {
+    guard let event = try? JSONDecoder().decode(Update.self, from: Data(text.utf8)) else {
+      info = String(text.prefix(240))
+      return
+    }
+    if let j = event.jobs { jobs = j }
+    if let e = event.error { info = e }
+    if event.ready == true {
+      ready = true
+      busy = false
+    }
+  }
+  func start() {
+    guard runner == nil, !allowed.isEmpty else { return }
+    info = ""
+    jobs = []
+    busy = true
+    let options =
+      allowed.flatMap { ["--allow", $0] }
+      + (agent == "Local reads" ? ["--instant"] : ["--agent", agent])
+    do {
+      runner = try Channel(
+        "python", ["-m", "hush_voice", "--json"] + options,
+        onLine: { [weak self] text in self?.receive(text) },
+        onExit: { [weak self] status in
+          self?.mute()
+          self?.ready = false
+          self?.busy = false
+          self?.runner = nil
+          if status != 0 && self?.info.isEmpty == true {
+            self?.info = "Task runner exited. Check your setup."
+          }
+        })
+    } catch {
+      busy = false
+      info = error.localizedDescription
+    }
+  }
+  func send(_ text: String) {
+    guard ready, !text.contains(where: { $0.isNewline }) else { return }
+    runner?.send(text)
+  }
+  func mute() {
+    epoch += 1
+    mic?.close()
+    mic = nil
+    listening = false
+    micBusy = false
+  }
+  func talk() {
+    guard ready else { return }
+    if mic != nil {
+      mute()
+      return
+    }
+    epoch += 1
+    let token = epoch
+    let phrase = wake.trimmingCharacters(in: .whitespaces)
+    micBusy = true
+    info = "Loading local speech recognition…"
+    do {
+      mic = try Channel(
+        "python", ["-m", "hush_voice", "--json", "--listen", "--dictate", "--model", "base.en"],
+        onLine: { [weak self] text in
+          guard let self, self.epoch == token else { return }
+          guard let update = try? JSONDecoder().decode(Update.self, from: Data(text.utf8)) else {
+            self.info = String(text.prefix(220))
+            return
+          }
+          if update.listening == true {
+            self.listening = true
+            self.micBusy = false
+            self.info = "Listening for “" + phrase + "”"
+          }
+          if let error = update.error { self.info = error }
+          if let spoken = update.transcript {
+            let parts = spoken.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2,
+              String(parts[0]).trimmingCharacters(in: .punctuationCharacters).lowercased()
+                == phrase.lowercased()
+            else { return }
+            self.info = spoken
+            self.send("/spoken " + String(parts[1]))
+          }
+        },
+        onExit: { [weak self] _ in
+          guard let self, self.epoch == token else { return }
+          self.mute()
+        })
+    } catch {
+      micBusy = false
+      info = error.localizedDescription
+    }
+  }
+  func stop() {
+    mute()
+    busy = true
+    ready = false
+    runner?.close()
+  }
+  func connect() {
+    guard !connectBusy, agent != "Local reads" else { return }
+    let bin = Bundle.main.resourceURL!.appendingPathComponent("bin/hush").path
+    let args =
+      ["mcp", "add"] + (agent == "codex" ? [] : ["--scope", "user"]) + ["hush-voice-local"]
+      + (agent == "gemini" ? [] : ["--"]) + [bin, "mcp"]
+    connectBusy = true
+    do {
+      connection = try Channel(
+        agent, args, onLine: { [weak self] text in self?.info = String(text.prefix(180)) },
+        onExit: { [weak self] rc in
+          self?.connectBusy = false
+          if rc == 0 { self?.info = "Connected. Start a new agent session." }
+        })
+      connection?.close()
+    } catch {
+      connectBusy = false
+      info = error.localizedDescription
+    }
+  }
+}
+
+struct DeskView: View {
+  @ObservedObject var desk: Desk
+  @State private var confirmConnect = false
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        Text("Hush").font(.title2.bold())
+        Spacer()
+        if desk.ready {
+          Button(action: desk.talk) {
+            Label(
+              desk.listening ? "Mute" : desk.micBusy ? "Cancel" : "Talk",
+              systemImage: desk.listening ? "waveform" : "mic")
+          }.disabled(desk.wake.isEmpty || desk.wake.contains(where: { $0.isWhitespace }))
+        }
+        Button("Quit") {
+          desk.stop()
+          NSApp.terminate(nil)
+        }
+      }
+      if !desk.ready {
+        Picker("Planner", selection: $desk.agent) {
+          ForEach(["Local reads", "codex", "claude", "gemini"], id: \.self) { Text($0) }
+        }
+        TextField("Allowed apps, separated by commas", text: $desk.apps)
+        TextField("Wake word", text: $desk.wake)
+        Text(
+          desk.agent == "Local reads"
+            ? "Experimental • Only exact read commands stay local."
+            : "Requests and app outlines go to your selected CLI. Its usage limits apply."
+        ).font(.caption).foregroundStyle(.secondary)
+        HStack {
+          Button("Start") { desk.start() }.disabled(desk.busy || desk.allowed.isEmpty)
+            .keyboardShortcut(.defaultAction)
+          if desk.agent != "Local reads" {
+            Button("Connect MCP…") { confirmConnect = true }.disabled(desk.connectBusy)
+          }
+        }.alert("Add Hush to " + desk.agent + "?", isPresented: $confirmConnect) {
+          Button("Add server") { desk.connect() }
+          Button("Cancel", role: .cancel) {}
+        } message: {
+          Text(
+            "This adds a user-wide hush-voice-local server. It offers all Hush tools, independent of the Voice app list. Only add it to a trusted client."
+          )
+        }
+      } else {
+        TextField("Give a task or change task 2, …", text: $desk.line).textFieldStyle(
+          .roundedBorder
+        ).onSubmit {
+          desk.send(desk.line)
+          desk.line = ""
+        }
+        if desk.jobs.isEmpty {
+          Text(
+            "Try “" + desk.wake + ", read " + (desk.allowed.first ?? "Notes")
+              + "”. Say “also” to start another job."
+          ).foregroundStyle(.secondary)
+        }
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(desk.jobs.reversed()) { j in row(j) }
+          }
+        }.frame(maxHeight: 340)
+        Divider()
+        HStack {
+          Text("\(desk.active) active").foregroundStyle(.secondary)
+          Spacer()
+          Button("Pause all") { desk.send("pause all") }
+          Button("Resume all") { desk.send("resume all") }
+          Button("Settings") { desk.stop() }.disabled(desk.active > 0)
+        }
+      }
+      if !desk.info.isEmpty { Text(desk.info).font(.caption).textSelection(.enabled) }
+    }.padding(16).frame(width: 420)
+  }
+  func row(_ j: Job) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      HStack {
+        Image(systemName: "cursorarrow").foregroundStyle(j.color)
+        Text("#\(j.id) · " + j.state.capitalized).bold()
+        Spacer()
+        if j.active {
+          if j.state == "review" {
+            Button("Approve") { desk.send("approve \(j.id)") }.disabled(j.note.isEmpty)
+          }
+          if j.state == "paused" {
+            Button("Resume") { desk.send("resume \(j.id)") }
+          } else {
+            Button("Pause") { desk.send("pause \(j.id)") }
+          }
+          Button("Edit") { desk.line = "change task \(j.id), " }
+          Button("Stop") { desk.send("stop \(j.id)") }
+        }
+      }
+      Text(j.goal).lineLimit(3)
+      if !j.note.isEmpty {
+        Text(j.note).font(.callout).textSelection(.enabled).fixedSize(
+          horizontal: false, vertical: true)
+      }
+      Divider()
+    }
+  }
+}
+
+@main struct HushVoice: App {
+  @StateObject private var desk = Desk()
+  var body: some Scene {
+    MenuBarExtra("Hush", systemImage: desk.listening ? "waveform.circle.fill" : "waveform.circle") {
+      DeskView(desk: desk)
+    }.menuBarExtraStyle(.window)
+  }
+}
