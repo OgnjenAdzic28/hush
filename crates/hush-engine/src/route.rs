@@ -122,6 +122,8 @@ pub(crate) fn route<'a, H: 'a>(
         Step::Menu { path } => Route::only(Op::Menu(path)),
         Step::Lane => Route::only(Op::Lane),
         Step::Unlane => Route::only(Op::Unlane),
+        Step::SelectText { r, text } => Route::only(Op::SelectText(&node(*r)?.handle, text)),
+        Step::Paste { r, text } => Route::only(Op::Paste(&node(*r)?.handle, text)),
         Step::Select { r } => Route::only(Op::Select(&node(*r)?.handle)),
         Step::Focus { r } => Route::only(Op::Focus(&node(*r)?.handle)),
         Step::Show { r } => Route::only(Op::ScrollIntoView(&node(*r)?.handle)),
@@ -142,6 +144,7 @@ pub(crate) fn route<'a, H: 'a>(
         }
         Step::Pick { .. }
         | Step::Wait { .. }
+        | Step::Hover { .. }
         | Step::Drag { .. }
         | Step::Keep { .. }
         | Step::Ask { .. } => {

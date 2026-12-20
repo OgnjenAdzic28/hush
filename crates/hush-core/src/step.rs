@@ -82,6 +82,17 @@ pub enum Step {
         r: Ref,
         option: String,
     },
+    SelectText {
+        r: Ref,
+        text: String,
+    },
+    Paste {
+        r: Ref,
+        text: String,
+    },
+    Hover {
+        target: Target,
+    },
     Select {
         r: Ref,
     },
@@ -135,7 +146,7 @@ pub const DEFAULT_ASK: Duration = Duration::from_secs(300);
 
 /// Syntax help for tool descriptions. Kept short: it rides on every request.
 pub const SYNTAX: &str = "click REF|X,Y · double REF · right REF · set REF VALUE · type [REF] TEXT · \
-key COMBO [xN] · menu A > B · pick REF OPTION · select REF · focus REF · \
+key COMBO [xN] · menu A > B · pick REF OPTION · hover REF|X,Y · select-text REF TEXT · paste REF TEXT (macOS) · select REF · focus REF · \
 scroll REF up|down|left|right [N] · show REF · drag REF|X,Y to REF|X,Y (to a ref: takes its place) · wait gone REF|REF|REF = V|text \"T\"|change [REF]|500ms [within 10s, up to 10m] · \
 ask [until COND] [within 5m] (hand the window to the user and wait till they switch to the app and back; tell them in chat what you need) · \
 keep NAME REF (then {NAME} in any later step, any app: the value never passes through you) · \
@@ -231,6 +242,23 @@ impl Step {
                 Step::Pick {
                     r,
                     option: text(option),
+                }
+            }
+            "hover" => {
+                let (target, end) = parser.target(rest)?;
+                expect_end(end)?;
+                Step::Hover { target }
+            }
+            verb @ ("select-text" | "paste") => {
+                let (r, raw) = parser.element_then_value(rest)?;
+                let value = text(raw);
+                if value.is_empty() {
+                    return Err("expected nonempty text".into());
+                }
+                if verb == "paste" {
+                    Step::Paste { r, text: value }
+                } else {
+                    Step::SelectText { r, text: value }
                 }
             }
             "select" => Step::Select {
@@ -347,6 +375,9 @@ impl Step {
                 format!("menu {}", parts.join(" > "))
             }
             Step::Pick { r, option } => format!("pick {} {}", name(*r), quote(option)),
+            Step::Hover { target: at } => format!("hover {}", target(at, name)),
+            Step::Paste { r, text } => format!("paste {} {}", name(*r), quote(text)),
+            Step::SelectText { r, text } => format!("select-text {} {}", name(*r), quote(text)),
             Step::Select { r } => format!("select {}", name(*r)),
             Step::Focus { r } => format!("focus {}", name(*r)),
             Step::Show { r } => format!("show {}", name(*r)),
@@ -1209,4 +1240,22 @@ mod tests {
         assert_eq!(typed("type \t\tunmatched\tdone\n"), "\t\tunmatched\tdone\n");
         assert_eq!(typed("type t3 \tnext"), "\tnext");
     }
+}
+
+#[test]
+fn pointer_and_text_steps_round_trip() {
+    for input in [
+        "hover b1",
+        "hover 25,60",
+        r#"select-text t1 "new york""#,
+        r#"paste t1 "東京""#,
+    ] {
+        let step = Step::parse(input).unwrap();
+        assert_eq!(
+            Step::parse(&step.write(&mut |r| r.to_string())).unwrap(),
+            step
+        );
+    }
+    assert!(Step::parse("hover b1 b2").is_err());
+    assert!(Step::parse("select-text t1 \"\"").is_err());
 }

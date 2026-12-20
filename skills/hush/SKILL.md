@@ -91,6 +91,8 @@ scrolling to find them. In a spreadsheet, name a cell by its address, even one o
 | `pick REF OPTION` | choose from a popup or combo box |
 | `select REF`, `focus REF`, `show REF` | select a row, focus a field, scroll it into view |
 | `scroll REF up\|down\|left\|right [N]` | scroll a list or page |
+| `hover REF` or `hover X,Y` | post a move without pressing. Use wait to check for delayed menus. Some apps only react to the real pointer |
+| `select-text REF TEXT`, `paste REF TEXT` | on Mac, select a unique passage or insert text at the selection without touching the clipboard |
 | `drag A to B` | refs or X,Y; dragging onto a ref takes its place in a list |
 | `wait REF`, `wait gone REF`, `wait text "T"` | wait for something to appear or go (default 5 s; add `within 30s` for longer) |
 | `ask [until COND] [within 5m]` | hand the window to the user (sign-in, captcha, 2FA, payment) and wait till they're done. First tell them in chat what you need and to switch to the app; Hush won't bring it forward |
