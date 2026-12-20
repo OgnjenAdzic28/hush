@@ -14,10 +14,17 @@ import time
 import uuid
 from pathlib import Path
 
+from check_voice import voice
+
 root = Path(tempfile.mkdtemp(prefix="hb-", dir="/tmp"))
 token = uuid.uuid4().hex[:8]
 hush = root / "hush"
-shutil.copy2(sys.argv[1], hush)
+source = (
+    Path(os.environ["VOICE_APP"]) / "Contents/Resources/bin/hush"
+    if os.environ.get("VOICE_APP")
+    else Path(sys.argv[1])
+)
+shutil.copy2(source, hush)
 env = dict(os.environ, TMPDIR=str(root))
 env.pop("HUSH_NO_DAEMON", None)
 env.pop("HUSH_SESSION", None)
@@ -89,6 +96,12 @@ def trial(name, action, check):
                 raise ValueError(reply[:260])
         wait_for(lambda: check(before, [state(p) for p in dirs], outcome))
         row = {"task": name, "ms": round(latency * 1000, 2), "passed": True}
+    except subprocess.TimeoutExpired as e:
+        row = {
+            "task": name,
+            "passed": False,
+            "reason": f"Command timed out after {e.timeout} seconds",
+        }
     except (subprocess.CalledProcessError, TimeoutError, ValueError) as e:
         row = {
             "task": name,
@@ -171,61 +184,6 @@ def suite(i):
         run("end-session", session=app)
 
 
-def voice():
-    phrase = "Read the first window. Also read the second window."
-    aiff = root / "pair.aiff"
-    wav = root / "pair.wav"
-    subprocess.run(
-        ["say", "-v", "Samantha", "-o", aiff, phrase], check=True, timeout=10
-    )
-    subprocess.run(
-        ["ffmpeg", "-loglevel", "error", "-i", aiff, "-ar", "16000", "-ac", "1", wav],
-        check=True,
-        timeout=10,
-    )
-    result = subprocess.run(
-        [
-            os.environ["VOICE_PYTHON"],
-            "-m",
-            "hush_voice",
-            "--json",
-            "--wav",
-            wav,
-            "--planner",
-            Path(__file__).resolve().with_name("planner.py"),
-            "--allow",
-            a,
-            "--allow",
-            b,
-        ],
-        check=False,
-        cwd="voice",
-        env=dict(
-            env,
-            PATH=str(root) + os.pathsep + env["PATH"],
-            HF_HUB_OFFLINE="1",
-            PYTHONDONTWRITEBYTECODE="1",
-        ),
-        capture_output=True,
-        text=True,
-        timeout=65,
-    )
-    print(result.stdout, flush=True)
-    if result.returncode:
-        raise RuntimeError(result.stderr)
-    events = [json.loads(line) for line in result.stdout.splitlines()]
-    jobs = events[-1]["jobs"]
-    if [(j["id"], j["state"]) for j in jobs] != [(1, "done"), (2, "done")] or [
-        j["note"] for j in jobs
-    ] != ["Read window · First target", "Read window · Second target"]:
-        raise RuntimeError("Both tasks must independently verify their target")
-    if not any(
-        [j["state"] for j in e.get("jobs", [])] == ["working", "working"]
-        for e in events
-    ):
-        raise RuntimeError("Tasks never ran together")
-
-
 def interrupted(*_):
     raise KeyboardInterrupt
 
@@ -247,8 +205,8 @@ try:
     a = start("BenchA" + token)
     b = start("BenchB" + token)
     start_sample = [state(p) for p in dirs]
-    if os.environ.get("VOICE_PYTHON"):
-        voice()
+    if os.environ.get("VOICE_PYTHON") or os.environ.get("VOICE_APP"):
+        voice(root, env, a, b, lambda: state(dirs[0])["name"])
     elif "--voice-only" in sys.argv[2:]:
         raise ValueError("Set VOICE_PYTHON to a Python with voice dependencies")
     if "--voice-only" not in sys.argv[2:]:
@@ -273,15 +231,16 @@ try:
         )
     )
     passed = [r["ms"] for r in rows if r["passed"]]
-    print(
-        json.dumps(
-            {
-                "passed": len(passed),
-                "attempts": len(rows),
-                "median_ms": statistics.median(passed) if passed else None,
-            }
+    if rows:
+        print(
+            json.dumps(
+                {
+                    "passed": len(passed),
+                    "attempts": len(rows),
+                    "median_ms": statistics.median(passed) if passed else None,
+                }
+            )
         )
-    )
     if any(
         y[k] != x[k]
         for x, y in zip(start_sample, last)
@@ -303,15 +262,22 @@ finally:
         except subprocess.TimeoutExpired:
             host.kill()
             host.wait()
-    for path in dirs:
-        if (path / "state.json").exists():
-            pid = json.loads((path / "state.json").read_text())["pid"]
-            wait_for(
-                lambda pid=pid: (
-                    subprocess.run(
-                        ["ps", "-p", str(pid)], check=False, capture_output=True
-                    ).returncode
-                    != 0
+    original_error = sys.exc_info()[1]
+    try:
+        for path in dirs:
+            if (path / "state.json").exists():
+                pid = json.loads((path / "state.json").read_text())["pid"]
+                wait_for(
+                    lambda pid=pid: (
+                        subprocess.run(
+                            ["ps", "-p", str(pid)], check=False, capture_output=True
+                        ).returncode
+                        != 0
+                    )
                 )
-            )
-    shutil.rmtree(root)
+    except TimeoutError as exc:
+        print(f"Fixture shutdown delayed: {exc}", file=sys.stderr)
+        if original_error is None:
+            raise
+    finally:
+        shutil.rmtree(root)
