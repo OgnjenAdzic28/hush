@@ -26,7 +26,7 @@ enum H {
     Message,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct World {
     saved: bool,
     name: String,
@@ -85,6 +85,7 @@ struct World {
     menu_late: u32,
 }
 
+#[derive(Clone)]
 struct Fake {
     world: RefCell<World>,
 }
@@ -1711,4 +1712,24 @@ fn focusing_on_an_element_shows_its_whole_text() {
     let focused = engine.observe("Editor", part).unwrap();
     assert!(focused.contains(long.trim()), "{focused}");
     assert!(focused.contains("t1 "), "the same ref: {focused}");
+}
+
+#[test]
+fn test_reuses_its_shells_window_but_does_not_release_it_to_other_agents() {
+    use std::sync::Arc;
+    let leases = Arc::new(crate::Leases::default());
+    let platform = Fake::new();
+    let mut shell = Engine::new(platform.clone());
+    shell.share_windows(leases.holder("shell"));
+    shell.claim(&app(), &window()).unwrap();
+    shell.idle();
+    let mut test = shell.for_test();
+    test.claim(&app(), &window()).unwrap();
+    test.idle();
+    drop(test);
+    let mut other = Engine::new(platform);
+    other.share_windows(leases.holder("other"));
+    assert!(other.claim(&app(), &window()).is_err());
+    drop(shell);
+    other.claim(&app(), &window()).unwrap();
 }
