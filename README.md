@@ -15,7 +15,7 @@ apps at once on one machine, all without anything coming to the front.
 
 ## Voice and parallel tasks
 
-[Hush Voice](mac/) is an optional Mac menu bar app. Say “Hush, read Notes”
+[Hush Voice](mac/#install-the-release) is a separate download for the Mac menu bar. Say “Hush, read Notes”
 and then “Hush, also read Mail”. Each task has its own history. Pause, edit
 or stop one while the other keeps going. Speech recognition runs locally.
 Choose a trusted planner for free-form requests or use local reads.

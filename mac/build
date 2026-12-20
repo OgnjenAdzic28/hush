@@ -1,46 +1,44 @@
 #!/bin/bash
-# Build a local app without changing the user's agents, permissions or login items.
+# Developers build from source. CI packages the same installer with universal binaries.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-out=${1:-"$PWD/target/Hush Voice.app"}
-if [[ -e "$out" ]]; then echo "Choose an unused output path: $out" >&2; exit 1; fi
-runtime="$HOME/Library/Application Support/Hush Voice/runtime"
-if [[ ! -x "$runtime/bin/python" ]]; then
-    scripts/quiet uv venv --python 3.12 "$runtime"
-fi
-scripts/quiet uv pip install --python "$runtime/bin/python" -r voice/requirements.txt
-(cd voice && ../scripts/quiet "$runtime/bin/python" -m hush_voice --model base.en --download)
-scripts/quiet cargo build -p hush
-target=$(scripts/quiet sh -c 'echo "$CARGO_TARGET_DIR"')
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-app="$work/Hush Voice.app"
-res="$app/Contents/Resources"
-mkdir -p "$app/Contents/MacOS" "$res/bin"
-scripts/quiet swiftc -parse-as-library mac/HushVoice.swift -o "$app/Contents/MacOS/HushVoice"
-scripts/quiet swiftc -parse-as-library mac/LocalPlanner.swift -o "$res/bin/local-planner"
-codesign --force --sign - "$res/bin/local-planner"
-cp "$target/debug/hush" "$res/bin/hush"
-mkdir "$res/hush_voice"
-cp voice/hush_voice/*.py "$res/hush_voice/"
-printf %s "$runtime/bin/python" > "$res/python"
-printf %s "$PATH" > "$res/path"
-cat > "$app/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>CFBundleName</key><string>Hush Voice</string>
-<key>CFBundleIdentifier</key><string>dev.hushdesktop.voice</string>
-<key>CFBundleExecutable</key><string>HushVoice</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.1</string>
-<key>LSUIElement</key><true/>
-<key>LSMinimumSystemVersion</key><string>15.0</string>
-<key>NSMicrophoneUsageDescription</key><string>Transcribe your commands on this Mac while Talk is on.</string>
-</dict></plist>
-PLIST
-codesign --force --sign - "$app"
-codesign --verify --deep --strict "$app"
-mkdir -p "$(dirname "$out")"
-mv "$app" "$out"
-echo "$out"
+stage="$work/hush-voice"
+mkdir -p "$stage/bin" "$stage/hush_voice"
+cp mac/install voice/requirements.txt "$stage/"
+cp voice/hush_voice/*.py "$stage/hush_voice/"
+
+compile() {
+    if [[ ${package:-} ]]; then
+        for arch in arm64 x86_64; do
+            scripts/quiet swiftc -target "$arch-apple-macosx15.0" -parse-as-library "$1" -o "$work/$arch"
+        done
+        lipo -create "$work/arm64" "$work/x86_64" -output "$stage/bin/$2"
+        codesign --force --sign - "$stage/bin/$2"
+    else
+        scripts/quiet swiftc -parse-as-library "$1" -o "$stage/bin/$2"
+    fi
+}
+
+package=
+if [[ ${1:-} == --package ]]; then
+    package=${3:?Usage: mac/build --package universal-hush output.tar.gz}
+    cp "$2" "$stage/bin/hush"
+else
+    scripts/quiet cargo build --locked -p hush
+    target=$(scripts/quiet sh -c 'echo "$CARGO_TARGET_DIR"')
+    cp "$target/debug/hush" "$stage/bin/hush"
+fi
+compile mac/HushVoice.swift HushVoice
+compile mac/LocalPlanner.swift local-planner
+
+if [[ $package ]]; then
+    for binary in "$stage"/bin/*; do
+        lipo "$binary" -verify_arch arm64 x86_64
+        codesign --verify --strict "$binary"
+    done
+    COPYFILE_DISABLE=1 tar -czf "$package" -C "$work" hush-voice
+else
+    scripts/quiet "$stage/install" "${1:-$PWD/target/Hush Voice.app}"
+fi

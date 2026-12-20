@@ -1,10 +1,42 @@
 # Hush Voice for macOS
 
+The optional menu bar app runs on macOS 15 or later. The standard Hush installer
+installs the CLI and MCP server. Use the separate Voice download below for the app.
+It includes its own Hush binary.
+
+## Install the release
+
+Install [uv](https://docs.astral.sh/uv/) first. If you use Homebrew, run
+`brew install uv`. Then run this in Terminal from an empty directory.
+
+```sh
+(
+  set -e
+  asset=hush-voice-macos.tar.gz
+  base=https://github.com/OgnjenAdzic28/hush/releases/latest/download
+  curl -fSLO "$base/$asset"
+  curl -fSLO "$base/$asset.sha256"
+  shasum -a 256 -c "$asset.sha256"
+  tar -xzf "$asset"
+  ./hush-voice/install
+)
+```
+
+The installer creates `~/Applications/Hush Voice.app`, sets up Python 3.12
+and downloads the English Whisper model. It signs the app locally. The app
+uses paths on this Mac, so run the installer on each Mac where you want it.
+It won't replace an existing app. Quit Voice and move the old app aside before
+updating, or pass a different output path to `./hush-voice/install`.
+
+## Build from source
+
 Run `mac/build` from a checkout on macOS 15 or later with a macOS 26 or newer SDK, Rust and
 uv. It downloads the English speech model, sets up a Python environment in
 Application Support and builds a local ad hoc signed app in target. Give
 the script an unused absolute output path to keep the app elsewhere.
 It depends on this Mac's runtime, CLI paths and model cache.
+
+## Get started
 
 1. Launch Hush Voice and choose its waveform in the menu bar.
 2. Enter the apps you want to work with, for example Notes, Mail. Start in
