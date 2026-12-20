@@ -90,6 +90,7 @@ final class Desk: ObservableObject {
   @Published var connectBusy = false
   @AppStorage("apps") var apps = ""
   @AppStorage("agent") var agent = "Local reads"
+  @AppStorage("plannerPath") var plannerPath = ""
   @AppStorage("wake") var wake = "Hush"
   private var runner: Channel?
   private var mic: Channel?
@@ -98,6 +99,29 @@ final class Desk: ObservableObject {
   var allowed: [String] {
     apps.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
       .filter { !$0.isEmpty }
+  }
+  var cli: Bool { ["codex", "claude", "gemini"].contains(agent) }
+  var planner: [String] {
+    switch agent {
+    case "Local reads": return ["--instant"]
+    case "On this Mac":
+      return [
+        "--planner", Bundle.main.resourceURL!.appendingPathComponent("bin/local-planner").path,
+      ]
+    case "Custom": return ["--planner", plannerPath]
+    default: return ["--agent", agent]
+    }
+  }
+  var explanation: String {
+    switch agent {
+    case "Local reads": return "Experimental • Only exact read commands stay local."
+    case "On this Mac":
+      return
+        "Apple Intelligence • Ask questions or propose clicks and field edits. Each change needs review."
+    case "Custom":
+      return "Use a trusted Hush planner executable. It receives requests and app text."
+    default: return "Requests and app outlines go to your selected CLI. Its usage limits apply."
+    }
   }
   var active: Int { jobs.filter(\.active).count }
   func receive(_ text: String) {
@@ -120,7 +144,7 @@ final class Desk: ObservableObject {
     busy = true
     let options =
       allowed.flatMap { ["--allow", $0] }
-      + (agent == "Local reads" ? ["--instant"] : ["--agent", agent])
+      + planner
     do {
       runner = try Channel(
         "python", ["-m", "hush_voice", "--json"] + options,
@@ -204,7 +228,7 @@ final class Desk: ObservableObject {
     runner?.close()
   }
   func connect() {
-    guard !connectBusy, agent != "Local reads" else { return }
+    guard !connectBusy, cli else { return }
     let bin = Bundle.main.resourceURL!.appendingPathComponent("bin/hush").path
     let args =
       ["mcp", "add"] + (agent == "codex" ? [] : ["--scope", "user"]) + ["hush-voice-local"]
@@ -247,19 +271,23 @@ struct DeskView: View {
       }
       if !desk.ready {
         Picker("Planner", selection: $desk.agent) {
-          ForEach(["Local reads", "codex", "claude", "gemini"], id: \.self) { Text($0) }
+          ForEach(
+            ["Local reads", "On this Mac", "codex", "claude", "gemini", "Custom"], id: \.self
+          ) { Text($0) }
         }
         TextField("Allowed apps, separated by commas", text: $desk.apps)
         TextField("Wake word", text: $desk.wake)
-        Text(
-          desk.agent == "Local reads"
-            ? "Experimental • Only exact read commands stay local."
-            : "Requests and app outlines go to your selected CLI. Its usage limits apply."
-        ).font(.caption).foregroundStyle(.secondary)
+        if desk.agent == "Custom" {
+          TextField("Absolute path to executable", text: $desk.plannerPath)
+        }
+        Text(desk.explanation).font(.caption).foregroundStyle(.secondary)
         HStack {
-          Button("Start") { desk.start() }.disabled(desk.busy || desk.allowed.isEmpty)
-            .keyboardShortcut(.defaultAction)
-          if desk.agent != "Local reads" {
+          Button("Start") { desk.start() }.disabled(
+            desk.busy || desk.allowed.isEmpty
+              || (desk.agent == "Custom" && !desk.plannerPath.hasPrefix("/"))
+          )
+          .keyboardShortcut(.defaultAction)
+          if desk.cli {
             Button("Connect MCP…") { confirmConnect = true }.disabled(desk.connectBusy)
           }
         }.alert("Add Hush to " + desk.agent + "?", isPresented: $confirmConnect) {
