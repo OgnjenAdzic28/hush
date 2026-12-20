@@ -210,3 +210,29 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             'type field "Amount" "1,000"',
         ]:
             self.assertFalse(unstable(step), step)
+
+    async def test_all_edited_fields_must_still_match_after_planning(self):
+        from unittest.mock import AsyncMock
+
+        name = 't1 field "Name" = "Ada"'
+        price = 't2 field "Amount" = "10"'
+        for i, current in enumerate(
+            [
+                name + "\n  " + price,
+                name.replace("Ada", "Bob") + "\n" + price,
+                name + "\n" + price.replace("10", "100"),
+            ],
+            1,
+        ):
+            self.devices[i].call = AsyncMock(return_value=current)
+            self.plans.append(
+                {
+                    "app": "Notes",
+                    "done": "Edited",
+                    "evidence": price,
+                    "verified_fields": [name, price],
+                }
+            )
+            self.send("Update both fields")
+            await self.settle(i)
+            self.assertEqual(self.jobs[i].state, "done" if i == 1 else "paused")

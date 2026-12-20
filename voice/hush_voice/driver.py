@@ -269,6 +269,24 @@ class Runner:
             return "done", outline[:350]
         if "done" in plan:
             evidence = plan.get("evidence")
+            fields = plan.get("verified_fields")
+            if fields is not None:
+                # A later edit may have reset an earlier field. Recheck the
+                # entire set in one fresh observation, including during replay.
+                lines = [line.strip() for line in outline.splitlines()]
+                if (
+                    not isinstance(fields, list)
+                    or not fields
+                    or evidence not in fields
+                    or any(
+                        not isinstance(f, str) or not f.strip() or lines.count(f) != 1
+                        for f in fields
+                    )
+                ):
+                    return (
+                        "paused",
+                        "Some edited fields changed. Check them before continuing.",
+                    )
             if (
                 not isinstance(evidence, str)
                 or not evidence.strip()
@@ -280,5 +298,7 @@ class Runner:
                 "done": str(plan["done"])[:180],
                 "evidence": evidence,
             }
+            if fields is not None:
+                job.proof["verified_fields"] = fields
             return "done", f"{str(plan['done'])[:180]} · {evidence[:100]}"
         return "working", f"{app} · {step or 'read'}"
