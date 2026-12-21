@@ -113,8 +113,10 @@ class EarlyReview(unittest.IsolatedAsyncioTestCase):
                 stream.push(frame)
             await asyncio.wait_for(events.get(), 2)
             self.assertFalse(previews)
-            for _ in range(4):
+            for _ in range(6):
                 stream.push(quiet)
+            self.assertFalse(previews, "A quarter-second hesitation is still mid-sentence")
+            stream.push(quiet)
             self.assertEqual(previews, ["Click Save."])
             for frame in [loud] * 5 + [quiet] * 2:
                 stream.push(frame)
