@@ -1,0 +1,55 @@
+name: Mac distribution
+on:
+  pull_request:
+    paths:
+      - "Formula/hush.rb"
+      - "distribution/**"
+      - ".github/workflows/distribution.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Submit the verified GitHub release bundle to the official MCP Registry
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reproduce the registered bundle and test the MCP handshake
+        run: |
+          version=$(jq -r .version distribution/server.json)
+          curl -fsSL "https://github.com/OgnjenAdzic28/hush/releases/download/v$version/hush-macos.tar.gz" -o mac.tar.gz
+          python3 distribution/bundle.py mac.tar.gz hush-macos.mcpb
+          unzip -q hush-macos.mcpb -d 'Claude extension'
+          python3 distribution/smoke.py 'Claude extension'
+
+  registry:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'OgnjenAdzic28/hush'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify public bytes and submit the listing
+        run: |
+          curl -fsSL "$(jq -r '.packages[0].identifier' distribution/server.json)" -o bundle.mcpb
+          echo "$(jq -r '.packages[0].fileSha256' distribution/server.json)  bundle.mcpb" | sha256sum -c -
+          curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.41/mcp-publisher_linux_amd64.tar.gz -o publisher.tgz
+          echo "19c312e8ca959461cdcd66dd64439a0cbfba0ba0ad546faf9ab2b69d66955821  publisher.tgz" | sha256sum -c -
+          tar -xzf publisher.tgz mcp-publisher
+          ./mcp-publisher validate distribution/server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish distribution/server.json
