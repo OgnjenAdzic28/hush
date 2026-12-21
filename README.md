@@ -122,28 +122,6 @@ millisecond off schedule at the median.
 
 ## Install
 
-**Claude Desktop on Mac** (macOS 15 or later)
-
-[Download the extension](https://github.com/OgnjenAdzic28/hush/releases/download/v0.7.0/hush-macos.mcpb),
-open it in Claude Desktop and confirm the installation. The extension includes
-the MCP server. It can read and control your apps, so review the tools and
-grant permissions only to a host you trust.
-
-**Homebrew** (Mac or Linux)
-
-```sh
-brew install ognjenadzic28/tap/hush
-```
-
-This installs the CLI and MCP server. Run `hush --version` to check the install.
-For agent skills and permission checks, see what `hush setup` changes below.
-
-**Cursor and VS Code**
-
-Once `hush --version` works, restart your editor and [choose your editor](https://hushdesktop.pages.dev/#install).
-Confirm the server runs `hush mcp`. If the editor can’t find the command, use
-the full path from `command -v hush` in its MCP settings.
-
 **Hush with Voice** (macOS 15 or later)
 
 Paste this into Terminal to install the menu bar app, local speech model,
@@ -162,7 +140,7 @@ Open **Hush Voice** in your home folder’s Applications folder.
 curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh
 ```
 
-Both `curl` commands put `hush` in `~/.local/bin` and run `hush setup`, which asks macOS for
+Both commands put `hush` in `~/.local/bin` and run `hush setup`, which asks macOS for
 **Accessibility** and **Screen Recording** for your terminal and installs the Hush skill for
 Claude Code and in `~/.agents/skills`, the shared folder Codex, Cursor, Amp, Cline and most other
 agents read (plus a rule that lets Codex run `hush` outside its sandbox). Then ask your agent to do
