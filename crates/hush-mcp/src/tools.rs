@@ -46,6 +46,7 @@ pub(crate) fn list() -> Value {
                     "window": {"type": "string", "description": "Part of a window title (default: main window)"},
                     "focus": {"type": "string", "description": "A ref: show only this part, unfolded"},
                     "full": {"type": "boolean", "description": "The whole outline instead of changes"},
+                    "native": {"type": "boolean", "description": "Running app only, skip pixel labels"},
                     "menus": {"type": "boolean", "description": "Instead: every menu command with its shortcut"}
                 },
                 "required": ["app"]
@@ -157,7 +158,12 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                 focus: reference("focus")?,
                 full: args.get("full").and_then(Value::as_bool).unwrap_or(false),
             };
-            text(engine.observe(app()?, options).map_err(|e| e.to_string())?)
+            let outline = if args.get("native").and_then(Value::as_bool) == Some(true) {
+                engine.observe_native(app()?, options)
+            } else {
+                engine.observe(app()?, options)
+            };
+            text(outline.map_err(|e| e.to_string())?)
         }
         "act" => {
             let steps = strings(args, "steps")?;

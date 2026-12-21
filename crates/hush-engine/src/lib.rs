@@ -110,8 +110,21 @@ impl<P: Platform> Engine<P> {
         app: &AppInfo,
         window: &WindowInfo,
     ) -> Result<hush_core::Snapshot<P::Handle>> {
+        self.read_mode(app, window, false)
+    }
+
+    fn read_mode(
+        &mut self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        native: bool,
+    ) -> Result<hush_core::Snapshot<P::Handle>> {
         let events = self.platform.activity(app).events;
-        let snapshot = self.platform.read(app, window)?;
+        let snapshot = if native {
+            self.platform.read_native(app, window)?
+        } else {
+            self.platform.read(app, window)?
+        };
         self.read_at
             .insert(key(app, window), (events, std::time::Instant::now()));
         Ok(snapshot)
@@ -202,7 +215,25 @@ impl<P: Platform> Engine<P> {
     /// An installed app that isn't running, named exactly, is started in
     /// the background first.
     pub fn observe(&mut self, app: &str, options: ObserveOptions<'_>) -> Result<String> {
-        let started = self.start_if_needed(app)?;
+        self.observe_mode(app, options, false)
+    }
+
+    /// Inspect a running app through Accessibility alone, without launching it.
+    pub fn observe_native(&mut self, app: &str, options: ObserveOptions<'_>) -> Result<String> {
+        self.observe_mode(app, options, true)
+    }
+
+    fn observe_mode(
+        &mut self,
+        app: &str,
+        options: ObserveOptions<'_>,
+        native: bool,
+    ) -> Result<String> {
+        let started = if native {
+            None
+        } else {
+            self.start_if_needed(app)?
+        };
         let note = started.map(|app| format!("# started {} in the background\n", app.name));
         let (app, window, front) = match (self.target_noting(app, options.window), &note) {
             // Started, but no window yet (some apps open none): say so, so
@@ -213,7 +244,7 @@ impl<P: Platform> Engine<P> {
             (target, _) => target?,
         };
         self.worked_in.insert(app.pid.unwrap_or(0), window.id);
-        let snapshot = self.read_noting(&app, &window)?;
+        let snapshot = self.read_mode(&app, &window, native)?;
         // With a window shown whole, the app's other windows are named. An
         // agent that saw only LibreOffice's Welcome dialog spent fifteen
         // turns in File > Open on a workbook that was open behind it.

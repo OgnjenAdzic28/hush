@@ -91,6 +91,11 @@ pub trait Platform {
 
     fn read(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<Self::Handle>>;
 
+    /// Read native controls without adding labels inferred from window pixels.
+    fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<Self::Handle>> {
+        self.read(app, window)
+    }
+
     /// Accessibility event counts for the app. Watching starts on the first
     /// call and continues for the life of the platform.
     fn activity(&self, app: &AppInfo) -> Activity;
@@ -202,6 +207,9 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
     }
     fn read(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<Self::Handle>> {
         (**self).read(app, window)
+    }
+    fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<Self::Handle>> {
+        (**self).read_native(app, window)
     }
     fn activity(&self, app: &AppInfo) -> Activity {
         (**self).activity(app)

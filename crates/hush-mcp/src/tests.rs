@@ -63,6 +63,12 @@ impl Platform for One {
         ))
     }
 
+    fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<u8>> {
+        let mut result = self.read(app, window)?;
+        result.nodes[1].name = "Native only".into();
+        Ok(result)
+    }
+
     fn activity(&self, _app: &AppInfo) -> Activity {
         Activity::default()
     }
@@ -203,4 +209,16 @@ fn unknown_methods_and_bad_json_are_protocol_errors() {
         crate::handle(&mut engine, "{not json").unwrap()["error"]["code"],
         -32700
     );
+}
+
+#[test]
+fn native_observation_is_scoped_to_one_request() {
+    let replies = exchange(&[
+        call(1, "observe", json!({"app": "Notes", "native": true})),
+        call(2, "observe", json!({"app": "Notes", "full": true})),
+    ]);
+    let text = |i: usize| replies[i]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text(0).contains("Native only"));
+    assert!(text(1).contains("New"));
+    assert!(!text(1).contains("Native only"));
 }
