@@ -26,7 +26,7 @@ const MIN_AREA: f64 = 200.0 * 100.0;
 
 /// `snapshot` with handles wrapped, plus the labels read from the pixels
 /// when its accessibility tree is too thin to describe the window.
-pub(crate) fn with_pixels(snapshot: Snapshot<Element>, window: &WindowInfo) -> Snapshot<Handle> {
+pub(crate) fn wrap(snapshot: Snapshot<Element>, pixels: Option<&WindowInfo>) -> Snapshot<Handle> {
     let Snapshot {
         app,
         window: info,
@@ -48,6 +48,9 @@ pub(crate) fn with_pixels(snapshot: Snapshot<Element>, window: &WindowInfo) -> S
             unread: n.unread,
         })
         .collect();
+    let Some(window) = pixels else {
+        return Snapshot::new(app, info, nodes, menus);
+    };
     // Unnamed containers say nothing: FilmCraft's 141 elements are 135
     // empty groups and 6 that name something.
     let meaningful = nodes

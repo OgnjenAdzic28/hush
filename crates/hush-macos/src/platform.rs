@@ -318,6 +318,46 @@ impl MacPlatform {
         let pid = app.pid.map_or(0, |p| p as i32);
         Arc::clone(lock(&self.acting).entry(pid).or_default())
     }
+
+    fn read_window(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        pixels: bool,
+    ) -> Result<Snapshot<Handle>> {
+        let element = self.window_element(app, window)?;
+        if let Some(pid) = app.pid {
+            self.watcher.watch(pid as i32);
+        }
+        let menus = read::menu_titles(&Self::app_element(app)?);
+        let snapshot = self
+            .read_with_page(app, window, &element, menus)
+            .map_err(|_| not_responding(app))?;
+        // A window that just closed still answers for a moment, as an
+        // element with no role and nothing in it. GnuCash's Reconcile dialog
+        // read that way after its OK, and the agent was told its pixels
+        // couldn't be read instead of that the window was gone.
+        let is_window = snapshot
+            .nodes
+            .first()
+            .is_some_and(|root| root.role == Role::Window);
+        // GTK hides a dialog it is done with instead of destroying it, so
+        // the server still lists it: an element with no role and nothing in
+        // it, for a window that isn't on any screen, is gone too. GnuCash's
+        // "Save changes" dialog read that way after its answer.
+        let empty = snapshot.nodes.len() <= 1
+            && snapshot
+                .nodes
+                .first()
+                .is_none_or(|root| root.role == Role::Other);
+        if (!is_window && !on_server(window, crate::server::Which::All))
+            || (empty && !on_server(window, crate::server::Which::OnScreen))
+        {
+            lock(&self.windows).remove(&window.id);
+            return Err(Error::Stale(format!("window \"{}\" is gone", window.title)));
+        }
+        Ok(seen::wrap(snapshot, pixels.then_some(window)))
+    }
 }
 
 impl Drop for MacPlatform {
@@ -413,38 +453,11 @@ impl Platform for MacPlatform {
     }
 
     fn read(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<Handle>> {
-        let element = self.window_element(app, window)?;
-        if let Some(pid) = app.pid {
-            self.watcher.watch(pid as i32);
-        }
-        let menus = read::menu_titles(&Self::app_element(app)?);
-        let snapshot = self
-            .read_with_page(app, window, &element, menus)
-            .map_err(|_| not_responding(app))?;
-        // A window that just closed still answers for a moment, as an
-        // element with no role and nothing in it. GnuCash's Reconcile dialog
-        // read that way after its OK, and the agent was told its pixels
-        // couldn't be read instead of that the window was gone.
-        let is_window = snapshot
-            .nodes
-            .first()
-            .is_some_and(|root| root.role == Role::Window);
-        // GTK hides a dialog it is done with instead of destroying it, so
-        // the server still lists it: an element with no role and nothing in
-        // it, for a window that isn't on any screen, is gone too. GnuCash's
-        // "Save changes" dialog read that way after its answer.
-        let empty = snapshot.nodes.len() <= 1
-            && snapshot
-                .nodes
-                .first()
-                .is_none_or(|root| root.role == Role::Other);
-        if (!is_window && !on_server(window, crate::server::Which::All))
-            || (empty && !on_server(window, crate::server::Which::OnScreen))
-        {
-            lock(&self.windows).remove(&window.id);
-            return Err(Error::Stale(format!("window \"{}\" is gone", window.title)));
-        }
-        Ok(seen::with_pixels(snapshot, window))
+        self.read_window(app, window, true)
+    }
+
+    fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<Handle>> {
+        self.read_window(app, window, false)
     }
 
     fn activity(&self, app: &AppInfo) -> Activity {
