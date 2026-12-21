@@ -67,8 +67,9 @@ It depends on this Mac's runtime, CLI paths and model cache.
 4. For free-form tasks, finish or stop active jobs and open Settings.
    For local questions, clicks and field edits, choose **On this Mac**.
    It requires macOS 26 or later with Apple Intelligence already available.
-   With one allowed app, a simple “click Save” matches the visible button
-   locally. You can correct yourself in one breath. You still review the click.
+   With one running allowed app, “click Save” can appear for review as you
+   pause. Keep speaking to correct it before approval. Finish speaking
+   before you approve, since an approved click can happen immediately.
    Name one allowed app per task. The planner sees the first 3,600 characters
    of its latest outline. Read the proposed action before approving.
    For other tasks choose an installed CLI or a trusted Custom executable. The planner gets your request and recent app

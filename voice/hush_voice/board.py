@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 
 from .conversation import follow_up
+from .buttons import button_request
 
 NUMBER = dict(
     zip(
@@ -28,6 +29,8 @@ class Job:
     confirmation: bool = False
     task: asyncio.Task | None = None
     acted: bool = False
+    dispatching: bool = False
+    withdrawn: bool = False
     steps: list = field(default_factory=list)
     proof: dict | None = None
     workflow: list | None = None
@@ -120,11 +123,46 @@ class Board:
         self.slots = asyncio.Semaphore(workers)
         self.jobs = {}
         self.serial = 0
+        self.preview: tuple[str, Job] | None = None
+
+    def preview_button(self, text):
+        """Only the single-app, local, manually reviewed button path may start early."""
+        if self.preview:
+            _, job = self.preview
+            if job.revision == 0 and not (job.acted or job.dispatching):
+                job.withdrawn = True
+                if job.state not in TERMINAL | {"stopping"}:
+                    self.submit(f"stop {job.id}")
+                if not job.task:
+                    self.jobs.pop(job.id, None)
+            self.preview = None
+            self.status()
+        if not text or not self.runner.buttons or not button_request(text):
+            return
+        if split_goals(text) != [text]:
+            return
+        self.submit(text, provisional=True)
+
+    def finish_speech(self, text):
+        if self.preview and self.preview[0] == text:
+            # Keep any manual edits or decisions made while the mic was open.
+            self.preview = None
+            self.status()
+            return
+        self.preview_button("")
+        self.submit(text, spoken=True)
 
     def status(self):
-        self.emit({"jobs": [j.describe() for j in self.jobs.values()]})
+        jobs = []
+        for job in self.jobs.values():
+            if job.withdrawn:
+                continue
+            if self.preview and self.preview[1] is job and job.state not in {"review", "done"}:
+                continue
+            jobs.append(job.describe())
+        self.emit({"jobs": jobs})
 
-    def submit(self, text, *, spoken=False):
+    def submit(self, text, *, spoken=False, provisional=False):
         if text.startswith("/save "):
             parts = text.split(maxsplit=2)
             if (
@@ -163,6 +201,8 @@ class Board:
             for goal in goals:
                 self.serial += 1
                 job = self.jobs[self.serial] = Job(self.serial, goal, previous_question=previous)
+                if provisional:
+                    self.preview = (text, job)
                 self.schedule(job)
             for j in list(self.jobs.values()):
                 if len(self.jobs) > 64 and j.state in TERMINAL and j.task is None:
@@ -227,6 +267,8 @@ class Board:
             job.state = "stopped"
         if job.state in TERMINAL:
             self.runner.release(job)
+        if job.withdrawn:
+            self.jobs.pop(job.id, None)
         self.status()
 
     async def run(self, job, revision):

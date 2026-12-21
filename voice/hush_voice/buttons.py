@@ -9,12 +9,12 @@ PRESS = re.compile(
 
 
 def button_request(goal):
-    parts = re.split(r"[, .]+actually[, ]+", goal.strip(), flags=re.I)
+    parts = re.split(r"[, .!?:;]+actually[, .!?:;]+", goal.strip(), flags=re.I)
     if len(parts) > 2 or not PRESS.fullmatch(parts[0]):
         return None
     command = parts[-1]
     if len(parts) == 2:
-        command = re.sub(r" instead(?=[.!?]?$)", "", command, flags=re.I)
+        command = re.sub(r",? instead(?=[.!?]?$)", "", command, flags=re.I)
     match = PRESS.fullmatch(command)
     if not match or re.search(r"\b(and|or|then|instead|except|but|not)\b", match["label"], re.I):
         return None

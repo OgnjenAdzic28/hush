@@ -94,6 +94,16 @@ class Speech:
         if not self.metal:
             self.use_cpu(download)
 
+    def prepare_input(self):
+        # Compile Metal kernels before opening the mic. No microphone samples
+        # or decoder prompts are needed to initialize the audio encoder.
+        if self.metal:
+            try:
+                features = self.model.feature_extractor(np.zeros(RATE, np.float32))
+                self.model.encode(features)
+            except (RuntimeError, ValueError):
+                self.use_cpu()
+
     def use_cpu(self, download=False):
         from faster_whisper import WhisperModel
 
@@ -135,15 +145,32 @@ class Speech:
 class Stream:
     """One decoder. A newer draft replaces an older one, never a finished turn."""
 
-    def __init__(self, speech, callback, emit, floor=0.009):
+    def __init__(self, speech, callback, emit, floor=0.009, *, preview=None):
         self.gate = Gate(floor)
         self.speech, self.callback, self.emit = speech, callback, emit
+        self.preview = preview
+        self.proposed = False
+        self.pending = ""
         self.ready = asyncio.Event()
         self.finals = deque()
         self.draft = None
         self.turn = self.block = 0
 
+    def show_preview(self):
+        # Allow at least 192 ms for a short hesitation before offering review.
+        if self.pending and self.gate.quiet >= 6:
+            self.preview(self.pending)
+            self.proposed = True
+            self.pending = ""
+
+    def withdraw(self):
+        self.pending = ""
+        if self.proposed:
+            self.preview("")
+            self.proposed = False
+
     def clear(self):
+        self.withdraw()
         self.turn += 1
         self.draft = None
         self.emit({"partial": ""})
@@ -165,15 +192,19 @@ class Stream:
             return
         if chunk is not None:
             if len(self.finals) < 3:
+                self.proposed = False  # The final transcript owns this proposal now.
                 self.finals.append((self.turn, self.block - 20, chunk))
                 self.ready.set()
             else:
                 self.emit({"error": "Transcription busy. Repeat the last command."})
             self.clear()
         elif gate.frames and gate.loud >= 4:
-            # Start the likely final decode 288 ms into a pause. More speech
-            # changes the last voiced block, invalidating this candidate.
-            candidate = gate.quiet == 9
+            if gate.quiet == 0:
+                self.withdraw()
+            else:
+                self.show_preview()
+            # With local review enabled, overlap recognition with the pause.
+            candidate = gate.quiet == (2 if self.preview and self.speech.metal else 9)
             # A slow CPU preview can block the final by a full decode.
             interval = 24 if self.speech.metal else 96
             if candidate or (not gate.quiet and len(gate.frames) % interval == 0):
@@ -204,16 +235,20 @@ class Stream:
                 if candidate and text:
                     cached = (turn, end, text)
                 if text and self.turn == turn:
+                    if candidate and self.preview and self.block - self.gate.quiet == end:
+                        self.pending = text
+                        self.show_preview()
                     self.emit({"partial": text})
             else:
                 self.ready.clear()
 
 
-async def listen(speech, callback, emit, floor):
+async def listen(speech, callback, emit, floor, preview=None):
     import sounddevice as sd
 
+    await asyncio.to_thread(speech.prepare_input)
     loop = asyncio.get_running_loop()
-    stream = Stream(speech, callback, emit, floor)
+    stream = Stream(speech, callback, emit, floor, preview=preview)
 
     def capture(data, frames, timing, status):
         loop.call_soon_threadsafe(stream.push, data[:, 0].copy(), bool(status))

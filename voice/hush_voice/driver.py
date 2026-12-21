@@ -251,7 +251,7 @@ class Runner:
             try:
                 if step:
                     if button:
-                        current = await session.call("observe", **target, full=True)
+                        current = await session.call("observe", **target, full=True, native=True)
                         if job.revision != revision:
                             return "paused", "Request changed before the click."
                         if resolve_button(button, current) != step:
@@ -259,6 +259,9 @@ class Runner:
                             return "paused", "Button changed. Check the target and try again."
                     confirmed = job.confirmation
                     job.confirmation = False
+                    # Once an approved step has been sent, more speech cannot
+                    # retract it. Keep the receipt even if the speaker continues.
+                    job.dispatching = True
                     try:
                         result = await session.call(
                             "act",
@@ -269,6 +272,8 @@ class Runner:
                         result = str(error)
                         if "the user wants to be asked before" not in result:
                             raise
+                    finally:
+                        job.dispatching = False
                     if (
                         not confirmed
                         and "the user wants to be asked before" in result
@@ -289,7 +294,10 @@ class Runner:
                         raise ValueError(result[:200])
                     job.acted = True
                     job.steps.append({**target, "step": step})
-                outline = await session.call("observe", **target, full=True)
+                if button:
+                    outline = await session.call("observe", **target, full=True, native=True)
+                else:
+                    outline = await session.call("observe", **target, full=True)
             finally:
                 self.active.discard(job.id)
         if revision == job.revision:
