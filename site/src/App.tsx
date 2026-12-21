@@ -28,6 +28,13 @@ function QuietEgg() {
 }
 
 export function App() {
+  useEffect(() => {
+    // The browser can look for the initial fragment before React mounts the sections.
+    if (location.hash && window.scrollY === 0) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
+    }
+  }, [])
+
   return (
     <MotionConfig reducedMotion="user">
       <ToastProvider>
