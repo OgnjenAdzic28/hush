@@ -101,12 +101,51 @@ impl<P: Platform> Engine<P> {
         steps: &[String],
     ) -> Result<Batch> {
         // Windows claimed while it runs are held until it ends, then a while.
-        let batch = self.run_batch(app, window, steps);
+        let batch = self.run_batch(app, window, steps, None);
         self.idle();
         batch
     }
 
-    fn run_batch(&mut self, app: &str, window: Option<&str>, steps: &[String]) -> Result<Batch> {
+    /// Resolve one reviewed click against fresh native controls. A pixel
+    /// label or a partial match must never stand in for the approved name.
+    pub fn act_native_button(
+        &mut self,
+        app: &str,
+        window: Option<&str>,
+        steps: &[String],
+    ) -> Result<String> {
+        let invalid = || Error::Failed("native requires one exact named button click".into());
+        let [step] = steps else { return Err(invalid()) };
+        let text = crate::confirm::strip(step)
+            .0
+            .strip_prefix("click ")
+            .ok_or_else(invalid)?;
+        let Some((
+            hush_core::Locator {
+                role: Some(Role::Button),
+                name: Some(name),
+                nth: None,
+            },
+            "",
+        )) = hush_core::Locator::parse(text)
+        else {
+            return Err(invalid());
+        };
+        if name.trim().is_empty() || name.contains(['{', '}']) {
+            return Err(invalid());
+        }
+        let result = self.run_batch(app, window, steps, Some(&name));
+        self.idle();
+        result.map(|batch| batch.report)
+    }
+
+    fn run_batch(
+        &mut self,
+        app: &str,
+        window: Option<&str>,
+        steps: &[String],
+        native_button: Option<&str>,
+    ) -> Result<Batch> {
         // A `confirm` mark says the user agreed to this step; the rest of
         // the batch sees the step without it.
         let (texts, agreed): (Vec<String>, Vec<bool>) = steps
@@ -229,8 +268,8 @@ impl<P: Platform> Engine<P> {
         // compares against the window as it was just before it (see
         // `wait::PEEK_AFTER`). The read cost 30 ms of every act on the
         // fixture. Diffs still compare against what the agent last saw.
-        if !self.mirror_current(&app, &window) {
-            let snapshot = self.read_noting(&app, &window)?;
+        if native_button.is_some() || !self.mirror_current(&app, &window) {
+            let snapshot = self.read_mode(&app, &window, native_button.is_some())?;
             match self.mirrors.entry(key) {
                 Entry::Vacant(entry) => {
                     let mirror = entry.insert(Mirror::new(snapshot, &self.options));
@@ -281,6 +320,21 @@ impl<P: Platform> Engine<P> {
             let text = hush_core::step::fill(&steps[i], &|name| self.kept.get(name).cloned());
             filled[i] = text != steps[i];
             let step = match (located, filled[i]) {
+                _ if native_button.is_some() => {
+                    let mut matches = self.mirror(&app, &window).nodes().filter(|(_, node)| {
+                        node.role == Role::Button && Some(node.name.as_str()) == native_button
+                    });
+                    match (matches.next(), matches.next()) {
+                        (Some((r, _)), None) => Ok(Step::Click {
+                            target: hush_core::Target::Ref(r),
+                            button: hush_core::Button::Left,
+                            count: 1,
+                        }),
+                        _ => Err(Error::NotFound(
+                            "Expected one native button with the approved name".into(),
+                        )),
+                    }
+                }
                 (true, _) | (_, true) => self.locate(&app, &window, &text, &mut dirty),
                 (false, false) => Ok(step.clone()),
             };
@@ -302,7 +356,9 @@ impl<P: Platform> Engine<P> {
                 // click while the user has confirm words, since an app may
                 // change without reporting events.
                 let clicks = matches!(step, Step::Click { .. });
-                let fresh = clicks && (dirty || self.limits.has_confirm());
+                // A native click was just resolved on a mandatory fresh read.
+                let fresh =
+                    clicks && native_button.is_none() && (dirty || self.limits.has_confirm());
                 if fresh || needs_refresh(&step, self.mirror(&app, &window)) {
                     self.refresh(&app, &window, &mut dirty)?;
                 }
@@ -537,7 +593,7 @@ impl<P: Platform> Engine<P> {
         }
         // A step may close the window (Save, OK, Close); the report of what
         // ran still matters more than the read that can't happen.
-        let mut read = self.read_noting(&app, &window);
+        let mut read = self.read_mode(&app, &window, native_button.is_some());
         if matches!(read, Err(Error::Stale(_)))
             && let Some(next) = self.successor(&app, &window)
         {
