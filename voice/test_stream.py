@@ -98,3 +98,32 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(job.approved)
         self.assertTrue(job.goal.endswith("Correction: Tuesday"))
         self.assertEqual(len(self.board.jobs), 1)
+
+
+class EarlyReview(unittest.IsolatedAsyncioTestCase):
+    async def test_preview_waits_for_a_pause_and_is_withdrawn_on_speech(self):
+        previews, finals, events = [], asyncio.Queue(), asyncio.Queue()
+        decoder = Mock(metal=True)
+        decoder.transcribe.side_effect = ["Click Save.", "Click Save, actually click Close."]
+        stream = Stream(decoder, finals.put_nowait, events.put_nowait, preview=previews.append)
+        task = asyncio.create_task(stream.run())
+        try:
+            loud, quiet = np.ones(BLOCK, np.float32), np.zeros(BLOCK, np.float32)
+            for frame in [loud] * 6 + [quiet] * 2:
+                stream.push(frame)
+            await asyncio.wait_for(events.get(), 2)
+            self.assertFalse(previews)
+            for _ in range(4):
+                stream.push(quiet)
+            self.assertEqual(previews, ["Click Save."])
+            for frame in [loud] * 5 + [quiet] * 2:
+                stream.push(frame)
+            self.assertEqual(previews, ["Click Save.", ""])
+            await asyncio.wait_for(events.get(), 2)
+            self.assertTrue(finals.empty())
+            for _ in range(18):
+                stream.push(quiet)
+            self.assertEqual(await asyncio.wait_for(finals.get(), 2), "Click Save, actually click Close.")
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)

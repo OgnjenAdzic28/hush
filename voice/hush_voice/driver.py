@@ -251,7 +251,7 @@ class Runner:
             try:
                 if step:
                     if button:
-                        current = await session.call("observe", **target, full=True)
+                        current = await session.call("observe", **target, full=True, native=True)
                         if job.revision != revision:
                             return "paused", "Request changed before the click."
                         if resolve_button(button, current) != step:
@@ -289,7 +289,10 @@ class Runner:
                         raise ValueError(result[:200])
                     job.acted = True
                     job.steps.append({**target, "step": step})
-                outline = await session.call("observe", **target, full=True)
+                if button:
+                    outline = await session.call("observe", **target, full=True, native=True)
+                else:
+                    outline = await session.call("observe", **target, full=True)
             finally:
                 self.active.discard(job.id)
         if revision == job.revision:

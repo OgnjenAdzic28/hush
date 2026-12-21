@@ -49,7 +49,7 @@ exits after processing the input. Use interactive mode to approve steps.
 Microphone input is opt-in. While listening, a local level detector keeps
 320 ms of context and ends a phrase after 640 ms of quiet. Local Whisper
 can start decoding during speech. Treat JSON `partial` events as temporary
-display text. Only a finished turn can submit a task. A new word during the
+display text. Only a finished turn can reach a planner. A new word during the
 pause invalidates the tentative ending. A dropped audio block discards the
 turn. Run `python bench_stream.py` on a Mac with ffmpeg and cached base.en
 to compare warmed batch and streaming recognition on the same eight clips. Adjust
@@ -63,7 +63,17 @@ If Metal is unavailable, Voice retries on the CPU. The streaming benchmark
 compares against the earlier two-thread CPU decoder with the same silence
 threshold. Timings exclude model loading.
 
-With one allowed app, `--buttons` proposes a single named button locally.
+With one running allowed app, `--buttons` can prepare a local review for
+a single named button while you finish speaking. On supported Macs, Talk
+prepares the Metal encoder locally before opening the mic. After at least
+192 ms of quiet, Voice can offer an early review. Continuing to speak within
+the normal 640 ms pause withdraws an unapproved proposal. An approval can
+take effect immediately, so finish speaking before you approve. A click
+that already went through cannot be undone by a later correction.
+
+This uses native controls in the running app, without reading pixels for the
+two button checks. Other requests keep the normal desktop reader. Use the
+matching Hush binary. Earlier versions may ignore the native option.
 For example, “press Cancel, actually, press Save instead” proposes Save.
 It needs a unique button on the current screen and another match after
 you approve. “Clicked” confirms the click only. It cannot prove an email

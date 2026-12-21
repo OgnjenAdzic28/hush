@@ -13,7 +13,7 @@ struct Job: Decodable, Identifiable {
 
 struct Update: Decodable {
   let jobs: [Job]?
-  let error, transcript, saved, partial: String?
+  let error, transcript, saved, partial, proposal: String?
   let ready, listening: Bool?
 }
 
@@ -176,6 +176,7 @@ final class Desk: ObservableObject {
   func mute() {
     epoch += 1
     draft = ""
+    if mic != nil { send("/withdraw") }
     mic?.cancelCapture()
     if mic != nil { info = "Microphone off" }
     mic = nil
@@ -199,11 +200,13 @@ final class Desk: ObservableObject {
     let token = epoch
     let phrase = wake.trimmingCharacters(in: .whitespaces)
     let requireWake = self.requireWake
+    let early = agent == "On this Mac" && allowed.count == 1
     micBusy = true
     info = "Loading local speech recognition…"
     do {
       mic = try Channel(
-        "python", ["-m", "hush_voice", "--json", "--listen", "--dictate", "--model", "base.en"],
+        "python", ["-m", "hush_voice", "--json", "--listen", "--dictate", "--model", "base.en"]
+          + (early ? ["--buttons"] : []),
         onLine: { [weak self] text in
           guard let self, self.epoch == token else { return }
           guard let update = try? JSONDecoder().decode(Update.self, from: Data(text.utf8)) else {
@@ -216,7 +219,11 @@ final class Desk: ObservableObject {
             self.info = requireWake ? "Listening for “" + phrase + "”" : "Listening without a wake word"
           }
           if let error = update.error { self.info = error }
-          guard let spoken = update.transcript ?? update.partial else { return }
+          if update.proposal == "" {
+            self.send("/withdraw")
+            return
+          }
+          guard let spoken = update.transcript ?? update.partial ?? update.proposal else { return }
           let parts = spoken.split(separator: " ", maxSplits: 1)
           let addressed = parts.first.map {
             String($0).trimmingCharacters(in: .punctuationCharacters).lowercased() == phrase.lowercased()
@@ -225,7 +232,9 @@ final class Desk: ObservableObject {
           if requireWake && !addressed { return }
           let command = addressed ? String(parts.dropFirst().first ?? "") : spoken
           if command.isEmpty { return }
-          if update.transcript != nil {
+          if update.proposal != nil {
+            self.send("/preview " + command)
+          } else if update.transcript != nil {
             self.info = spoken
             self.send("/spoken " + command)
           } else {
@@ -234,7 +243,6 @@ final class Desk: ObservableObject {
         },
         onExit: { [weak self] _ in
           guard let self, self.epoch == token else { return }
-          self.mic = nil
           self.mute()
         })
     } catch {

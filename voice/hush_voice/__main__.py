@@ -104,9 +104,24 @@ async def serve(args):
         if args.dictate:
             return
         try:
-            board.submit(text, spoken=spoken)
+            if spoken:
+                board.finish_speech(text)
+            else:
+                board.submit(text)
         except (ValueError, OSError) as e:
             emit({"error": str(e)})
+
+    def preview(text):
+        command = addressed(text, args.wake) if text else ""
+        if command is None:
+            return
+        try:
+            if args.dictate:
+                emit({"proposal": command})
+            else:
+                board.preview_button(command)
+        except ValueError as error:
+            emit({"error": str(error)})
 
     async def commands():
         lines = asyncio.StreamReader()
@@ -118,7 +133,11 @@ async def serve(args):
                 text = raw.decode().strip()
                 if text == "/quit":
                     break
-                if text.startswith("/spoken "):
+                if text == "/withdraw":
+                    preview("")
+                elif text.startswith("/preview "):
+                    preview(text[9:])
+                elif text.startswith("/spoken "):
                     submit(text[8:], True)
                 else:
                     submit(text)
@@ -140,7 +159,8 @@ async def serve(args):
         if args.listen:
             listeners.append(
                 asyncio.create_task(
-                    listen(speech, lambda t: submit(t, True), emit, args.floor)
+                    listen(speech, lambda t: submit(t, True), emit, args.floor,
+                           preview if runner.buttons or (args.dictate and args.buttons) else None)
                 )
             )
         done, _ = await asyncio.wait(listeners, return_when=asyncio.FIRST_COMPLETED)

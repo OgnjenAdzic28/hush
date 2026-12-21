@@ -18,7 +18,7 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.runner.turn(self.job))[0], "working")
         self.assertEqual((await self.runner.turn(self.job))[0], "review")
         self.assertEqual(self.job.pending["step"], 'click button "Save"')
-        self.device.call.assert_awaited_once_with("observe", app="Editor", full=True)
+        self.device.call.assert_awaited_once_with("observe", app="Editor", full=True, native=True)
 
     async def test_correction_before_review(self):
         await self.review()
@@ -55,3 +55,50 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.runner.turn(self.job))[0], "paused")
         self.assertFalse(self.job.steps)
         self.assertEqual(self.device.call.await_count, 2)
+
+
+class SpokenReview(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from hush_voice.board import Board
+
+        self.device = AsyncMock()
+        self.device.call.return_value = 'b1 button "Save"\nb2 button "Discard"'
+        self.planner = AsyncMock()
+        self.runner = Runner(["Editor"], self.planner, buttons=True, factory=lambda n: self.device)
+        self.board = Board(self.runner, lambda e: None)
+        self.addAsyncCleanup(self.board.close)
+
+    async def test_resume_speech_retracts_pending_review(self):
+        self.board.preview_button("Press Save.")
+        first = self.board.jobs[1]
+        await first.task
+        self.assertEqual(first.state, "review")
+        self.board.preview_button("")
+        self.board.finish_speech("Press Save, actually press Discard instead.")
+        second = self.board.jobs[2]
+        await second.task
+        self.assertEqual(second.pending["step"], 'click button "Discard"')
+        with self.assertRaises(ValueError):
+            self.board.submit("approve 1")
+        self.assertTrue(all(call.args == ("observe",) for call in self.device.call.await_args_list))
+        self.planner.assert_not_called()
+
+    async def test_final_does_not_repeat_an_approved_press(self):
+        self.board.preview_button("Please press Save.")
+        job = self.board.jobs[1]
+        await job.task
+        self.device.call.side_effect = ['b1 button "Save"', '# 1/1 steps', 'Done']
+        self.board.submit("approve 1")
+        await job.task
+        self.board.finish_speech("Please press Save.")
+        self.assertEqual(job.state, "done")
+        self.assertEqual(len(self.board.jobs), 1)
+        self.assertEqual(len(job.steps), 1)
+        self.planner.assert_not_called()
+
+    async def test_no_planner_or_desktop_for_other_drafts(self):
+        for text in ("what is this?", "click Save and close", "resume 2", "approve 1"):
+            self.board.preview_button(text)
+        self.assertFalse(self.board.jobs)
+        self.device.call.assert_not_called()
+        self.planner.assert_not_called()
