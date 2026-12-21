@@ -6,6 +6,7 @@ import os
 import re
 import signal
 import tempfile
+from .buttons import button_request, resolve_button
 from .workflows import Workflows
 
 
@@ -151,8 +152,9 @@ def local_read(goal, apps):
 
 
 class Runner:
-    def __init__(self, apps, planner=None, *, instant=False, factory=Session):
+    def __init__(self, apps, planner=None, *, instant=False, buttons=False, factory=Session):
         self.workflows = Workflows()
+        self.buttons = buttons and len(apps) == 1
         self.apps, self.planner, self.instant = apps, planner, instant
         self.sessions, self.active, self.locks = {}, set(), {}
         self.factory, self.closing = factory, set()
@@ -182,12 +184,22 @@ class Runner:
             )
             if any(item["app"] not in self.apps for item in job.workflow):
                 raise ValueError("Workflow uses apps outside the allowed list")
+        button = button_request(job.goal) if self.buttons else None
         if job.pending:
             plan = job.pending
         elif job.workflow:
             plan = job.workflow[len(job.steps)]
         elif direct:
             plan = {"read": True, "app": direct}
+        elif button:
+            app = self.apps[0]
+            if not job.history:
+                plan = {"app": app, "read": True}
+            else:
+                step = resolve_button(button, job.history[-1]["outline"])
+                if not step:
+                    return "paused", "Name one visible button, or clarify the task."
+                plan = {"app": app, "step": step}
         elif self.planner:
             plan = await self.planner(job, self.apps)
         else:
@@ -229,6 +241,14 @@ class Runner:
             self.active.add(job.id)
             try:
                 if step:
+                    if button:
+                        revision = job.revision
+                        current = await session.call("observe", **target, full=True)
+                        if job.revision != revision:
+                            return "paused", "Request changed before the click."
+                        if resolve_button(button, current) != step:
+                            job.confirmation = False
+                            return "paused", "Button changed. Check the target and try again."
                     confirmed = job.confirmation
                     job.confirmation = False
                     try:
@@ -265,6 +285,10 @@ class Runner:
             finally:
                 self.active.discard(job.id)
         job.history.append({**target, "step": step, "outline": outline[:9000]})
+        if button and step:
+            # The request was only to press the button. Do not infer a saved
+            # edit or any other postcondition from the click receipt.
+            return "done", f"Clicked {step[6:]}"
         if direct:
             return "done", outline[:350]
         if "done" in plan:

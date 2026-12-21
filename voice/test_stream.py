@@ -1,0 +1,100 @@
+import asyncio
+import unittest
+from unittest.mock import AsyncMock, Mock
+
+import numpy as np
+
+from hush_voice.board import Board
+from hush_voice.speech import BLOCK, Stream
+
+
+class Streaming(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.results, self.events = asyncio.Queue(), asyncio.Queue()
+        self.decoder = Mock()
+        self.decoder.transcribe.side_effect = ["draft", "complete", "next"]
+        self.stream = Stream(self.decoder, self.results.put_nowait, self.events.put_nowait)
+        self.worker = asyncio.create_task(self.stream.run())
+
+    async def asyncTearDown(self):
+        self.worker.cancel()
+        await asyncio.gather(self.worker, return_exceptions=True)
+
+    def feed(self, loud, quiet):
+        for level in [0.1] * loud + [0.0] * quiet:
+            self.stream.push(np.full(BLOCK, level, np.float32))
+
+    async def preview(self):
+        self.feed(6, 9)
+        self.assertEqual(await asyncio.wait_for(self.events.get(), 2), {"partial": "draft"})
+        self.assertTrue(self.results.empty())
+
+    async def test_a_pause_does_not_commit_a_fragment(self):
+        await self.preview()
+        self.feed(4, 20)
+        self.assertEqual(await asyncio.wait_for(self.results.get(), 2), "complete")
+        self.assertTrue(self.results.empty())
+
+    async def test_idle_and_click_then_reuse_final(self):
+        self.feed(0, 5000)
+        self.feed(1, 25)
+        self.assertFalse(self.stream.ready.is_set())
+        await self.preview()
+        self.feed(0, 11)
+        self.assertEqual(await asyncio.wait_for(self.results.get(), 2), "draft")
+        self.decoder.transcribe.assert_called_once()
+
+    async def test_broken_turn_cannot_leak_to_next_turn(self):
+        await self.preview()
+        self.stream.push(None, broken=True)
+        self.feed(5, 20)
+        self.feed(5, 20)
+        self.assertEqual(await asyncio.wait_for(self.results.get(), 2), "complete")
+        self.assertTrue(self.results.empty())
+
+    async def test_slow_decoder_preserves_order_and_rejects_overload(self):
+        for _ in range(4):
+            self.feed(6, 20)
+        self.assertTrue(any("error" in self.events.get_nowait() for _ in range(self.events.qsize())))
+        self.assertEqual([await asyncio.wait_for(self.results.get(), 2) for _ in range(3)],
+                         ["draft", "complete", "next"])
+
+
+class Conversation(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.runner = Mock()
+        self.runner.close = AsyncMock()
+        self.runner.in_action.return_value = False
+        self.board = Board(self.runner, lambda e: None)
+
+    async def asyncTearDown(self):
+        await self.board.close()
+
+    def say(self, text):
+        self.board.submit(text, spoken=True)
+
+    async def test_ambiguity_never_changes_another_job(self):
+        self.say("Read Notes.")
+        self.say("Check Calendar.")
+        with self.assertRaisesRegex(ValueError, "Which task"):
+            self.say("Actually, use December.")
+        self.say("Could you pause the second task please?")
+        self.assertEqual([j.state for j in self.board.jobs.values()], ["queued", "paused"])
+        self.say("Keep going.")
+        self.assertEqual(self.board.jobs[2].state, "queued")
+        self.say("Stop the first one.")
+        self.say("Wait.")
+        self.assertEqual(self.board.jobs[2].state, "paused")
+
+    async def test_correction_discards_pending_approval(self):
+        self.say("Change the subject to Monday!")
+        job = self.board.jobs[1]
+        self.assertEqual(job.goal, "Change the subject to Monday!")
+        job.state, job.pending, job.approved = "review", {"step": "click b1"}, True
+        with self.assertRaisesRegex(ValueError, "by hand"):
+            self.say("Approve task one.")
+        self.say("No, I meant Tuesday.")
+        self.assertIsNone(job.pending)
+        self.assertFalse(job.approved)
+        self.assertTrue(job.goal.endswith("Correction: Tuesday"))
+        self.assertEqual(len(self.board.jobs), 1)

@@ -58,10 +58,17 @@ It depends on this Mac's runtime, CLI paths and model cache.
    Local reads mode. Type “read Notes” and confirm Hush can reach the window.
    macOS may require Accessibility and Screen Recording for the host.
 3. Press Talk to allow the microphone. Say “Hush, read Notes” and
-   “Hush, also read Mail”. Mute stops dictation independently of the jobs.
+   “Hush, read Mail”. Each starts a separate job. You can turn off **Require
+   a wake word** in Settings until the app quits. Any recognized speech can
+   then reach your planner while Talk is on. A live draft stays on the Mac.
+   Say “hold on” or “actually, use December” with your chosen prefix to
+   steer a single task. For several tasks, name the number. Mute stops
+   dictation independently of the jobs.
 4. For free-form tasks, finish or stop active jobs and open Settings.
    For local questions, clicks and field edits, choose **On this Mac**.
    It requires macOS 26 or later with Apple Intelligence already available.
+   With one allowed app, a simple “click Save” matches the visible button
+   locally. You can correct yourself in one breath. You still review the click.
    Name one allowed app per task. The planner sees the first 3,600 characters
    of its latest outline. Read the proposed action before approving.
    For other tasks choose an installed CLI or a trusted Custom executable. The planner gets your request and recent app
@@ -78,6 +85,6 @@ To check local planning on synthetic window data, run
 `python3 mac/check_planner.py "/path/to/Hush Voice.app/Contents/Resources/bin/local-planner"`.
 This measures the model alone. It does not use the microphone or click anything.
 
-The local planner handles a single app per task. Use “also” to start a
-separate task for another app. A paused task needs clarification or a
+The local planner handles a single app per task. Give a new request for
+another app whenever you like. A paused task needs clarification or a
 manual check before it can continue.
