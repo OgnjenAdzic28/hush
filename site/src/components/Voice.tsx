@@ -14,9 +14,9 @@ export function Wave() {
 }
 
 const examples = [
-  { said: 'Hush, read Notes. Also read Mail.', notes: 'Reading', mail: 'Reading', next: 'Pause task one' },
-  { said: 'Pause task one.', notes: 'Paused', mail: 'Done', next: 'Resume task one' },
-  { said: 'Resume task one.', notes: 'Done', mail: 'Done', next: 'Replay example' },
+  { said: ['Hush, read Notes.', 'Hush, check Mail.'], notes: 'Reading', mail: 'Reading', next: 'Pause task one' },
+  { said: ['Hush, pause task one.'], notes: 'Paused', mail: 'Done', next: 'Resume task one' },
+  { said: ['Hush, resume task one.'], notes: 'Done', mail: 'Done', next: 'Replay example' },
 ] as const
 
 function Task({ name, status, result }: { name: 'Notes' | 'Mail'; status: 'Paused' | 'Reading' | 'Done'; result: string }) {
@@ -51,21 +51,19 @@ export function Voice() {
   return (
     <section id="voice" aria-labelledby="voice-title" className="grid scroll-mt-16 grid-cols-2 items-center gap-12 rounded-[22px] bg-paper px-(--inset) py-(--section-y) max-[920px]:grid-cols-1 max-sm:rounded-[18px]">
       <Reveal className="max-w-[520px]">
-        <p className="mb-5 flex items-center gap-2 font-mono text-code"><Wave /> Hush Voice <span className="text-mute">for Mac</span></p>
-        <h2 id="voice-title" className="text-display text-balance">Say “also” to start another task.</h2>
-        <p className="mt-5 text-body text-pretty text-mute">Ask Hush to read Notes, then add Mail. Pause or correct one task while the other keeps going. Each keeps its own history.</p>
-        <p className="mt-4 text-body text-pretty text-mute">Your Mac transcribes speech locally. Review each proposed edit before Hush makes it.</p>
+        <h2 id="voice-title" className="text-display text-balance">Talk to Hush while it works.</h2>
+        <p className="mt-5 text-body text-pretty text-mute">While Hush reads your notes, ask it to check Mail. Each task has its own history, so you can pause or correct one without interrupting the other.</p>
+        <p className="mt-4 text-body text-pretty text-mute">Hush Voice transcribes speech on your Mac. You review each edit before Hush makes it.</p>
         <div className="mt-7 flex flex-wrap items-center gap-4">
           <ButtonLink href={voiceSetup}>Set up Hush Voice</ButtonLink>
           <a href={`${REPO}/tree/main/voice`} className="text-caption text-mute hover:text-ink">Planner options ↗</a>
         </div>
       </Reveal>
       <Reveal className="mx-auto w-full max-w-[520px] rounded-[24px] bg-tile p-[clamp(18px,3vw,36px)] shadow-[0_22px_48px_-22px_rgba(27,24,15,.22),0_1px_4px_rgba(0,0,0,.05)]">
-        <div className="flex items-center justify-between gap-2 font-mono text-code text-mute">
-          <span>Interactive example</span><span>{index + 1} / {examples.length}</span>
-        </div>
         <div aria-live="polite" aria-atomic>
-          <motion.p key={example.said} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-5 min-h-[2.65em] text-lede text-balance">“{example.said}”</motion.p>
+          <motion.div key={index} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="min-h-[2.65em] text-lede">
+            {example.said.map(request => <p key={request}>“{request}”</p>)}
+          </motion.div>
           <div className="my-5 divide-y divide-line border-y border-line">
             <Task name="Notes" status={example.notes} result="Design review at 3 pm" />
             <Task name="Mail" status={example.mail} result="Room 4 is booked" />
@@ -74,7 +72,10 @@ export function Voice() {
         <button type="button" onClick={() => setIndex((index + 1) % examples.length)} className={`${buttonClass('soft')} w-full cursor-pointer`}>
           {index < examples.length - 1 && <Wave />}{example.next}
         </button>
-        <p className="mt-3 text-center text-caption text-mute">Sample tasks · No mic required</p>
+        <div className="mt-3 flex items-center justify-between gap-2 text-caption text-mute">
+          <span>Demo only · No mic required</span>
+          <span className="shrink-0 tabular-nums">{index + 1} / {examples.length}</span>
+        </div>
       </Reveal>
     </section>
   )

@@ -139,17 +139,14 @@ export function Score() {
   const inView = useInView(grid, { once: true, amount: 0.5 })
   return (
     <section className={`${tile} ${pad} grid grid-cols-[auto_1fr] items-end gap-x-[clamp(40px,6vw,110px)] gap-y-12 py-(--section-y) max-[1080px]:grid-cols-1`}>
-      <div>
-        <p className="font-mono text-code text-mute">Cua Driver Bench v2</p>
-        <p className="mt-3 text-[clamp(110px,15vw,240px)] font-medium leading-[0.82] tracking-[-0.07em] tabular-nums grid">
-          {/* The final value reserves the width, so the layout holds still while it counts. */}
-          <span className="invisible col-start-1 row-start-1" aria-hidden>100%</span>
-          <span className="col-start-1 row-start-1"><Count to={100} run={inView} />%</span>
-        </p>
-      </div>
+      <p className="grid text-[clamp(110px,15vw,240px)] font-medium leading-[0.82] tracking-[-0.07em] tabular-nums">
+        {/* The final value reserves the width, so the layout holds still while it counts. */}
+        <span className="invisible col-start-1 row-start-1" aria-hidden>100%</span>
+        <span className="col-start-1 row-start-1"><Count to={100} run={inView} />%</span>
+      </p>
       <div className="max-w-[620px] pb-2">
         <Reveal>
-          <p className={lede}>Eight tasks, three runs each. <span className="text-mute">Claude Opus 5.5 with Hush passed all 24 background trials in December 2026. The benchmark covered mail, chat, calendars, spreadsheets, accounting and Chrome.</span></p>
+          <p className={lede}>Eight tasks, three runs each. <span className="text-mute">In December 2026, Claude Opus 5.5 with Hush passed all 24 background trials on Cua Driver Bench v2. The tasks covered mail, chat, calendars, spreadsheets, accounting and Chrome.</span></p>
         </Reveal>
         <div ref={grid} className="mt-10 grid w-fit grid-cols-12 gap-2 max-sm:grid-cols-8">
           {Array.from({ length: TRIALS }, (_, i) => (
