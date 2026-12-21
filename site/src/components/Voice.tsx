@@ -17,8 +17,8 @@ export function Voice() {
     <section id="voice" aria-labelledby="voice-title" className="grid scroll-mt-16 grid-cols-[5fr_6fr] items-center gap-10 rounded-[22px] bg-paper px-(--inset) py-[clamp(44px,5vw,80px)] max-[920px]:grid-cols-1 max-sm:rounded-[18px]">
       <Reveal className="max-w-[520px]">
         <h2 id="voice-title" className="text-display text-balance">Talk to Hush while it works.</h2>
-        <p className="mt-5 text-body text-pretty text-mute">While Hush reads your notes, ask it to check Mail. Each task has its own history, so you can pause or correct one without interrupting the other.</p>
-        <p className="mt-4 text-body text-pretty text-mute">Hush Voice transcribes speech on your Mac. You review each edit before Hush makes it.</p>
+        <p className="mt-5 text-body text-pretty text-mute">Ask for the meeting time, then the room. Both tasks run in parallel, so you can pause one while the other keeps going.</p>
+        <p className="mt-4 text-body text-pretty text-mute">Your Mac transcribes your voice locally. You approve each edit before it happens.</p>
         <div className="mt-7 flex flex-wrap items-center gap-4">
           <ButtonLink href={voiceSetup}>Set up Hush Voice</ButtonLink>
           <a href={`${REPO}/tree/main/voice`} className="text-caption text-mute hover:text-ink">Planner options ↗</a>

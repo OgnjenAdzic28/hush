@@ -5,10 +5,10 @@ import { easeOut as curve } from './ui'
 
 const easeOut = cubicBezier(...curve)
 const scenes = [
-  { start: 0, label: 'Read Notes', phrase: 'Hush, find the time in Notes.', notes: 'Reading', mail: 'Idle' },
-  { start: 3.2, label: 'Check Mail', phrase: 'Hush, check Mail for the room.', notes: 'Reading', mail: 'Reading' },
-  { start: 6.6, label: 'Pause task one', phrase: 'Hush, pause task one.', notes: 'Paused', mail: 'Reading' },
-  { start: 10, label: 'Resume task one', phrase: 'Hush, resume task one.', notes: 'Reading', mail: 'Done' },
+  { start: 0, label: 'Read Notes', phrase: 'Check my notes for the review time.', notes: 'Reading', mail: 'Idle' },
+  { start: 3.2, label: 'Check Mail', phrase: 'Can you check my email for the room?', notes: 'Reading', mail: 'Reading' },
+  { start: 6.6, label: 'Pause task one', phrase: 'Let’s pause the first task for a sec.', notes: 'Paused', mail: 'Reading' },
+  { start: 10, label: 'Resume task one', phrase: 'Okay, finish checking my notes.', notes: 'Reading', mail: 'Done' },
 ] as const
 const duration = 16
 const mailDone = 8.6
@@ -21,13 +21,13 @@ type Status = 'Idle' | 'Reading' | 'Paused' | 'Done'
 function useDemoClock() {
   const stage = useRef<HTMLDivElement>(null)
   const visible = useInView(stage, { amount: 0.4 })
-  const reduce = useReducedMotion()
+  const reduce = !!useReducedMotion()
   const [paused, setPaused] = useState(false)
   const clock = useMotionValue(reduce ? duration : 0)
   const [scene, setScene] = useState(reduce ? scenes.length - 1 : 0)
   const [command, setCommand] = useState(reduce ? scenes.length - 1 : -1)
-  const [finished, setFinished] = useState(!!reduce)
-  const [mailFound, setMailFound] = useState(!!reduce)
+  const [finished, setFinished] = useState(reduce)
+  const [mailFound, setMailFound] = useState(reduce)
   useMotionValueEvent(clock, 'change', t => {
     const next = scenes.findLastIndex(s => s.start <= t)
     const spoken = scenes.findLastIndex(s => s.start + 1.35 <= t)
@@ -182,19 +182,56 @@ function Windows({ clock, notes, mail }: { clock: Clock; notes: Status; mail: St
   )
 }
 
+const enter = cubicBezier(0.22, 1, 0.36, 1)
+const exit = cubicBezier(0.64, 0, 0.78, 0)
+const glide = cubicBezier(0.65, 0, 0.35, 1)
+
 function Bar({ clock, start, index }: { clock: Clock; start: number; index: number }) {
   const scaleY = useTransform(clock, t => {
     const s = t - start
-    const envelope = Math.max(0, Math.min(1, s * 5, (2.1 - s) * 3))
-    return 0.15 + envelope * (0.45 + 0.24 * Math.sin(13 * s + index) + 0.16 * Math.cos(19 * s - index))
+    const speech = Math.max(0, Math.min(1, s * 5, (2.1 - s) * 3))
+    const taper = 1 - Math.abs(index - 6) / 8
+    const level = 0.45 + 0.23 * Math.sin(13 * s + index) + 0.16 * Math.cos(19 * s - index)
+    return 0.12 + taper * (0.23 + speech * (level - 0.1))
   })
-  return <motion.i className="h-[4.8cqw] w-[.55cqw] rounded-full bg-[#b4f693]" style={{ scaleY }} />
+  return <motion.i className="h-[4.9cqw] w-[.54cqw] rounded-full bg-[#bcf8ac]" style={{ scaleY }} />
 }
 
-function Word({ clock, start, word }: { clock: Clock; start: number; word: string }) {
-  const opacity = useTransform(clock, [start, start + 0.26], [0, 1])
-  const y = useTransform(clock, [start, start + 0.26], [4, 0], { ease: easeOut })
-  return <motion.span className="inline-block" style={{ opacity, y }}>{word}</motion.span>
+function Word({ clock, start, end, word }: { clock: Clock; start: number; end: number; word: string }) {
+  const progress = useTransform(clock, [start, start + 0.56, end - 0.48, end], [-1, 0, 0, 1], { ease: [enter, enter, exit] })
+  const opacity = useTransform(progress, v => 1 - Math.abs(v))
+  const y = useTransform(progress, [-1, 0, 1], ['0.5em', '0em', '-0.7em'])
+  const filter = useTransform(progress, v => v === 0 ? 'none' : `blur(${Math.abs(v) * (v < 0 ? 0.3 : 0.4)}em)`)
+  return <motion.span className="inline-block" style={{ opacity, y, filter }}>{word}</motion.span>
+}
+
+function VoicePill({ clock, scene, finished, reduce }: { clock: Clock; scene: number; finished: boolean; reduce: boolean }) {
+  const start = finished ? notesDone : scenes[scene].start
+  const end = finished ? duration : scenes[scene + 1]?.start ?? notesDone
+  const text = finished ? 'Design review · 3:00 PM · Room 4' : scenes[scene].phrase
+  const words = text.split(' ')
+  // Widen the shell independently so the lettering never stretches with it.
+  const width = useTransform(clock, [start, start + 0.72, end - 0.3, end], ['80%', '90%', '90%', '80%'], { ease: glide })
+  return (
+    <div className="absolute inset-x-0 bottom-[4.8cqw] flex justify-center">
+      <motion.div
+        style={{ width: reduce ? '90%' : width }}
+        className="flex h-[10.6cqw] items-center gap-[3cqw] pl-[5.25cqw] overflow-hidden rounded-full bg-linear-to-b from-[#292927] to-dark text-[3.5cqw] font-medium tracking-[-.02em] text-white shadow-[inset_0_1px_1px_#fff3,0_0_0_1px_#0003,0_1cqw_2.5cqw_-1cqw_#0006]"
+      >
+        <span className="flex w-[12cqw] shrink-0 items-center justify-center gap-[.4cqw]">
+          {finished ? (
+            <svg viewBox="0 0 20 20" className="size-[4.6cqw] fill-none stroke-[#bcf8ac] stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="m2 10 5 5L18 4" /></svg>
+          ) : Array.from({ length: 13 }, (_, i) => <Bar key={i} index={i} start={start} clock={clock} />)}
+        </span>
+        <span className="h-[4.2cqw] w-px shrink-0 bg-white/20" />
+        <span key={text} className="flex shrink-0 gap-[.85cqw] whitespace-nowrap">
+          {reduce ? text : words.map((word, i) => (
+            <Word key={i} clock={clock} start={start + i * 0.085} end={end - (words.length - 1 - i) * 0.024} word={word} />
+          ))}
+        </span>
+      </motion.div>
+    </div>
+  )
 }
 
 function Segment({ clock, index, onClick }: { clock: Clock; index: number; onClick: () => void }) {
@@ -211,19 +248,14 @@ function Segment({ clock, index, onClick }: { clock: Clock; index: number; onCli
 
 export function VoiceDemo() {
   const { stage, clock, scene, command, finished, mailFound, paused, setPaused, reduce } = useDemoClock()
-  const { phrase, start } = scenes[scene]
+  const { phrase } = scenes[scene]
   const { notes, mail } = scenes[command] ?? { notes: 'Idle', mail: 'Idle' }
   const notesStatus = finished ? 'Done' : notes
   const mailStatus = mailFound ? 'Done' : mail
-  const voiceScale = useTransform(clock, t => {
-    // Settle the speech bubble as a new request arrives.
-    if (reduce) return 1
-    const since = Math.max(0, t - (finished ? notesDone : start))
-    return 1 - 0.07 * Math.max(0, 1 - since / 0.3) ** 2
-  })
   const action = reduce ? 'Next step' : paused ? 'Play demo' : 'Pause demo'
-  const seek = (index: number) => {
-    clock.set(reduce || paused ? (scenes[index + 1]?.start ?? duration) - 0.1 : scenes[index].start)
+  const seek = (index: number, still = reduce || paused) => {
+    // A manually selected step should rest on a readable caption, before its exit.
+    clock.set(still ? (scenes[index + 1]?.start ?? duration) - 0.7 : scenes[index].start)
   }
   const button = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-[background-color,transform] hover:bg-ink/5 active:scale-95'
   return (
@@ -231,19 +263,7 @@ export function VoiceDemo() {
       <div className="relative h-[83cqw] overflow-hidden rounded-[22px] bg-wall text-desk-fg" aria-hidden>
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--color-ink)_8%,transparent)_1px,transparent_0)] bg-[size:18px_18px]" />
         <Windows clock={clock} notes={notesStatus} mail={mailStatus} />
-        <div className="absolute inset-x-0 bottom-[5cqw] flex justify-center">
-          <motion.div style={{ scale: voiceScale }} className="flex h-[10.5cqw] items-center justify-center gap-[2.7cqw] rounded-full bg-[#19191b] px-[4cqw] text-[3.5cqw] font-medium tracking-[-.02em] text-white shadow-[0_1.5cqw_4cqw_-1cqw_#0005]">
-            {finished ? <>
-              <svg viewBox="0 0 20 20" className="size-[4cqw] fill-none stroke-[#b4f693] stroke-2"><path d="m2 10 5 5L18 4" /></svg>
-              Design review · 3 PM · Room 4
-            </> : <>
-              <span className="flex gap-[.47cqw]">{Array.from({ length: 9 }, (_, i) => <Bar key={i} index={i} start={start} clock={clock} />)}</span>
-              <span className="flex gap-[.85cqw]">
-                {phrase.split(' ').map((word, i) => <Word key={word} word={word} start={start + i * 0.205} clock={clock} />)}
-              </span>
-            </>}
-          </motion.div>
-        </div>
+        <VoicePill clock={clock} scene={scene} finished={finished} reduce={reduce} />
       </div>
       <span className="sr-only" aria-live={paused || reduce ? 'polite' : 'off'}>
         {finished ? 'Design review at 3 PM in Room 4.' : phrase} Notes: {notesStatus}. Mail: {mailStatus}.
@@ -255,7 +275,7 @@ export function VoiceDemo() {
           </svg>
         </button>
         {scenes.map((s, i) => <Segment key={s.label} clock={clock} index={i} onClick={() => seek(i)} />)}
-        <button type="button" className={button} aria-label="Replay demo" title="Replay demo" onClick={() => { setPaused(false); clock.set(reduce ? scenes[1].start - 0.1 : 0) }}>
+        <button type="button" className={button} aria-label="Replay demo" title="Replay demo" onClick={() => { setPaused(false); seek(0, reduce) }}>
           <svg aria-hidden viewBox="0 0 20 20" className="size-5 fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.65]">
             <path d="M3 8a7 7 0 1 1 1 6M3 3v5h5" />
           </svg>
