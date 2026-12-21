@@ -4,6 +4,8 @@ import asyncio
 import re
 from dataclasses import dataclass, field
 
+from .conversation import follow_up
+
 NUMBER = dict(
     zip(
         ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"],
@@ -37,6 +39,7 @@ class Job:
             "state": self.state,
             "note": self.note,
             "steps": len(self.steps),
+            "verified": self.proof is not None,
         }
 
 
@@ -134,6 +137,8 @@ class Board:
             )
             self.emit({"saved": str(path)})
             return
+        if spoken:
+            text = follow_up(text, self.jobs.values())
         action, target, rest = classify(text)
         if action == "new":
             goals = split_goals(rest)

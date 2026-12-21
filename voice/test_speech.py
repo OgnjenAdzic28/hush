@@ -50,3 +50,15 @@ class Audio(unittest.TestCase):
                 self.assertEqual(
                     bool(transcribe.call_args.kwargs["initial_prompt"]), english
                 )
+
+    def test_unavailable_accelerator_retries_locally_once(self):
+        from unittest.mock import patch
+
+        with patch("faster_whisper.WhisperModel") as constructor:
+            speech = Speech("base.en", accelerate=False)
+            speech.metal = True
+            constructor.return_value.transcribe.side_effect = [RuntimeError(), ([], None)]
+            self.assertEqual(speech.transcribe(voice), "")
+            self.assertFalse(speech.metal)
+            self.assertTrue(constructor.call_args.kwargs["local_files_only"])
+            self.assertEqual(constructor.call_args.kwargs["device"], "cpu")

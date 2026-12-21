@@ -1,6 +1,7 @@
 """Optional local speech input. Never opens a device on import."""
 
 import asyncio
+import platform
 from collections import deque
 import wave
 import numpy as np
@@ -66,7 +67,7 @@ class Gate:
 
 
 class Speech:
-    def __init__(self, model, language=None, *, download=False):
+    def __init__(self, model, language=None, *, download=False, accelerate=True):
         from faster_whisper import WhisperModel
 
         self.language = language
@@ -76,11 +77,29 @@ class Speech:
             if language == "en" or (not language and str(model).endswith(".en"))
             else None
         )
+        self.name = model
+        self.metal = False
+        if (accelerate and not download and model == "base.en"
+                and platform.system() == "Darwin" and platform.machine() == "arm64"):
+            import ctranslate2
+            try:
+                if "float16" in ctranslate2.get_supported_compute_types("mps"):
+                    self.model = WhisperModel(
+                        model, device="mps", compute_type="float16",
+                        cpu_threads=2, local_files_only=True,
+                    )
+                    self.metal = True
+            except (RuntimeError, ValueError):
+                pass
+        if not self.metal:
+            self.use_cpu(download)
+
+    def use_cpu(self, download=False):
+        from faster_whisper import WhisperModel
+
+        self.metal = False
         self.model = WhisperModel(
-            model,
-            device="cpu",
-            compute_type="int8",
-            cpu_threads=2,
+            self.name, device="cpu", compute_type="int8", cpu_threads=2,
             local_files_only=not download,
         )
 
@@ -90,11 +109,20 @@ class Speech:
         # Short recordings can start or stop mid speech-detector window.
         # Give the detector the same quiet context as an open mic.
         buffered = np.pad(audio, (RATE * 280 // 1000, RATE * 600 // 1000))
+        try:
+            return self.decode(buffered)
+        except (RuntimeError, ValueError):
+            if not self.metal:
+                raise
+            self.use_cpu()
+            return self.decode(buffered)
+
+    def decode(self, buffered):
         segments, _ = self.model.transcribe(
             buffered,
             language=self.language,
             initial_prompt=self.prompt,
-            beam_size=1,
+            beam_size=3 if self.metal else 1,
             condition_on_previous_text=False,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 450},
@@ -104,37 +132,94 @@ class Speech:
         ).strip()
 
 
+class Stream:
+    """One decoder. A newer draft replaces an older one, never a finished turn."""
+
+    def __init__(self, speech, callback, emit, floor=0.009):
+        self.gate = Gate(floor)
+        self.speech, self.callback, self.emit = speech, callback, emit
+        self.ready = asyncio.Event()
+        self.finals = deque()
+        self.draft = None
+        self.turn = self.block = 0
+
+    def clear(self):
+        self.turn += 1
+        self.draft = None
+        self.emit({"partial": ""})
+
+    def push(self, block, broken=False):
+        gate = self.gate
+        if broken:
+            gate.reset()
+            gate.dropping = True
+            self.clear()
+            self.emit({"error": "Audio overflow. Pause and repeat."})
+            return
+        self.block += 1
+        try:
+            chunk = gate.feed(block)
+        except ValueError as e:
+            self.clear()
+            self.emit({"error": str(e)})
+            return
+        if chunk is not None:
+            if len(self.finals) < 3:
+                self.finals.append((self.turn, self.block - 20, chunk))
+                self.ready.set()
+            else:
+                self.emit({"error": "Transcription busy. Repeat the last command."})
+            self.clear()
+        elif gate.frames and gate.loud >= 4:
+            # Start the likely final decode 288 ms into a pause. More speech
+            # changes the last voiced block, invalidating this candidate.
+            candidate = gate.quiet == 9
+            # A slow CPU preview can block the final by a full decode.
+            interval = 24 if self.speech.metal else 96
+            if candidate or (not gate.quiet and len(gate.frames) % interval == 0):
+                audio = np.concatenate(gate.frames)
+                if candidate:
+                    # Keep the same trailing context as a full 20-block pause.
+                    audio = np.pad(audio, (0, (20 - gate.quiet) * BLOCK))
+                self.draft = (self.turn, self.block - gate.quiet, audio, candidate)
+                self.ready.set()
+
+    async def run(self):
+        cached = None
+        while True:
+            await self.ready.wait()
+            if self.finals:
+                turn, end, chunk = self.finals.popleft()
+                if cached and cached[:2] == (turn, end):
+                    text = cached[2]
+                else:
+                    text = await asyncio.to_thread(self.speech.transcribe, chunk)
+                cached = None
+                if text:
+                    self.callback(text)
+            elif self.draft is not None:
+                turn, end, chunk, candidate = self.draft
+                self.draft = None
+                text = await asyncio.to_thread(self.speech.transcribe, chunk)
+                if candidate and text:
+                    cached = (turn, end, text)
+                if text and self.turn == turn:
+                    self.emit({"partial": text})
+            else:
+                self.ready.clear()
+
+
 async def listen(speech, callback, emit, floor):
     import sounddevice as sd
 
     loop = asyncio.get_running_loop()
-    gate = Gate(floor)
-    utterances = asyncio.Queue(maxsize=3)
-
-    def push(block, broken):
-        if broken:
-            gate.reset()
-            gate.dropping = True
-            emit({"error": "Audio overflow. Pause and repeat."})
-            return
-        try:
-            chunk = gate.feed(block)
-            if chunk is not None:
-                utterances.put_nowait(chunk)
-        except asyncio.QueueFull:
-            emit({"error": "Transcription busy. Repeat the last command."})
-        except ValueError as e:
-            emit({"error": str(e)})
+    stream = Stream(speech, callback, emit, floor)
 
     def capture(data, frames, timing, status):
-        loop.call_soon_threadsafe(push, data[:, 0].copy(), bool(status))
+        loop.call_soon_threadsafe(stream.push, data[:, 0].copy(), bool(status))
 
     with sd.InputStream(
         channels=1, samplerate=RATE, dtype="float32", blocksize=BLOCK, callback=capture
     ):
         emit({"listening": True})
-        while True:
-            audio = await utterances.get()
-            text = await asyncio.to_thread(speech.transcribe, audio)
-            if text:
-                callback(text)
+        await stream.run()

@@ -37,6 +37,8 @@ def options():
     parser.add_argument(
         "--instant", action="store_true", help="Experimental exact local reads only"
     )
+    parser.add_argument("--buttons", action="store_true",
+                        help="Propose exact single-app button clicks locally, with review")
     parser.add_argument("--json", action="store_true")
     audio = parser.add_mutually_exclusive_group()
     audio.add_argument("--listen", action="store_true")
@@ -75,7 +77,7 @@ async def serve(args):
             return
     if not args.allow and not args.dictate:
         raise ValueError("Choose --allow APP or --dictate")
-    board = Board(Runner(args.allow, planner, instant=args.instant), emit, args.workers)
+    board = Board(Runner(args.allow, planner, instant=args.instant, buttons=args.buttons), emit, args.workers)
 
     def submit(text, spoken=False):
         if spoken:

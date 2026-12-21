@@ -5,13 +5,14 @@ struct Job: Decodable, Identifiable {
   let id: Int
   let goal, state, note: String
   let steps: Int
+  let verified: Bool
   var active: Bool { !["stopped", "failed", "done"].contains(state) }
   var color: Color { [.blue, .purple, .teal, .indigo, .orange][(id - 1) % 5] }
 }
 
 struct Update: Decodable {
   let jobs: [Job]?
-  let error, transcript, saved: String?
+  let error, transcript, saved, partial: String?
   let ready, listening: Bool?
 }
 
@@ -85,6 +86,8 @@ final class Desk: ObservableObject {
   @Published var info = ""
   @Published var ready = false
   @Published var listening = false
+  @Published var draft = ""
+  @Published var requireWake = true
   @Published var busy = false
   @Published var micBusy = false
   @Published var connectBusy = false
@@ -106,7 +109,7 @@ final class Desk: ObservableObject {
     case "Local reads": return ["--instant"]
     case "On this Mac":
       return [
-        "--planner", Bundle.main.resourceURL!.appendingPathComponent("bin/local-planner").path,
+        "--buttons", "--planner", Bundle.main.resourceURL!.appendingPathComponent("bin/local-planner").path,
       ]
     case "Custom": return ["--planner", plannerPath]
     default: return ["--agent", agent]
@@ -169,6 +172,7 @@ final class Desk: ObservableObject {
   }
   func mute() {
     epoch += 1
+    draft = ""
     mic?.cancelCapture()
     if mic != nil { info = "Microphone off" }
     mic = nil
@@ -184,6 +188,7 @@ final class Desk: ObservableObject {
     epoch += 1
     let token = epoch
     let phrase = wake.trimmingCharacters(in: .whitespaces)
+    let requireWake = self.requireWake
     micBusy = true
     info = "Loading local speech recognition…"
     do {
@@ -198,17 +203,23 @@ final class Desk: ObservableObject {
           if update.listening == true {
             self.listening = true
             self.micBusy = false
-            self.info = "Listening for “" + phrase + "”"
+            self.info = requireWake ? "Listening for “" + phrase + "”" : "Listening without a wake word"
           }
           if let error = update.error { self.info = error }
-          if let spoken = update.transcript {
-            let parts = spoken.split(separator: " ", maxSplits: 1)
-            guard parts.count == 2,
-              String(parts[0]).trimmingCharacters(in: .punctuationCharacters).lowercased()
-                == phrase.lowercased()
-            else { return }
+          guard let spoken = update.transcript ?? update.partial else { return }
+          let parts = spoken.split(separator: " ", maxSplits: 1)
+          let addressed = parts.first.map {
+            String($0).trimmingCharacters(in: .punctuationCharacters).lowercased() == phrase.lowercased()
+          } ?? false
+          self.draft = ""
+          if requireWake && !addressed { return }
+          let command = addressed ? String(parts.dropFirst().first ?? "") : spoken
+          if command.isEmpty { return }
+          if update.transcript != nil {
             self.info = spoken
-            self.send("/spoken " + String(parts[1]))
+            self.send("/spoken " + command)
+          } else {
+            self.draft = command
           }
         },
         onExit: { [weak self] _ in
@@ -262,7 +273,7 @@ struct DeskView: View {
             Label(
               desk.listening ? "Mute" : desk.micBusy ? "Cancel" : "Talk",
               systemImage: desk.listening ? "waveform" : "mic")
-          }.disabled(desk.wake.isEmpty || desk.wake.contains(where: { $0.isWhitespace }))
+          }.disabled(desk.requireWake && (desk.wake.isEmpty || desk.wake.contains(where: { $0.isWhitespace })))
         }
         Button("Quit") {
           desk.stop()
@@ -276,7 +287,13 @@ struct DeskView: View {
           ) { Text($0) }
         }
         TextField("Allowed apps, separated by commas", text: $desk.apps)
-        TextField("Wake word", text: $desk.wake)
+        Toggle("Require a wake word", isOn: $desk.requireWake)
+        if desk.requireWake {
+          TextField("Wake word", text: $desk.wake)
+        } else {
+          Text("While Talk is on, any recognized speech can start tasks and reach your planner.")
+            .font(.caption).foregroundStyle(.secondary)
+        }
         if desk.agent == "Custom" {
           TextField("Absolute path to executable", text: $desk.plannerPath)
         }
@@ -306,10 +323,9 @@ struct DeskView: View {
           desk.line = ""
         }
         if desk.jobs.isEmpty {
-          Text(
-            "Try “" + desk.wake + ", read " + (desk.allowed.first ?? "Notes")
-              + "”. Say “also” to start another job."
-          ).foregroundStyle(.secondary)
+          Text("Try “" + (desk.requireWake ? desk.wake + ", " : "") + "read "
+               + (desk.allowed.first ?? "Notes") + "”. A new request can run alongside it.")
+            .foregroundStyle(.secondary)
         }
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 10) {
@@ -325,7 +341,11 @@ struct DeskView: View {
           Button("Settings") { desk.stop() }.disabled(desk.active > 0)
         }
       }
-      if !desk.info.isEmpty { Text(desk.info).font(.caption).textSelection(.enabled) }
+      if !desk.draft.isEmpty {
+        Text(desk.draft + "…").foregroundStyle(.secondary).lineLimit(3)
+      } else if !desk.info.isEmpty {
+        Text(desk.info).font(.caption).textSelection(.enabled)
+      }
     }.padding(16).frame(width: 420)
   }
   func row(_ j: Job) -> some View {
@@ -334,7 +354,7 @@ struct DeskView: View {
         Image(systemName: "cursorarrow").foregroundStyle(j.color)
         Text("#\(j.id) · " + j.state.capitalized).bold()
         Spacer()
-        if j.state == "done" && j.steps > 0 {
+        if j.state == "done" && j.verified && j.steps > 0 {
           Button("Save…") { desk.line = "/save \(j.id) " }
         }
         if j.active {

@@ -8,7 +8,10 @@ Try “read Notes; read Mail”, then “status”. Separate independent request
 with a semicolon or “and also”. A plain “and” keeps a sequence together.
 Use “pause task 2”, “resume 2”, “change task one, use December”,
 “stop all” or “/quit”. Pause and stop apply between desktop calls.
-They do not undo actions. Each task has its own Hush MCP connection and
+They do not undo actions. While speaking, “hold on”, “keep going” and
+“actually, use December” work when just one job fits. For several, say
+“pause the second task” or “change task two, use December”. Each new
+request starts its own job. You can leave out “also”. Each task has its own Hush MCP connection and
 history. Jobs can overlap across apps. Hush may refuse a busy window.
 
 By default only the task controls run. Opt into exact local reads with
@@ -44,11 +47,27 @@ use `--wav clip.wav --dictate` with mono 16 kHz 16-bit PCM. File mode
 exits after processing the input. Use interactive mode to approve steps.
 
 Microphone input is opt-in. While listening, a local level detector keeps
-320 ms of context and ends a phrase after 640 ms of quiet. Adjust
+320 ms of context and ends a phrase after 640 ms of quiet. Local Whisper
+can start decoding during speech. Treat JSON `partial` events as temporary
+display text. Only a finished turn can submit a task. A new word during the
+pause invalidates the tentative ending. A dropped audio block discards the
+turn. Run `python bench_stream.py` on a Mac with ffmpeg and cached base.en
+to compare warmed batch and streaming recognition on the same eight clips. Adjust
 `--floor` for room noise. Silence does not call a planner. Whisper filters
 non-speech locally. A wake word filters transcripts, it does not authenticate
 the speaker. Check the text and approve proposed changes by hand. A protected
 press needs a second approval with the app's warning. Use /quit to disconnect.
+
+On Apple silicon with compatible CTranslate2, live base.en uses Metal.
+If Metal is unavailable, Voice retries on the CPU. The streaming benchmark
+compares against the earlier two-thread CPU decoder with the same silence
+threshold. Timings exclude model loading.
+
+With one allowed app, `--buttons` proposes a single named button locally.
+For example, “press Cancel, actually, press Save instead” proposes Save.
+It needs a unique button on the current screen and another match after
+you approve. “Clicked” confirms the click only. It cannot prove an email
+arrived or a document was saved, so these tasks cannot become workflows.
 
 ## Replay an agent's work
 
