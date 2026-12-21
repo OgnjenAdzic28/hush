@@ -12,7 +12,16 @@ def safe(text):
     return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
 
 
+def addressed(text, wake):
+    if not wake:
+        return text
+    prefix, _, command = text.partition(" ")
+    return command if prefix.rstrip(".,:!?").casefold() == wake.casefold() else None
+
+
 def display(event):
+    if "partial" in event:
+        return
     if "jobs" in event:
         for row in event["jobs"]:
             print(
@@ -37,6 +46,8 @@ def options():
     parser.add_argument(
         "--instant", action="store_true", help="Experimental exact local reads only"
     )
+    parser.add_argument("--context", action="store_true",
+                        help="Read the sole allowed app before planning each request")
     parser.add_argument("--buttons", action="store_true",
                         help="Propose exact single-app button clicks locally, with review")
     parser.add_argument("--json", action="store_true")
@@ -61,6 +72,8 @@ async def serve(args):
     planner = functools.partial(propose, argv) if argv else None
 
     def emit(record):
+        if record.get("partial") and addressed(record["partial"], args.wake) is None:
+            return
         if args.json:
             print(json.dumps(record), flush=True)
         else:
@@ -77,15 +90,17 @@ async def serve(args):
             return
     if not args.allow and not args.dictate:
         raise ValueError("Choose --allow APP or --dictate")
-    board = Board(Runner(args.allow, planner, instant=args.instant, buttons=args.buttons), emit, args.workers)
+    runner = Runner(args.allow, planner, instant=args.instant,
+                    buttons=args.buttons, context=args.context)
+    board = Board(runner, emit, args.workers)
 
     def submit(text, spoken=False):
         if spoken:
+            command = addressed(text, args.wake)
+            if command is None:
+                return
             emit({"transcript": text})
-            if args.wake:
-                prefix, _, text = text.partition(" ")
-                if prefix.rstrip(".,:!").casefold() != args.wake.casefold():
-                    return
+            text = command
         if args.dictate:
             return
         try:

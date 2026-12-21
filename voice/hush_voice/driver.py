@@ -107,8 +107,15 @@ A correction supersedes earlier goals but earlier actions may already have happe
 
 
 async def propose(argv, job, apps):
+    task = job.goal
+    if job.previous_question:
+        task = (
+            "Answer only the follow-up using the current window. "
+            "Do not perform actions. Previous question for context: "
+            + json.dumps(job.previous_question[:500]) + "\nFollow-up: " + task
+        )
     payload = json.dumps(
-        {"allowed_apps": apps, "task": job.goal, "recent": job.history[-6:]}
+        {"allowed_apps": apps, "task": task, "recent": job.history[-6:]}
     )
     with tempfile.TemporaryDirectory(prefix="hush-plan-") as cwd:
         process = await asyncio.create_subprocess_exec(
@@ -152,8 +159,9 @@ def local_read(goal, apps):
 
 
 class Runner:
-    def __init__(self, apps, planner=None, *, instant=False, buttons=False, factory=Session):
+    def __init__(self, apps, planner=None, *, instant=False, buttons=False, context=False, factory=Session):
         self.workflows = Workflows()
+        self.context = context and len(apps) == 1
         self.buttons = buttons and len(apps) == 1
         self.apps, self.planner, self.instant = apps, planner, instant
         self.sessions, self.active, self.locks = {}, set(), {}
@@ -173,6 +181,7 @@ class Runner:
         await asyncio.gather(*self.closing)
 
     async def turn(self, job):
+        revision = job.revision
         direct = local_read(job.goal, self.apps) if self.instant else None
         if (
             job.workflow is None
@@ -191,15 +200,13 @@ class Runner:
             plan = job.workflow[len(job.steps)]
         elif direct:
             plan = {"read": True, "app": direct}
+        elif job.refresh and (button or (self.planner and (self.context or job.previous_question))):
+            plan = {"app": self.apps[0], "read": True}
         elif button:
-            app = self.apps[0]
-            if not job.history:
-                plan = {"app": app, "read": True}
-            else:
-                step = resolve_button(button, job.history[-1]["outline"])
-                if not step:
-                    return "paused", "Name one visible button, or clarify the task."
-                plan = {"app": app, "step": step}
+            step = resolve_button(button, job.history[-1]["outline"])
+            if not step:
+                return "paused", "Name one visible button, or clarify the task."
+            plan = {"app": self.apps[0], "step": step}
         elif self.planner:
             plan = await self.planner(job, self.apps)
         else:
@@ -221,6 +228,8 @@ class Runner:
             target["window"] = plan["window"]
         step = plan.get("step")
         if "step" in plan:
+            if job.previous_question:
+                return "paused", "Follow-up questions are read-only. Start a new task for changes."
             if not isinstance(step, str) or not re.fullmatch(
                 r"(click|double|right|set|type|hover|select-text|paste|pick|scroll|show|select|focus|drag|menu|keep|wait) [^\r\n]{1,512}",
                 step,
@@ -242,7 +251,6 @@ class Runner:
             try:
                 if step:
                     if button:
-                        revision = job.revision
                         current = await session.call("observe", **target, full=True)
                         if job.revision != revision:
                             return "paused", "Request changed before the click."
@@ -284,6 +292,8 @@ class Runner:
                 outline = await session.call("observe", **target, full=True)
             finally:
                 self.active.discard(job.id)
+        if revision == job.revision:
+            job.refresh = False
         job.history.append({**target, "step": step, "outline": outline[:9000]})
         if button and step:
             # The request was only to press the button. Do not infer a saved
