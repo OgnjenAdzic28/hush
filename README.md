@@ -15,8 +15,8 @@ apps at once on one machine, all without anything coming to the front.
 
 ## Voice and parallel tasks
 
-[Hush Voice](mac/#install-the-release) is a separate download for the Mac menu bar. Say “Hush, read Notes”
-and then “Hush, also read Mail”. Each task has its own history. Pause, edit
+[Hush Voice](mac/#install-the-release) runs in the Mac menu bar. Ask it to read Notes,
+then check Mail while Notes is still running. Each task has its own history. Pause, edit
 or stop one while the other keeps going. Speech recognition runs locally.
 Choose a trusted planner for free-form requests or use local reads.
 The [command line runner](voice/) also accepts text and WAV files.
@@ -122,11 +122,25 @@ millisecond off schedule at the median.
 
 ## Install
 
+**Hush with Voice** (macOS 15 or later)
+
+Paste this into Terminal to install the menu bar app, local speech model,
+CLI and MCP server together.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh -s -- --voice
+```
+
+Open **Hush Voice** in your home folder’s Applications folder.
+[Set up your first voice task](mac/#get-started).
+
+**CLI and MCP server only** (Mac or Linux)
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh
 ```
 
-That's it. The installer puts `hush` in `~/.local/bin` and runs `hush setup`, which asks macOS for
+Both commands put `hush` in `~/.local/bin` and run `hush setup`, which asks macOS for
 **Accessibility** and **Screen Recording** for your terminal and installs the Hush skill for
 Claude Code and in `~/.agents/skills`, the shared folder Codex, Cursor, Amp, Cline and most other
 agents read (plus a rule that lets Codex run `hush` outside its sandbox). Then ask your agent to do
