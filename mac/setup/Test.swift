@@ -24,10 +24,17 @@ struct Smoke {
         precondition(items[0].value == "hush")
         data = Data(base64Encoded: items[1].value!)!
       } else {
-        precondition(url.scheme == "vscode" && url.path == "mcp/install")
-        data = Data(url.query!.removingPercentEncoding!.utf8)
+        // Foundation on macOS 15 does not expose the path of an opaque URL.
+        // Check the exact link handed to the application instead.
+        let prefix = "vscode:mcp/install?"
+        precondition(url.absoluteString.hasPrefix(prefix), url.absoluteString)
+        let payload = String(url.absoluteString.dropFirst(prefix.count))
+        data = Data(payload.removingPercentEncoding!.utf8)
       }
       let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+      if editor == .code {
+        precondition(json["name"] as? String == "hush" && json["type"] as? String == "stdio")
+      }
       precondition(json["command"] as? String == plan.executable.path)
       precondition(json["args"] as? [String] == ["mcp"])
     }
