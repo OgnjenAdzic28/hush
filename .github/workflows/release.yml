@@ -48,6 +48,18 @@ jobs:
           cmp dist/hush hush-voice/bin/hush
           test -f hush-voice/hush_voice/__main__.py
           test ! -e hush-voice/python
+      - name: A failed Voice setup leaves the CLI alone
+        run: |
+          export HOME="$RUNNER_TEMP/Voice test"
+          export HUSH_DOWNLOAD_URL="file://$PWD/hush-voice-macos.tar.gz"
+          mkdir -p "$HOME/bin"
+          # Stop the packaged installer before Python and the model download.
+          printf '%s\n' '#!/bin/sh' 'echo "$1" > "$HOME/called"' 'exit 1' > "$HOME/bin/uv"
+          chmod +x "$HOME/bin/uv"
+          if PATH="$HOME/bin:$PATH" sh install.sh --voice; then exit 1; fi
+          grep -qx venv "$HOME/called"
+          test ! -e "$HOME/.local/bin/hush"
+          test ! -e "$HOME/Applications/Hush Voice.app"
       - uses: actions/upload-artifact@v4
         with:
           name: hush-macos
@@ -86,6 +98,8 @@ jobs:
           HUSH_INSTALL_DIR="$RUNNER_TEMP/bin" \
             HUSH_DOWNLOAD_URL="file://$PWD/hush-linux-${{ matrix.arch }}.tar.gz" sh install.sh
           "$RUNNER_TEMP/bin/hush" --version
+          if sh install.sh --voice 2>error; then exit 1; fi
+          grep -q "Voice needs macOS" error
       - uses: actions/upload-artifact@v4
         with:
           name: hush-linux-${{ matrix.arch }}

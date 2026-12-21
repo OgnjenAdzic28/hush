@@ -1,13 +1,29 @@
 # Hush Voice for macOS
 
-The optional menu bar app runs on macOS 15 or later. The standard Hush installer
-installs the CLI and MCP server. Use the separate Voice download below for the app.
-It includes its own Hush binary.
-
 ## Install the release
 
-Install [uv](https://docs.astral.sh/uv/) first. If you use Homebrew, run
-`brew install uv`. Then run this in Terminal from an empty directory.
+On macOS 15 or later, paste this into Terminal to install Hush and the Voice menu bar app together.
+This also installs agent skills and, if you use Codex, adds a rule that lets
+Codex run `hush` outside its sandbox. For just the app, see below.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh -s -- --voice
+```
+
+Open **Hush Voice** in `~/Applications` and [try your first task](#get-started).
+If you already have the app, quit it and move it aside before updating.
+
+The installer checks the download, sets up Python 3.12, downloads the English
+Whisper model and signs the app locally. If you don't have [uv](https://docs.astral.sh/uv/),
+it downloads a verified copy for Voice. The [CLI setup](../#install) asks for
+Accessibility and Screen Recording permissions for your terminal.
+
+<details>
+<summary>Install just the menu bar app</summary>
+
+The app includes its own Hush binary. To leave your CLI and agent settings
+alone, install uv first (`brew install uv` with Homebrew), then run this in
+an empty directory.
 
 ```sh
 (
@@ -22,11 +38,10 @@ Install [uv](https://docs.astral.sh/uv/) first. If you use Homebrew, run
 )
 ```
 
-The installer creates `~/Applications/Hush Voice.app`, sets up Python 3.12
-and downloads the English Whisper model. It signs the app locally. The app
-uses paths on this Mac, so run the installer on each Mac where you want it.
-It won't replace an existing app. Quit Voice and move the old app aside before
-updating, or pass a different output path to `./hush-voice/install`.
+To choose a different location, pass an unused path to `./hush-voice/install`.
+Run the installer on each Mac because the app uses local paths.
+
+</details>
 
 ## Build from source
 
