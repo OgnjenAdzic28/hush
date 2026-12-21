@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { animate, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll } from 'motion/react'
-import { BENCH, INSTALL, REPO, SKILLS } from '../lib/data'
+import { BENCH, REPO } from '../lib/data'
 import { AppIcon, Mascot } from './Mascot'
-import { Wave, voiceSetup } from './Voice'
+import { Wave } from './Voice'
 import { Desk } from './Desk'
 import { GitHubMark, Stars } from './Stars'
-import { ButtonLink, CopyButton, Reveal, buttonClass, easeOut } from './ui'
+import { ButtonLink, Reveal, easeOut } from './ui'
 
 const pad = 'px-(--inset)'
 const tile = 'rounded-[22px] bg-paper max-sm:rounded-[18px]'
@@ -229,28 +229,7 @@ export function Features() {
   )
 }
 
-export function Closing() {
-  return (
-    <section id="install" className="scroll-mt-16">
-      <Reveal className="flex flex-wrap items-center gap-7 px-(--inset) py-[clamp(64px,9vw,140px)] max-sm:pb-16 max-sm:pt-18">
-        <AppIcon size={64} track />
-        <h2 className="min-w-[min(280px,100%)] flex-1 text-display">Your agent drives. You keep working.</h2>
-        <div className="flex flex-wrap gap-2.5">
-          <ButtonLink variant="soft" href={`${REPO}#install`}>Docs</ButtonLink>
-          <CopyButton text={INSTALL} label="Copy install" className={buttonClass('dark')} />
-        </div>
-      </Reveal>
-      <Reveal className="mx-(--inset) -mt-10 flex items-center gap-3 rounded-[14px] bg-paper py-3.5 pl-5 pr-3.5 font-mono text-code max-sm:-mt-6">
-        <span className="select-none text-soft">$</span>
-        <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">{INSTALL}</code>
-        <CopyButton text={INSTALL} className="shrink-0 rounded-full bg-surface px-3.5 py-1.5 font-sans text-caption shadow-[0_0_0_1px_var(--color-line)] transition-colors hover:bg-paper-2" />
-      </Reveal>
-      <p className="mx-(--inset) mt-3 text-caption text-mute">
-        This installs the CLI and MCP server. <a href={voiceSetup} className="border-b border-track text-ink hover:border-ink">Set up Voice separately on Mac.</a> Prefer to pick your agents? <code className="font-mono text-code text-ink">{SKILLS}</code>
-      </p>
-    </section>
-  )
-}
+export { Closing } from './Install'
 
 export function Footer() {
   return (
