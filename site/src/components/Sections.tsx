@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { animate, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll } from 'motion/react'
 import { BENCH, REPO } from '../lib/data'
 import { AppIcon, Mascot } from './Mascot'
-import { Wave } from './Voice'
 import { Desk } from './Desk'
 import { GitHubMark, Stars } from './Stars'
 import { ButtonLink, Reveal, easeOut } from './ui'
@@ -73,7 +72,7 @@ export function Hero() {
           <ButtonLink href="#install">Install</ButtonLink>
           <ButtonLink href={REPO} variant="soft"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
         </motion.div>
-        <motion.a variants={rise} href="#voice" className="mt-5 flex w-fit items-center gap-2 text-body hover:opacity-70"><Wave /> Try the Voice demo ↓</motion.a>
+        <motion.a variants={rise} href="#voice" className="mt-5 block w-fit text-body hover:opacity-70">Try the Voice demo</motion.a>
         <motion.div variants={rise} className="mt-8 flex flex-wrap gap-4.5 font-mono text-code text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
       </motion.div>
       <motion.div initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.9, ease: easeOut, delay: 0.15 }} className="h-full">

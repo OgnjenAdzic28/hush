@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
+import cursorIcon from '../assets/cursor.png'
+import vscodeIcon from '../assets/vscode.png'
 import { INSTALL, REPO, SKILLS } from '../lib/data'
 import { AppIcon } from './Mascot'
 import { ButtonLink, CopyButton, Reveal, buttonClass } from './ui'
@@ -25,7 +27,7 @@ export function Closing() {
       <Reveal className="flex flex-wrap items-center gap-7 max-sm:justify-between max-sm:gap-5">
         <AppIcon size={64} track />
         <h2 className="min-w-[min(280px,100%)] flex-1 text-display max-sm:order-last max-sm:basis-full">Your agent drives. You keep working.</h2>
-        <ButtonLink variant="soft" href={REPO + '#install'}>Docs ↗</ButtonLink>
+        <ButtonLink variant="soft" href={REPO + '#install'}>Docs</ButtonLink>
       </Reveal>
       <div role="group" aria-label="Install method" className="mt-10 flex flex-wrap gap-x-5 gap-y-1 max-sm:gap-x-3 max-[370px]:grid max-[370px]:grid-cols-2">
         {methods.map(item => (
@@ -50,8 +52,14 @@ export function Closing() {
           <p className="mt-1 text-caption text-mute">Install the CLI, restart your editor, then choose it here to confirm the connection.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <ButtonLink variant="soft" href={cursor}>Cursor ↗</ButtonLink>
-          <ButtonLink variant="soft" href={code}>VS Code ↗</ButtonLink>
+          <ButtonLink variant="soft" className="gap-1.5 pl-3" href={cursor}>
+            <img src={cursorIcon} alt="" width="26" height="26" />
+            Cursor
+          </ButtonLink>
+          <ButtonLink variant="soft" className="gap-1.5 pl-3" href={code}>
+            <img src={vscodeIcon} alt="" width="26" height="26" />
+            VS Code
+          </ButtonLink>
         </div>
       </div>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6">
@@ -59,7 +67,7 @@ export function Closing() {
           <p className="text-body">Claude Desktop for Mac</p>
           <p className="mt-1 text-caption text-mute">Open the extension in Claude and confirm. It includes the server.</p>
         </div>
-        <ButtonLink variant="soft" href={claude}>Download .mcpb ↓</ButtonLink>
+        <ButtonLink variant="soft" href={claude}>Download .mcpb</ButtonLink>
       </div>
     </section>
   )
