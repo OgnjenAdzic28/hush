@@ -37,6 +37,13 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.job.steps)
         self.assertEqual(self.device.call.await_count, 2)
 
+    def test_punctuation_around_spoken_corrections(self):
+        for goal in ("Press Save, actually. Press Discard instead.",
+                     "Press Save. Actually: click Discard, instead!",
+                     "Click Save! Actually, select Discard."):
+            self.assertEqual(resolve_button(button_request(goal), self.outline),
+                             'click button "Discard"')
+
     def test_no_partial_matches(self):
         for goal in ("Click Save then exit", "Press Save and close", "Do not press Save"):
             self.assertIsNone(button_request(goal))
