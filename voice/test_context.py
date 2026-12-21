@@ -37,7 +37,14 @@ class Context(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second.previous_question, first.goal)
         self.assertEqual(second.history[0]["outline"], "Tuesday 4")
         self.assertEqual(second.state, "done")
-        self.assertEqual(self.planner.await_count, 2)
+        self.device.call.return_value = "Wednesday 11"
+        self.planner.return_value = {"app": "Calendar", "done": "11", "evidence": "Wednesday 11"}
+        self.board.submit("And what about Wednesday?", spoken=True)
+        third = await self.settle(3)
+        self.assertEqual(third.previous_question, first.goal)
+        self.assertEqual(third.history[0]["outline"], "Wednesday 11")
+        self.assertEqual(third.state, "done")
+        self.assertEqual(self.planner.await_count, 3)
 
     async def test_no_action_or_assumption_for_ambiguous_follow_up(self):
         with self.assertRaisesRegex(ValueError, "full question"):
