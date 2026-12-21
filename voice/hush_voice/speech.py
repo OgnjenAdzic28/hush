@@ -157,8 +157,8 @@ class Stream:
         self.turn = self.block = 0
 
     def show_preview(self):
-        # Allow at least 192 ms for a short hesitation before offering review.
-        if self.pending and self.gate.quiet >= 6:
+        # A mid-sentence pause can span eight 32 ms blocks before a correction.
+        if self.pending and self.gate.quiet >= 9:
             self.preview(self.pending)
             self.proposed = True
             self.pending = ""

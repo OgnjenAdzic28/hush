@@ -66,7 +66,7 @@ threshold. Timings exclude model loading.
 With one running allowed app, `--buttons` can prepare a local review for
 a single named button while you finish speaking. On supported Macs, Talk
 prepares the Metal encoder locally before opening the mic. After at least
-192 ms of quiet, Voice can offer an early review. Continuing to speak within
+288 ms of quiet, Voice can offer an early review. Continuing to speak within
 the normal 640 ms pause withdraws an unapproved proposal. An approval can
 take effect immediately, so finish speaking before you approve. A click
 that already went through cannot be undone by a later correction.
