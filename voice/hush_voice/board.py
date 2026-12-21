@@ -159,7 +159,7 @@ class Board:
                         or len(self.runner.apps) != 1
                         or any(j.state not in TERMINAL for j in self.jobs.values())):
                     raise ValueError("Ask the full question and name one app.")
-                previous = last.goal
+                previous = last.previous_question or last.goal
             for goal in goals:
                 self.serial += 1
                 job = self.jobs[self.serial] = Job(self.serial, goal, previous_question=previous)
