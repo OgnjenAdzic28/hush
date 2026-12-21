@@ -266,6 +266,7 @@ class Runner:
                         result = await session.call(
                             "act",
                             **target,
+                            **({"native": True} if button else {}),
                             steps=[("confirm " if confirmed else "") + step],
                         )
                     except ValueError as error:

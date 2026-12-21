@@ -222,3 +222,34 @@ fn native_observation_is_scoped_to_one_request() {
     assert!(text(1).contains("New"));
     assert!(!text(1).contains("Native only"));
 }
+
+#[test]
+fn native_button_click_requires_one_exact_match() {
+    let press = |i, steps: Vec<&str>| {
+        call(
+            i,
+            "act",
+            json!({"app":"Notes", "native":true, "steps":steps}),
+        )
+    };
+    let replies = exchange(&[
+        press(1, vec![r#"click button "Native only""#]),
+        press(2, vec![r#"click button "Native""#]),
+        press(3, vec![r#"click button "New""#]),
+        press(4, vec!["click b1"]),
+        press(5, vec![r#"click button "Native only""#, "click b1"]),
+        call(
+            6,
+            "act",
+            json!({"app":"Notes", "steps":[r#"click button "New""#]}),
+        ),
+    ]);
+    for (i, reply) in replies.iter().enumerate() {
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        assert_eq!(
+            text.starts_with("# 1/1 steps"),
+            matches!(i, 0 | 5),
+            "{reply}"
+        );
+    }
+}

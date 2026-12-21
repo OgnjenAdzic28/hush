@@ -25,6 +25,9 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
         self.job.approved = True
         self.device.call.side_effect = [self.outline, "# 1/1 steps", "New window"]
         self.assertEqual(await self.runner.turn(self.job), ("done", 'Clicked button "Save"'))
+        self.device.call.assert_any_await(
+            "act", app="Editor", native=True, steps=['click button "Save"']
+        )
         self.assertIsNone(self.job.proof)
         self.assertEqual(len(self.job.steps), 1)
 
