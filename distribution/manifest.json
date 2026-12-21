@@ -1,0 +1,16 @@
+{
+  "manifest_version": "0.3",
+  "name": "hush",
+  "display_name": "Hush",
+  "description": "Let Claude read windows and control Mac apps in the background. Requires macOS 15 or later.",
+  "version": "0.7.0",
+  "author": { "name": "Ognjen Adzic" },
+  "homepage": "https://hushdesktop.pages.dev/",
+  "license": "MIT",
+  "compatibility": { "platforms": ["darwin"] },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/hush",
+    "mcp_config": { "command": "${__dirname}/server/hush", "args": ["mcp"] }
+  }
+}
