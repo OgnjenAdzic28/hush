@@ -31,6 +31,8 @@ class Job:
     steps: list = field(default_factory=list)
     proof: dict | None = None
     workflow: list | None = None
+    refresh: bool = True
+    previous_question: str | None = None
 
     def describe(self):
         return {
@@ -147,9 +149,20 @@ class Board:
                 > 32
             ):
                 raise ValueError("Finish or stop some tasks first.")
+            previous = None
+            if spoken and self.runner.context and len(goals) == 1 and re.match(
+                r"^(?:(?:and )?(?:what about|how about|what else)|and (?:what|how))\b",
+                goals[0], re.I,
+            ):
+                last = self.jobs.get(self.serial)
+                if (not last or last.state != "done" or last.acted or not last.proof
+                        or len(self.runner.apps) != 1
+                        or any(j.state not in TERMINAL for j in self.jobs.values())):
+                    raise ValueError("Ask the full question and name one app.")
+                previous = last.goal
             for goal in goals:
                 self.serial += 1
-                job = self.jobs[self.serial] = Job(self.serial, goal)
+                job = self.jobs[self.serial] = Job(self.serial, goal, previous_question=previous)
                 self.schedule(job)
             for j in list(self.jobs.values()):
                 if len(self.jobs) > 64 and j.state in TERMINAL and j.task is None:
@@ -173,11 +186,13 @@ class Board:
                 elif action == "resume":
                     if job.state != "paused":
                         continue
+                    job.refresh = True
                 else:
                     job.revision += 1
                     job.pending, job.approved, job.confirmation = None, False, False
                     job.note = ""
                     if action == "change":
+                        job.refresh = True
                         job.workflow = None
                         job.goal += "\nCorrection: " + rest
                         job.history.append({"correction": rest})

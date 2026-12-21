@@ -88,3 +88,14 @@ This measures the model alone. It does not use the microphone or click anything.
 The local planner handles a single app per task. Give a new request for
 another app whenever you like. A paused task needs clarification or a
 manual check before it can continue.
+
+### Ask a follow-up
+
+With a planner and one allowed app, turn on **Include current window text
+with each request** to send its latest text to that planner, even on the
+first turn. After a verified answer, try “what about tomorrow?” when
+nothing else is running. Include your wake word if enabled.
+
+**Read aloud** uses the Mac’s speech synthesizer. It turns off the mic
+before reading the result so your computer cannot dictate its own reply.
+Press **Talk** to interrupt it and ask the next question.

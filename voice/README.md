@@ -81,3 +81,17 @@ Use named controls. Temporary references and coordinates are rejected.
 Saving writes the step text and final evidence in plain text under
 `~/.config/hush/workflows/`. This may include typed values. Only save
 non-sensitive workflows. Existing names are never overwritten.
+
+## Ask about the current window
+
+With a planner and one allowed app, add `--context` to include a fresh
+window outline with the first planner call. This can open the allowed app
+in the background. It saves an extra round trip when a planner would ask
+to read the window first. Hush supplies accessible text and any labels
+recognized by the desktop reader. It does not stream the screen to the
+planner. A planner may still request additional observations.
+
+After a verified read, try “what about Tuesday?” as a separate spoken
+question. Voice includes the previous question and reads the window again.
+It asks for a full question when another job is still open. Follow-ups
+cannot run desktop steps through the runner. Ask for edits as new tasks.

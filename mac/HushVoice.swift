@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 struct Job: Decodable, Identifiable {
@@ -88,6 +89,8 @@ final class Desk: ObservableObject {
   @Published var listening = false
   @Published var draft = ""
   @Published var requireWake = true
+  @Published var context = false
+  private let speaker = AVSpeechSynthesizer()
   @Published var busy = false
   @Published var micBusy = false
   @Published var connectBusy = false
@@ -147,7 +150,7 @@ final class Desk: ObservableObject {
     busy = true
     let options =
       allowed.flatMap { ["--allow", $0] }
-      + planner
+      + planner + (context && allowed.count == 1 && agent != "Local reads" ? ["--context"] : [])
     do {
       runner = try Channel(
         "python", ["-m", "hush_voice", "--json"] + options,
@@ -179,7 +182,14 @@ final class Desk: ObservableObject {
     listening = false
     micBusy = false
   }
+  func readAloud(_ text: String) {
+    mute()
+    speaker.stopSpeaking(at: .immediate)
+    speaker.speak(AVSpeechUtterance(string: String(text.prefix(350))))
+    info = "Microphone off. Press Talk to interrupt or ask another question."
+  }
   func talk() {
+    speaker.stopSpeaking(at: .immediate)
     guard ready else { return }
     if mic != nil {
       mute()
@@ -233,6 +243,7 @@ final class Desk: ObservableObject {
     }
   }
   func stop() {
+    speaker.stopSpeaking(at: .immediate)
     mute()
     busy = true
     ready = false
@@ -287,6 +298,13 @@ struct DeskView: View {
           ) { Text($0) }
         }
         TextField("Allowed apps, separated by commas", text: $desk.apps)
+        if desk.allowed.count == 1 && desk.agent != "Local reads" {
+          Toggle("Include current window text with each request", isOn: $desk.context)
+          if desk.context {
+            Text("Your planner sees this app’s text and can answer follow-up questions.")
+              .font(.caption).foregroundStyle(.secondary)
+          }
+        }
         Toggle("Require a wake word", isOn: $desk.requireWake)
         if desk.requireWake {
           TextField("Wake word", text: $desk.wake)
@@ -354,6 +372,9 @@ struct DeskView: View {
         Image(systemName: "cursorarrow").foregroundStyle(j.color)
         Text("#\(j.id) · " + j.state.capitalized).bold()
         Spacer()
+        if j.state == "done" && !j.note.isEmpty {
+          Button("Read aloud") { desk.readAloud(j.note) }
+        }
         if j.state == "done" && j.verified && j.steps > 0 {
           Button("Save…") { desk.line = "/save \(j.id) " }
         }
