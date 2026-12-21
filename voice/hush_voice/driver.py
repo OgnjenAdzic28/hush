@@ -259,6 +259,9 @@ class Runner:
                             return "paused", "Button changed. Check the target and try again."
                     confirmed = job.confirmation
                     job.confirmation = False
+                    # Once an approved step has been sent, more speech cannot
+                    # retract it. Keep the receipt even if the speaker continues.
+                    job.dispatching = True
                     try:
                         result = await session.call(
                             "act",
@@ -269,6 +272,8 @@ class Runner:
                         result = str(error)
                         if "the user wants to be asked before" not in result:
                             raise
+                    finally:
+                        job.dispatching = False
                     if (
                         not confirmed
                         and "the user wants to be asked before" in result

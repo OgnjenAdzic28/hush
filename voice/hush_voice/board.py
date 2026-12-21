@@ -29,6 +29,8 @@ class Job:
     confirmation: bool = False
     task: asyncio.Task | None = None
     acted: bool = False
+    dispatching: bool = False
+    withdrawn: bool = False
     steps: list = field(default_factory=list)
     proof: dict | None = None
     workflow: list | None = None
@@ -127,7 +129,8 @@ class Board:
         """Only the single-app, local, manually reviewed button path may start early."""
         if self.preview:
             _, job = self.preview
-            if job.revision == 0 and not job.acted:
+            if job.revision == 0 and not (job.acted or job.dispatching):
+                job.withdrawn = True
                 if job.state not in TERMINAL | {"stopping"}:
                     self.submit(f"stop {job.id}")
                 if not job.task:
@@ -152,6 +155,8 @@ class Board:
     def status(self):
         jobs = []
         for job in self.jobs.values():
+            if job.withdrawn:
+                continue
             if self.preview and self.preview[1] is job and job.state not in {"review", "done"}:
                 continue
             jobs.append(job.describe())
@@ -262,6 +267,8 @@ class Board:
             job.state = "stopped"
         if job.state in TERMINAL:
             self.runner.release(job)
+        if job.withdrawn:
+            self.jobs.pop(job.id, None)
         self.status()
 
     async def run(self, job, revision):

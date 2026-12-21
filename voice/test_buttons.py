@@ -109,3 +109,31 @@ class SpokenReview(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.board.jobs)
         self.device.call.assert_not_called()
         self.planner.assert_not_called()
+
+    async def test_withdraw_during_read_removes_the_abandoned_proposal(self):
+        async def read(*args, **kwargs):
+            self.board.preview_button("")
+            return 'b1 button "Save"'
+
+        self.device.call.side_effect = read
+        self.board.preview_button("Press Save.")
+        job = self.board.jobs[1]
+        await job.task
+        self.assertFalse(self.board.jobs)
+        self.assertEqual(self.device.call.await_count, 1)
+
+    async def test_withdraw_after_dispatch_keeps_the_click_receipt(self):
+        async def call(name, **kwargs):
+            if name == "act":
+                self.board.preview_button("")
+                return "# 1/1 steps"
+            return 'b1 button "Save"'
+
+        self.device.call.side_effect = call
+        self.board.preview_button("Press Save.")
+        job = self.board.jobs[1]
+        await job.task
+        self.board.submit("approve 1")
+        await job.task
+        self.assertEqual(self.board.jobs[1].state, "done")
+        self.assertEqual(len(job.steps), 1)
