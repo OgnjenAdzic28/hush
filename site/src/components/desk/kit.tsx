@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from '
 import { AnimatePresence, animate as tween, motion, useAnimate, useMotionValue, useSpring, useTransform } from 'motion/react'
 
 // The brand's agent cursor (cursor_art.rs), tip at the origin.
-const ARROW =
+export const ARROW =
   'M6.15,5.95L2.20,2.13A1.3,1.3 0 0 0 0.00,3.07L0.00,13.23A1.5,1.5 0 0 0 2.50,14.34L3.38,13.55A0.7,0.7 0 0 1 4.49,13.79L6.31,17.99A1,1 0 0 0 7.61,18.51L8.38,18.19A1,1 0 0 0 8.91,16.88L7.21,12.87A0.7,0.7 0 0 1 7.86,11.90L8.59,11.90A1.5,1.5 0 0 0 9.64,9.32Z'
 
 export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))

@@ -45,7 +45,7 @@ function Piano() {
               onPointerDown={() => press(k, hz)}
               animate={down[k] ? { y: 4, boxShadow: '0 0 0 1px #d6d3cb, 0 2px 0 #d6d3cb' } : { y: 0, boxShadow: '0 0 0 1px #dedbd3, 0 6px 0 #dedbd3' }}
               transition={{ type: 'spring', stiffness: 900, damping: 30 }}
-              className="mx-0.5 h-[210px] outline-none focus-visible:ring-2 focus-visible:ring-ink w-[54px] rounded-b-[10px] bg-white max-sm:h-[170px] max-sm:w-[36px]"
+              className="mx-0.5 h-[210px] outline-none focus-visible:ring-2 focus-visible:ring-ink w-[54px] rounded-b-[10px] bg-white max-sm:h-[170px] max-sm:w-[min(36px,calc(12.5vw_-_12px))]"
             >
               <kbd className="absolute inset-x-0 bottom-3.5 text-center font-mono text-[11px] text-soft">{k.toUpperCase()}</kbd>
             </motion.button>
