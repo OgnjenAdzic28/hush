@@ -174,23 +174,35 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
             text(outline.map_err(|e| e.to_string())?)
         }
         "act" | "timeline" => {
-            let report = if name == "timeline" {
-                engine.timeline(app()?, string("window"), &strings(args, "events")?)
+            let see = args.get("see").and_then(Value::as_bool) == Some(true);
+            let app = app()?;
+            let window = string("window");
+            let (report, picture) = if name == "timeline" {
+                let events = strings(args, "events")?;
+                if !see {
+                    return text(
+                        engine
+                            .timeline(app, window, &events)
+                            .map_err(|e| e.to_string())?,
+                    );
+                }
+                engine
+                    .timeline_with_picture(app, window, &events, width)
+                    .map_err(|e| e.to_string())?
             } else {
                 let steps = strings(args, "steps")?;
-                if args.get("native").and_then(Value::as_bool) == Some(true) {
-                    engine.act_native_button(app()?, string("window"), &steps)
+                let report = if args.get("native").and_then(Value::as_bool) == Some(true) {
+                    engine.act_native_button(app, window, &steps)
                 } else {
-                    engine.act(app()?, string("window"), &steps)
+                    engine.act(app, window, &steps)
                 }
-            }
-            .map_err(|e| e.to_string())?;
-            if args.get("see").and_then(Value::as_bool) != Some(true) {
-                return text(report);
-            }
-            // One call instead of two for an app the outline can't read
-            // (a canvas, GTK): agents look after nearly every step there.
-            match engine.see_scaled(app()?, string("window"), None, width) {
+                .map_err(|e| e.to_string())?;
+                if !see {
+                    return text(report);
+                }
+                (report, engine.see_scaled(app, window, None, width))
+            };
+            match picture {
                 Ok((image, scale)) => Ok(json!([
                     {"type": "text", "text": report + &scale_note(scale)},
                     {"type": "image", "data": base64::encode(&image.jpeg), "mimeType": "image/jpeg"}
