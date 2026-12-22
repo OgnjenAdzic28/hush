@@ -220,11 +220,18 @@ fn name<'a>(role: Role, get: &impl Fn(A) -> Option<&'a CFType>, subrole: Option<
     if role == Role::Text {
         return text(A::Value).unwrap_or_default();
     }
-    text(A::Title)
+    let label = text(A::Title)
         .or_else(|| text(A::Description))
         .or_else(|| role.is_text_input().then(|| text(A::Placeholder)).flatten())
         .or_else(|| subrole.and_then(roles::subrole_name).map(str::to_owned))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // A bare "Close" must not prefer the title bar over "Close preview".
+    // Keep the accessible label, including when the app is localized.
+    if subrole == Some("AXCloseButton") {
+        format!("{label} (window)")
+    } else {
+        label
+    }
 }
 
 /// A text field's visible label, when it only exists as a separate element.
@@ -307,4 +314,33 @@ fn intersect(a: Rect, b: Rect) -> Rect {
     let w = ((a.x + a.w).min(b.x + b.w) - x).max(0.0);
     let h = ((a.y + a.h).min(b.y + b.h) - y).max(0.0);
     Rect { x, y, w, h }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hush_core::{Line, Locator, Miss, Ref};
+
+    #[test]
+    fn close_needs_a_choice_when_a_preview_and_the_window_can_both_close() {
+        let title = name(Role::Button, &|_| None, Some("AXCloseButton"));
+        let lines = ["Close preview", &title].map(|label| Line {
+            r: Ref::parse(if label == title { "b2" } else { "b1" }).unwrap(),
+            depth: 1,
+            head: format!("button {label:?}"),
+            tail: String::new(),
+            position: None,
+        });
+        let find = |name: &str| {
+            Locator {
+                role: None,
+                name: Some(name.to_owned()),
+                nth: None,
+            }
+            .find(&lines)
+        };
+        assert!(matches!(find("Close"), Err(Miss::Many(_))));
+        assert_eq!(find("Close preview"), Ok(lines[0].r));
+        assert_eq!(find(&title), Ok(lines[1].r));
+    }
 }
