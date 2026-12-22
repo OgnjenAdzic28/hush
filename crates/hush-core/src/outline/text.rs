@@ -63,15 +63,6 @@ pub(super) fn tail<H>(node: &Node<H>, name: &str, max: usize) -> String {
         _ => {}
     }
 
-    // Drawn labels otherwise lose their columns and alignment in a flat outline.
-    // Use the same window-relative point as a click on this ref.
-    if node.role == Role::Seen
-        && let Some(frame) = node.frame
-        && !frame.is_empty()
-    {
-        let (x, y) = frame.center();
-        let _ = write!(out, " @{},{}", x.round(), y.round());
-    }
     let mut states = Vec::new();
     for (flag, word) in [
         (States::DISABLED, "disabled"),
@@ -82,6 +73,13 @@ pub(super) fn tail<H>(node: &Node<H>, name: &str, max: usize) -> String {
         if node.states.has(flag) {
             states.push(word);
         }
+    }
+    if node.states.has(States::COLLAPSED) {
+        states.push(if node.role == Role::Seen {
+            "collapsed tree row (select, then try Right or Shift+Right)"
+        } else {
+            "collapsed"
+        });
     }
     if !states.is_empty() {
         let _ = write!(out, " [{}]", states.join(", "));

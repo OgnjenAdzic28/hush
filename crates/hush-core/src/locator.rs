@@ -290,6 +290,7 @@ mod tests {
                 depth: 0,
                 head: (*head).to_owned(),
                 tail: String::new(),
+                position: None,
             })
             .collect()
     }

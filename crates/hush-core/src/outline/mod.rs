@@ -44,6 +44,8 @@ pub struct Line {
     pub depth: u16,
     pub head: String,
     pub tail: String,
+    /// Display only. Small shifts in text recognition aren't value or state changes.
+    pub position: Option<(i32, i32)>,
 }
 
 impl Line {
@@ -103,6 +105,13 @@ impl View {
                 depth: plan.depth[index],
                 head: head(node.role, name, options.max_text),
                 tail: tail(node, name, options.max_text),
+                position: node
+                    .frame
+                    .filter(|f| node.role == Role::Seen && !f.is_empty())
+                    .map(|f| {
+                        let (x, y) = f.center();
+                        (x.round() as i32, y.round() as i32)
+                    }),
             });
             if node.states.has(States::FOCUSED) {
                 view.focused = Some(r);
@@ -190,7 +199,11 @@ impl Line {
 
 pub(crate) fn render_line(out: &mut String, line: &Line, marker: &str) {
     let indent = "  ".repeat(usize::from(line.depth));
-    let _ = writeln!(out, "{marker}{indent}{} {}{}", line.r, line.head, line.tail);
+    let _ = write!(out, "{marker}{indent}{} {}{}", line.r, line.head, line.tail);
+    if let Some((x, y)) = line.position {
+        let _ = write!(out, " @{x},{y}");
+    }
+    out.push('\n');
 }
 
 /// Rough token count for budgets and reports (about four characters a token
@@ -215,27 +228,36 @@ mod tests {
     }
 
     #[test]
-    fn only_pixel_labels_show_window_points_and_keep_their_value() {
-        let mut seen = framed(node(2, Role::Seen, "Projects", Some(0)), 20.0, 30.0);
-        seen.value = Some("expanded tree row".into());
-        let ui = snapshot(vec![
-            node(1, Role::Window, "Files", None),
-            seen,
-            framed(node(3, Role::Button, "New", Some(0)), 120.0, 30.0),
-        ]);
-        let view = View::build(&ui, &mut RefTable::default(), &OutlineOptions::default()).0;
-        let text = view.render();
-        assert!(
-            text.contains(r#"seen "Projects" = "expanded tree row" @60,42"#),
-            "{text}"
-        );
-        assert_eq!(text.matches('@').count(), 1);
-        let row = view
-            .lines
-            .iter()
-            .find(|l| l.head.contains("Projects"))
-            .unwrap();
-        assert_eq!(row.value().as_deref(), Some("expanded tree row"));
+    fn drawn_row_reports_state_changes_but_ignores_position_jitter() {
+        let mut refs = RefTable::default();
+        let mut read = |y, states| {
+            let mut seen = framed(node(2, Role::Seen, "Projects", Some(0)), 20.0, y);
+            seen.states = states;
+            let ui = snapshot(vec![
+                node(1, Role::Window, "Files", None),
+                seen,
+                framed(node(3, Role::Button, "New", Some(0)), 120.0, 30.0),
+            ]);
+            View::build(&ui, &mut refs, &OutlineOptions::default()).0
+        };
+        let before = read(30.0, States::COLLAPSED);
+        let shifted = read(31.0, States::COLLAPSED);
+        let after = read(31.0, States::EXPANDED);
+        assert!(before.render().contains("collapsed tree row"));
+        assert!(before.render().contains("@60,42"));
+        assert!(shifted.render().contains("@60,43"));
+        assert_eq!(after.render().matches('@').count(), 1);
+        assert!(crate::Diff::between(&before, &shifted).is_empty());
+        let diff = crate::Diff::between(&shifted, &after);
+        assert!(diff.render().contains("[expanded]"));
+        for view in [before, after] {
+            let row = view
+                .lines
+                .iter()
+                .find(|l| l.head.contains("Projects"))
+                .unwrap();
+            assert_eq!(row.value(), None);
+        }
     }
 
     #[test]

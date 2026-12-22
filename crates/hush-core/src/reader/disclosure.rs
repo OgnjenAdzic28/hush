@@ -188,19 +188,16 @@ mod tests {
             let before = elements(&rows(scale, &['>', '>']));
             let after = elements(&rows(scale, &['v', ' ', '>']));
             assert_eq!(before.len(), 2);
-            assert_eq!(
-                before[0].value.as_deref(),
-                Some("collapsed tree row (select, then try Right or Shift+Right)")
-            );
-            assert_eq!(after[0].value.as_deref(), Some("expanded tree row"));
+            assert_eq!(before[0].states, crate::States::COLLAPSED);
+            assert_eq!(after[0].states, crate::States::EXPANDED);
             assert_eq!(before[0].id, after[0].id);
             assert_eq!(before[0].frame, after[0].frame);
-            assert_eq!(after[0].name, "Folder 0");
-            assert_eq!(after[1].value, None);
-            assert_eq!(
-                after[2].value.as_deref(),
-                Some("collapsed tree row (select, then try Right or Shift+Right)")
-            );
+            for row in [&before[0], &after[0]] {
+                assert_eq!(row.name, "Folder 0");
+                assert_eq!(row.value, None);
+            }
+            assert_eq!(after[1].states, crate::States::default());
+            assert_eq!(after[2].states, crate::States::COLLAPSED);
         }
     }
 
