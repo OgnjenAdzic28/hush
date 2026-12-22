@@ -18,6 +18,17 @@ use crate::mirror::Mirror;
 use crate::route::route;
 use crate::{Engine, OUTLINE_BUDGET, key, wait};
 
+// A successful post only proves delivery to the process. The control can
+// ignore a hover or a drag even while the app receives every event.
+fn gesture_report(gesture: &str, outcome: hush_core::Outcome) -> String {
+    let ms = outcome.after.as_millis();
+    match outcome.reason {
+        Reason::Quiet => format!("{gesture} sent, settled in {ms} ms"),
+        Reason::NoReaction => format!("{gesture} sent, no response observed within {ms} ms"),
+        Reason::Limit => format!("{gesture} sent, still busy after {ms} ms"),
+    }
+}
+
 /// The longest `pick` waits for the popup's menu to close after a choice.
 const MENU_CLOSE: Duration = Duration::from_millis(1500);
 
@@ -838,10 +849,7 @@ impl<P: Platform> Engine<P> {
                     self.paces.entry(app.pid.unwrap_or(0)).or_default(),
                 );
                 *dirty = true;
-                Ok(Some(format!(
-                    "hover sent, settled in {} ms",
-                    outcome.after.as_millis()
-                )))
+                Ok(Some(gesture_report("hover", outcome)))
             }
             Step::Drag { from, to } => {
                 for target in [from, to] {
@@ -896,10 +904,7 @@ impl<P: Platform> Engine<P> {
                     self.paces.entry(app.pid.unwrap_or(0)).or_default(),
                 );
                 *dirty = true;
-                Ok(Some(format!(
-                    "dragged, settled in {} ms",
-                    outcome.after.as_millis()
-                )))
+                Ok(Some(gesture_report("drag", outcome)))
             }
             Step::Pick { r, option } => {
                 let opened = Step::Click {

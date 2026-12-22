@@ -65,6 +65,7 @@ struct World {
     saves_after_polls: u32,
     /// That save reports no event, as some apps' changes don't.
     saves_silently: bool,
+    ignores_pointer: bool,
     /// The Name field is a password field.
     secret_name: bool,
     /// A message shown in the window, as static text.
@@ -325,6 +326,9 @@ impl Platform for Fake {
     ) -> Result<hush_core::Played> {
         let first = events.first().map(|e| e.input);
         let last = events.last().map(|e| e.input);
+        if self.world.borrow().ignores_pointer {
+            return Ok(hush_core::Played::default());
+        }
         self.changed(format!(
             "Play {} events {first:?} .. {last:?}",
             events.len()
@@ -1257,13 +1261,27 @@ fn a_menu_left_open_after_pick_is_closed_so_it_cannot_cover_the_user() {
 }
 
 #[test]
+fn a_sent_gesture_with_no_response_does_not_report_settled() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().ignores_pointer = true;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    for (step, gesture) in [("hover b1", "hover"), ("drag b1 to 300,200", "drag")] {
+        let report = engine.act("Editor", None, &steps(&[step])).unwrap();
+        assert!(
+            report.contains(&format!("{gesture} sent, no response observed")),
+            "{report}"
+        );
+    }
+}
+
+#[test]
 fn drag_plays_a_press_glide_and_release_between_the_two_elements() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();
     let report = engine
         .act("Editor", None, &steps(&["drag b1 to 300,200"]))
         .unwrap();
-    assert!(report.contains("dragged"), "{report}");
+    assert!(report.contains("drag sent, settled"), "{report}");
     let ops = engine.platform().ops();
     let play = ops
         .iter()
