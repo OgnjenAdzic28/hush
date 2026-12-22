@@ -74,6 +74,13 @@ pub(super) fn tail<H>(node: &Node<H>, name: &str, max: usize) -> String {
             states.push(word);
         }
     }
+    if node.states.has(States::COLLAPSED) {
+        states.push(if node.role == Role::Seen {
+            "collapsed tree row (select, then try Right or Shift+Right)"
+        } else {
+            "collapsed"
+        });
+    }
     if !states.is_empty() {
         let _ = write!(out, " [{}]", states.join(", "));
     }

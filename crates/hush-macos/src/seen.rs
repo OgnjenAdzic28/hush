@@ -107,11 +107,7 @@ pub(crate) fn wrap(snapshot: Snapshot<Element>, pixels: Option<&WindowInfo>) -> 
                     name: element.name,
                     value: element.value,
                     frame: Some(element.frame),
-                    states: if element.checked == Some(true) {
-                        States::CHECKED
-                    } else {
-                        States::default()
-                    },
+                    states: element.states,
                     actions: Actions::default(),
                     parent: Some(parent),
                     unread: 0,

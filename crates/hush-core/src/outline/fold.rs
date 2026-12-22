@@ -81,7 +81,13 @@ impl<'v> Fold<'v> {
         let lines = &view.lines;
         let size: Vec<usize> = lines
             .iter()
-            .map(|l| 2 * usize::from(l.depth) + l.head.len() + l.tail.len() + 6)
+            .map(|l| {
+                2 * usize::from(l.depth)
+                    + l.head.len()
+                    + l.tail.len()
+                    + 6
+                    + if l.position.is_some() { 10 } else { 0 }
+            })
             .collect();
         Fold {
             lines,

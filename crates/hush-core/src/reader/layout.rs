@@ -3,9 +3,9 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use super::{Read, Seen, SeenTable};
+use super::{Disclosure, Read, Seen, SeenTable};
 use crate::glyphs::Atlas;
-use crate::model::{Rect, Role};
+use crate::model::{Rect, Role, States};
 use crate::pixels::{self, Gray, Span};
 
 /// A cell with text, by row and place in it, and how far its ink stops from
@@ -161,8 +161,7 @@ pub struct Element {
     pub value: Option<String>,
     pub frame: Rect,
     pub parent: Option<usize>,
-    /// For a check box: whether it is ticked.
-    pub checked: Option<bool>,
+    pub states: States,
 }
 
 /// The read as outline elements: each table as a table of rows of cells, then
@@ -189,7 +188,7 @@ pub fn elements(read: &Read) -> Vec<Element> {
             value: None,
             frame: table.frame,
             parent: None,
-            checked: None,
+            states: States::default(),
         });
         for (r, row) in table.rows.iter().enumerate() {
             let Some(first) = row.first() else { continue };
@@ -204,7 +203,7 @@ pub fn elements(read: &Read) -> Vec<Element> {
                     ..first.frame
                 },
                 parent: Some(table_at),
-                checked: None,
+                states: States::default(),
             });
             for (c, cell) in row.iter().enumerate() {
                 let (name, value) = if r == 0 {
@@ -222,20 +221,25 @@ pub fn elements(read: &Read) -> Vec<Element> {
                     value,
                     frame: cell.frame,
                     parent: Some(row_at),
-                    checked: None,
+                    states: States::default(),
                 });
             }
         }
     }
     for label in &read.labels {
+        let id = label.id();
         out.push(Element {
-            id: label.id(),
+            id,
             role: Role::Seen,
             name: label.text.clone(),
             value: None,
             frame: label.frame,
             parent: None,
-            checked: None,
+            states: match read.disclosures.get(&id) {
+                Some(Disclosure::Collapsed) => States::COLLAPSED,
+                Some(Disclosure::Expanded) => States::EXPANDED,
+                None => States::default(),
+            },
         });
     }
     for drawn in &read.boxes {
@@ -251,7 +255,11 @@ pub fn elements(read: &Read) -> Vec<Element> {
             value: None,
             frame: drawn.frame,
             parent: None,
-            checked: Some(drawn.checked),
+            states: if drawn.checked {
+                States::CHECKED
+            } else {
+                States::default()
+            },
         });
     }
     out
@@ -306,6 +314,7 @@ mod tests {
         };
         let read = Read {
             boxes: vec![],
+            disclosures: Default::default(),
             labels: vec![],
             tables: vec![SeenTable {
                 frame: Rect {
