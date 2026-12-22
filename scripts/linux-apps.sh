@@ -5,7 +5,8 @@
 #
 #   xvfb-run -a dbus-run-session -- scripts/linux-apps.sh target/release/hush APP...
 #
-# APP is one of: calculator, gtk3, gtk4, writer, qt, firefox, chrome. When an
+# APP is one of: calculator, gtk3, gtk4, writer, qt, firefox, chrome. Append
+# split_bill correct_note transfer booking in an isolated CI run only. When an
 # app's outline looks wrong, these show what it reports and what Hush reads:
 # scripts/atspi-tree.py, scripts/atspi-raw.sh and the hush-linux `tree` example.
 set -euo pipefail
@@ -134,6 +135,57 @@ check_chrome() {
     pictured "Google Chrome" chrome
 }
 
+# Run these only in the disposable desktop after the app checks above.
+check_split_bill() {
+  h act Calculator "key Escape" "type 168/6" "key Return" &&
+    shows Calculator '\b28\b' 10
+}
+
+check_correct_note() {
+  h act Mousepad "key ctrl+a" "type Delivery on Tue" &&
+    shows Mousepad 'Delivery on Tue' 10 &&
+    h act Mousepad "key backspace x3" "type Fri" &&
+    shows Mousepad 'Delivery on Fri' 10 &&
+    ! grep -q 'Delivery on Tue' "$out/last.txt"
+}
+
+# One session keeps the source value across apps without the system clipboard.
+check_transfer() {
+  h act Mousepad "key ctrl+a" "type Order 4912" &&
+    shows Mousepad 'Order 4912' 10 &&
+    ref=$(grep -m1 -oE '\bt[0-9]+ (textarea|textfield|document)' "$out/last.txt" | cut -d' ' -f1) &&
+    h act Mousepad "keep order $ref" &&
+    h act FeatherPad "key ctrl+a" 'type "Received {order}"' &&
+    shows FeatherPad 'Received Order 4912' 10 &&
+    shows Mousepad 'Order 4912' 10
+}
+
+check_booking() {
+  local page="$out/booking.html"
+  cat >"$page" <<'HTML'
+<!doctype html>
+<title>Appointment</title>
+<form>
+  <label>Name <input required autofocus id="guest"></label>
+  <label><input required type="checkbox"> Confirm time</label>
+  <button>Book</button>
+</form>
+<h1>Choose appointment</h1>
+<script>
+document.querySelector('form').onsubmit = event => {
+  event.preventDefault()
+  document.querySelector('h1').textContent = 'Booked for ' + document.querySelector('#guest').value
+}
+</script>
+HTML
+  h act "Google Chrome" "key ctrl+l" "type file://$page" "key Return" &&
+    shows "Google Chrome" 'heading "Choose appointment"' 15 &&
+    h act "Google Chrome" "type Maya" "key tab" "key space" 'click button "Book"' &&
+    shows "Google Chrome" 'heading "Booked for Maya"' 10
+}
+
+# Keep the same window leases from initial typing through the later edits.
+export HUSH_SESSION="desktop-$$"
 for app in "$@"; do
   run "$app"
 done
@@ -147,6 +199,7 @@ if h apps | grep -q "front"; then
   echo "FAIL an app on Hush's display is listed as the front app"
   failed+=(front)
 fi
+h end-session
 pkill -x hush || true
 
 if ((${#failed[@]})); then

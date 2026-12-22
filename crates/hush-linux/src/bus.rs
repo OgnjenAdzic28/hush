@@ -245,6 +245,10 @@ impl Bus {
             .await
     }
 
+    pub(crate) async fn selection_count(&self, element: &Element) -> Reply<i32> {
+        self.call(element, TEXT, "GetNSelections", &()).await
+    }
+
     /// Where the caret is, in characters; `None` when the app doesn't say.
     pub(crate) async fn caret(&self, element: &Element) -> Reply<Option<i32>> {
         let caret = i32::try_from(self.property(element, TEXT, "CaretOffset").await?)
