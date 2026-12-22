@@ -1307,10 +1307,29 @@ impl<P: Platform> Engine<P> {
         if *dirty {
             self.refresh(app, window, dirty)?;
         }
+        let exact = text
+            .split_whitespace()
+            .next()
+            .is_some_and(|v| v.eq_ignore_ascii_case("set-exact"));
         let parse = |engine: &Self| {
-            let lines = &engine.mirror(app, window).current.lines;
+            let mirror = engine.mirror(app, window);
             Step::parse_with(text, &mut |locator| {
-                locator.find(lines).map_err(|miss| miss.explain(locator))
+                // Normal locators can match part of a label. A structured
+                // write to A1 must never land on A10 when A1 is off screen.
+                if exact {
+                    let mut matches = mirror.nodes().filter(|(_, node)| {
+                        node.role == Role::TextField
+                            && Some(node.name.trim()) == locator.name.as_deref()
+                    });
+                    return match (matches.next(), matches.next()) {
+                        (Some((r, _)), None) => Ok(r),
+                        (None, _) => Err(format!("No exact {locator}")),
+                        _ => Err(format!("Multiple matches for {locator}, use a ref")),
+                    };
+                }
+                locator
+                    .find(&mirror.current.lines)
+                    .map_err(|miss| miss.explain(locator))
             })
             .map_err(Error::NotFound)
         };
@@ -1328,6 +1347,15 @@ impl<P: Platform> Engine<P> {
                 let (Some(cell), Some(r)) = (cell, name_box) else {
                     return Err(missed);
                 };
+                if exact
+                    && self
+                        .mirror(app, window)
+                        .nodes()
+                        .any(|(_, node)| node.role == Role::TextField && node.name.trim() == cell)
+                {
+                    // An ambiguous address cannot be resolved by scrolling.
+                    return Err(missed);
+                }
                 let go = [
                     Step::Set { r, value: cell },
                     Step::parse("key Return").expect("a valid step"),

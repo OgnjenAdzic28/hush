@@ -181,6 +181,22 @@ impl Step {
             "double" => parser.click(rest, Button::Left, 2)?,
             "right" => parser.click(rest, Button::Right, 1)?,
             "drag" => parser.drag(rest)?,
+            "set-exact" => {
+                let (locator, value) = Locator::parse(rest)
+                    .filter(|(l, _)| {
+                        l.role == Some(Role::TextField)
+                            && l.nth.is_none()
+                            && l.name.as_ref().is_some_and(|s| !s.trim().is_empty())
+                    })
+                    .ok_or("set-exact needs a named field")?;
+                if value.is_empty() {
+                    return Err("set-exact needs a value".into());
+                }
+                Step::Set {
+                    r: (parser.resolve)(&locator)?,
+                    value: text(value),
+                }
+            }
             "set" => {
                 let (r, value) = parser.element_then_value(rest)?;
                 Step::Set {
@@ -500,6 +516,12 @@ pub fn fill(step: &str, kept: &dyn Fn(&str) -> Option<String>) -> String {
         }
     }
     out
+}
+
+/// Encode both strings as data, including braces that could otherwise
+/// substitute a value saved by a previous keep step.
+pub fn field_edit(name: &str, value: &str) -> String {
+    format!("set-exact field {} {}", quote(name), quote(value)).replace('{', "\\{")
 }
 
 /// `text` in double quotes, with the escapes `text()` undoes.
@@ -838,6 +860,27 @@ mod tests {
 
     fn r(text: &str) -> Ref {
         Ref::parse(text).unwrap()
+    }
+
+    #[test]
+    fn field_edits_treat_names_and_values_as_literals() {
+        let name = r#"Bill "to" {name}\address"#;
+        let value = " {total}\n\t\"\\{name}";
+        let encoded = field_edit(name, value);
+        assert_eq!(fill(&encoded, &|_| Some("replaced".into())), encoded);
+        let r = Ref::parse("t1").unwrap();
+        let step = Step::parse_with(&encoded, &mut |locator| {
+            assert_eq!(locator.name.as_deref(), Some(name));
+            Ok(r)
+        })
+        .unwrap();
+        assert_eq!(
+            step,
+            Step::Set {
+                r,
+                value: value.into()
+            }
+        );
     }
 
     #[test]
