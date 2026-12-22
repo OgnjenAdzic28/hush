@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 #[derive(Default)]
 struct One {
+    fields: Vec<&'static str>,
+    edits: std::cell::RefCell<Vec<(u8, String)>>,
     played: std::cell::Cell<bool>,
     after_play: std::cell::Cell<u32>,
     replace_window: bool,
@@ -89,10 +91,15 @@ impl Platform for One {
             parent,
             unread: 0,
         };
-        let nodes = vec![
+        let mut nodes = vec![
             node(0, Role::Window, "Notes", None),
             node(1, Role::Button, "New", Some(0)),
         ];
+        for (i, name) in self.fields.iter().enumerate() {
+            let mut field = node(2 + i as u8, Role::TextField, name, Some(0));
+            field.actions = Actions::SET_VALUE;
+            nodes.push(field);
+        }
         Ok(Snapshot::new(
             app.clone(),
             window.clone(),
@@ -114,7 +121,10 @@ impl Platform for One {
         Activity::default()
     }
 
-    fn perform(&self, _app: &AppInfo, _window: &WindowInfo, _op: Op<'_, u8>) -> Result<()> {
+    fn perform(&self, _app: &AppInfo, _window: &WindowInfo, op: Op<'_, u8>) -> Result<()> {
+        if let Op::SetValue(handle, value) = op {
+            self.edits.borrow_mut().push((*handle, value.to_owned()));
+        }
         self.acted.set(true);
         Ok(())
     }
@@ -473,4 +483,123 @@ fn an_implicit_dialog_returns_the_only_window_left_but_a_named_target_stays_scop
         );
         assert_eq!(content[1]["type"] == "image", !named, "{reply}");
     }
+}
+
+#[test]
+fn structured_edits_mix_with_commands_without_interpreting_data() {
+    let mut engine = Engine::new(One {
+        fields: vec![" Title ", "A1", "A10"],
+        ..One::default()
+    });
+    let literal = "  a\n\"\\{title}\tclick b1  ";
+    let reply = crate::tools::call(
+        &mut engine,
+        "act",
+        &json!({"app": "Notes", "steps": [
+            "click b1", {"field": "Title", "value": literal}, {"field": "A1", "value": "42"}
+        ]}),
+    );
+    assert!(
+        reply["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("3/3 steps"),
+        "{reply}"
+    );
+    assert_eq!(
+        *engine.platform().edits.borrow(),
+        [(2, literal.to_owned()), (3, "42".into())]
+    );
+}
+
+#[test]
+fn malformed_edits_reject_the_entire_batch() {
+    for invalid in [
+        json!({"field":"A1","value":42}),
+        json!({"field":" ","value":"42"}),
+        json!({"field":"A1","value":"42","extra":true}),
+        json!({"field":"A1"}),
+    ] {
+        let mut engine = Engine::new(One::default());
+        let reply = crate::tools::call(
+            &mut engine,
+            "act",
+            &json!({"app":"Notes","steps":["click b1",invalid]}),
+        );
+        assert_eq!(reply["isError"], true);
+        assert!(!engine.platform().acted.get());
+    }
+}
+
+#[test]
+fn missing_or_ambiguous_fields_stop_before_the_next_command() {
+    for name in ["A1", "Email", "Room"] {
+        let mut engine = Engine::new(One {
+            fields: vec!["A10", "Email address", "Room", " Room "],
+            ..One::default()
+        });
+        let reply = crate::tools::call(
+            &mut engine,
+            "act",
+            &json!({"app": "Notes", "steps": [
+                {"field": name, "value": "bad"}, "click b1"
+            ]}),
+        );
+        assert!(
+            reply["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("stopped at step 1"),
+            "{reply}"
+        );
+        assert!(!engine.platform().acted.get());
+    }
+}
+
+#[test]
+fn a_failed_field_edit_hides_the_value_in_its_caption_and_report() {
+    let mut engine = Engine::new(One::default());
+    let reply = crate::tools::call(
+        &mut engine,
+        "act",
+        &json!({"app": "Notes","steps": [
+            {"field":"Password","value":"private test input"}
+        ]}),
+    );
+    let report = reply["content"][0]["text"].as_str().unwrap();
+    assert!(
+        report.contains("stopped at step 1 (`edit field`)"),
+        "{report}"
+    );
+    assert!(!report.contains("private test input"));
+}
+
+#[test]
+fn saved_edits_keep_exact_names_and_literal_braces() {
+    let mut engine = Engine::new(One {
+        fields: vec!["Title"],
+        ..One::default()
+    });
+    let reply = crate::tools::call(
+        &mut engine,
+        "act",
+        &json!({"app":"Notes","steps":[
+            {"field":"Title","value":"{total}"}
+        ]}),
+    );
+    assert_eq!(reply["isError"], false);
+    let saved = engine.save().unwrap();
+    let line = saved
+        .lines()
+        .find(|line| line.starts_with("set-exact "))
+        .unwrap();
+    let replay = hush_core::step::fill(line, &|_| Some("replacement".into()));
+    assert_eq!(replay, hush_core::step::field_edit("Title", "{total}"));
+    let mut other = Engine::new(One {
+        fields: vec!["Title suffix"],
+        ..One::default()
+    });
+    let report = other.act("Notes", None, &[replay]).unwrap();
+    assert!(report.contains("stopped at step 1"), "{report}");
+    assert!(!other.platform().acted.get());
 }

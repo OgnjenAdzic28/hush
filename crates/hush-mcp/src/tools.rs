@@ -12,10 +12,9 @@ use crate::base64;
 
 pub(crate) fn list() -> Value {
     let act = format!(
-        "Run steps on an app's window in the background, without touching the user's focus, pointer or \
-         clipboard. Steps run in order, each waits until the app has finished reacting, and the batch stops \
-         at the first failure. Returns what changed, and what each step showed that a later one replaced, \
-         so one call can open and read several items in turn. Put several steps in one call. Steps: {}",
+        "Edit fields and spreadsheet cells directly by name, or run commands in the background. \
+         Group edits and commands in steps. Each waits for the app. Stops at the first failure. Returns what changed, and what each step showed that a later one replaced, \
+         so one call can open and read several items in turn. Steps: {}",
         step::SYNTAX
     );
     let timeline = format!(
@@ -61,7 +60,17 @@ pub(crate) fn list() -> Value {
                 "type": "object",
                 "properties": {
                     "app": {"type": "string"},
-                    "steps": {"type": "array", "items": {"type": "string"}},
+                    "steps": {
+                        "type": "array", "minItems": 1,
+                        "description": "Mix commands and direct edits, e.g. [{\"field\":\"B3\",\"value\":\"42\"}, \"key cmd+s\"]",
+                        "items": {"anyOf": [
+                            {"type":"string"},
+                            {"type":"object","properties":{
+                                "field":{"type":"string","description":"Exact field name or cell address"},
+                                "value":{"type":"string"}
+                            },"required":["field","value"],"additionalProperties":false}
+                        ]}
+                    },
                     "window": {"type": "string"},
                     "native": {"type": "boolean", "description": "One exact named button click using native controls only"},
                     "full": {"type": "boolean", "description": "Return the final outline with refs instead of only changes. Saves a separate observe call."},
@@ -191,7 +200,7 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                     .timeline_with_picture(app, window, &events, width)
                     .map_err(|e| e.to_string())?
             } else {
-                let steps = strings(args, "steps")?;
+                let steps = action_steps(args)?;
                 let native = args.get("native").and_then(Value::as_bool) == Some(true);
                 let full = args.get("full").and_then(Value::as_bool) == Some(true);
                 if !see {
@@ -292,6 +301,31 @@ fn scale_note(scale: f64) -> String {
     } else {
         format!("# 1 pixel of this picture is {scale:.2} window points: click X,Y takes points\n")
     }
+}
+
+fn action_steps(args: &Value) -> Result<Vec<String>, String> {
+    args.get("steps")
+        .and_then(Value::as_array)
+        .ok_or("steps must be an array")?
+        .iter()
+        .enumerate()
+        .map(|(i, step)| {
+            if let Some(command) = step.as_str() {
+                return Ok(command.to_owned());
+            }
+            if let Some(edit) = step.as_object().filter(|edit| edit.len() == 2)
+                && let Some(name) = edit.get("field").and_then(Value::as_str)
+                && !name.trim().is_empty()
+                && let Some(value) = edit.get("value").and_then(Value::as_str)
+            {
+                return Ok(step::field_edit(name, value));
+            }
+            Err(format!(
+                "step {} needs a command or a field name and string value",
+                i + 1
+            ))
+        })
+        .collect()
 }
 
 /// A list-of-strings argument.

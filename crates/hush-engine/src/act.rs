@@ -420,11 +420,7 @@ impl<P: Platform> Engine<P> {
             // A step that can't find its element is captioned as written,
             // so the movie of a failed test ends on it.
             if step.is_err() && self.recording.is_some() {
-                // Unless it names a password field: its text may be a secret.
-                let text = match steps[i].contains("password ") {
-                    true => "a step on a password field".to_owned(),
-                    false => steps[i].clone(),
-                };
+                let text = failed_step_label(&steps[i]).to_owned();
                 crate::record::caption(&mut self.recording, key, step_started, text);
             }
             let ran = step.and_then(|step| {
@@ -515,8 +511,13 @@ impl<P: Platform> Engine<P> {
                     // A step that used a kept value is saved as written,
                     // with its `{name}`, so a replay uses the value it keeps
                     // then; its locators stay locators.
-                    let written = filled[i].then(|| as_written(&steps[i])).flatten();
-                    match (&written, filled[i]) {
+                    // Preserve exact targeting and literal braces. Serializing
+                    // the resolved Set would lose both when a test is replayed.
+                    let exact = is_field_edit(&steps[i]);
+                    let written = (filled[i] && !exact)
+                        .then(|| as_written(&steps[i]))
+                        .flatten();
+                    match (&written, filled[i] || exact) {
                         (Some((written, named)), _) => {
                             self.journal.note(
                                 &app.name,
@@ -526,7 +527,7 @@ impl<P: Platform> Engine<P> {
                                 named,
                             );
                         }
-                        // Only parses filled: kept as written, never the value.
+                        // Save the source if it needs substitution or is already literal.
                         (None, true) => {
                             self.journal.note_text(
                                 &app.name,
@@ -624,7 +625,7 @@ impl<P: Platform> Engine<P> {
                 out,
                 "# stopped at step {} (`{}`): {error}",
                 i + 1,
-                steps[*i]
+                failed_step_label(&steps[*i])
             );
         }
         // An agent that named GnuCash's register ran a menu command there,
@@ -1307,10 +1308,26 @@ impl<P: Platform> Engine<P> {
         if *dirty {
             self.refresh(app, window, dirty)?;
         }
+        let exact = is_field_edit(text);
         let parse = |engine: &Self| {
-            let lines = &engine.mirror(app, window).current.lines;
+            let mirror = engine.mirror(app, window);
             Step::parse_with(text, &mut |locator| {
-                locator.find(lines).map_err(|miss| miss.explain(locator))
+                // Normal locators can match part of a label. A structured
+                // write to A1 must never land on A10 when A1 is off screen.
+                if exact {
+                    let mut matches = mirror.nodes().filter(|(_, node)| {
+                        node.role == Role::TextField
+                            && Some(node.name.trim()) == locator.name.as_deref()
+                    });
+                    return match (matches.next(), matches.next()) {
+                        (Some((r, _)), None) => Ok(r),
+                        (None, _) => Err(format!("No exact {locator}")),
+                        _ => Err(format!("Multiple matches for {locator}, use a ref")),
+                    };
+                }
+                locator
+                    .find(&mirror.current.lines)
+                    .map_err(|miss| miss.explain(locator))
             })
             .map_err(Error::NotFound)
         };
@@ -1328,6 +1345,15 @@ impl<P: Platform> Engine<P> {
                 let (Some(cell), Some(r)) = (cell, name_box) else {
                     return Err(missed);
                 };
+                if exact
+                    && self
+                        .mirror(app, window)
+                        .nodes()
+                        .any(|(_, node)| node.role == Role::TextField && node.name.trim() == cell)
+                {
+                    // An ambiguous address cannot be resolved by scrolling.
+                    return Err(missed);
+                }
                 let go = [
                     Step::Set { r, value: cell },
                     Step::parse("key Return").expect("a valid step"),
@@ -1415,6 +1441,23 @@ pub(crate) struct Batch {
     end: Option<(AppInfo, u64)>,
     pub(crate) report: String,
     pub(crate) stopped: Option<(usize, Error)>,
+}
+
+fn is_field_edit(text: &str) -> bool {
+    text.split_whitespace()
+        .next()
+        .is_some_and(|v| v.eq_ignore_ascii_case("set-exact"))
+}
+
+// Until the field resolves we cannot tell whether it is a secure input.
+fn failed_step_label(text: &str) -> &str {
+    if is_field_edit(text) {
+        "edit field"
+    } else if text.contains("password ") {
+        "a step on a password field"
+    } else {
+        text
+    }
 }
 
 /// A recording's caption for a step, as a person reads it: elements by what
