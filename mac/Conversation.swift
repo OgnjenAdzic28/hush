@@ -25,7 +25,7 @@ import FoundationModels
           Respond with just the requested draft. Keep the main points from the last answer.
           Use a short greeting for a message. Omit unrelated details. Two sentences at most.
           """
-      } else if request.matches(#"who|whose"#) {
+      } else if request.matches(#"who|whose|lead(?:s|ing|er)?|in charge|organi[sz](?:e|er|ing)|host(?:s|ing)?|responsible|own(?:s|er|ing)?"#) {
         style = """
           Name the relevant person if listed. Explain their exact relationship to the subject.
           If the only evidence is a meeting with someone, name them but say who leads is unclear.
