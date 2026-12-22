@@ -180,6 +180,11 @@ pub trait Platform {
     /// Stops recording `id` and throws its frames away.
     fn record_cancel(&self, _id: u64) {}
 
+    /// Help supplied by the control, even when its tooltip isn't visible.
+    fn help(&self, _handle: &Self::Handle) -> Option<String> {
+        None
+    }
+
     /// Whether the element was read from the window's pixels, so that only
     /// the pointer and the keyboard reach it.
     fn read_by_sight(&self, _handle: &Self::Handle) -> bool {
@@ -240,6 +245,9 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
     }
     fn open(&self, app: &AppInfo, opening: &Opening) -> Result<()> {
         (**self).open(app, opening)
+    }
+    fn help(&self, handle: &Self::Handle) -> Option<String> {
+        (**self).help(handle)
     }
     fn read_by_sight(&self, handle: &Self::Handle) -> bool {
         (**self).read_by_sight(handle)

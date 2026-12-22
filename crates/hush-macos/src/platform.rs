@@ -384,6 +384,13 @@ const OPEN_LIMIT: Duration = Duration::from_secs(15);
 impl Platform for MacPlatform {
     type Handle = Handle;
 
+    fn help(&self, handle: &Handle) -> Option<String> {
+        match handle {
+            Handle::Ax(element) => element.string("AXHelp"),
+            Handle::Seen(_) => None,
+        }
+    }
+
     fn read_by_sight(&self, handle: &Handle) -> bool {
         matches!(handle, Handle::Seen(_))
     }
