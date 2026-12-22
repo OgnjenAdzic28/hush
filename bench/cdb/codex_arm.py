@@ -39,8 +39,13 @@ async def discover(proc):
     await send(proc, {"method": "notifications/initialized"})
     tools = (await request(proc, 2, "tools/list", {}))["tools"]
     allowed = {"apps", "act", "observe", "timeline", "see", "record"}
-    return {t["name"]: dict(type="function", deferLoading=False, name=t["name"], description=t["description"],
-                             inputSchema=t["inputSchema"]) for t in tools if t["name"] in allowed}
+    # Preserve the server identity. A bare "observe" can look like a
+    # different desktop provider to an agent configured to use Hush.
+    return {
+        "hush_" + t["name"]: dict(type="function", deferLoading=False, name="hush_" + t["name"],
+                                  description="Hush. " + t["description"], inputSchema=t["inputSchema"])
+        for t in tools if t["name"] in allowed
+    }
 
 
 def content(block):
@@ -86,10 +91,11 @@ async def run(conn, proc, model, system, prompt, limit):
             if calls >= limit:
                 raise RuntimeError("Tool budget exhausted")
             calls += 1
-            block = {"type": "tool_use", "name": "mcp__hush__" + p["tool"], "input": p["arguments"]}
+            name = p["tool"].removeprefix("hush_")
+            block = {"type": "tool_use", "name": "mcp__hush__" + name, "input": p["arguments"]}
             emit(type="assistant", message={"model": model, "content": [block]})
             reply = await request(proc, calls + 2, "tools/call",
-                                  {"name": p["tool"], "arguments": p["arguments"]})
+                                  {"name": name, "arguments": p["arguments"]})
             await conn.write({"id": event["id"], "result": {
                 "success": not reply.get("isError"), "contentItems": list(map(content, reply["content"])),
             }})

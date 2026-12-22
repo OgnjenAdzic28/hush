@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 import codex_arm as arm
 
 
-def call(tool="observe", turn="turn"):
+def call(tool="hush_observe", turn="turn"):
     return {"method": "item/tool/call", "id": 42, "params": {
         "threadId": "thread", "turnId": turn, "tool": tool, "arguments": {"app": "Fixture"},
     }}
@@ -55,14 +55,15 @@ class TestArm(unittest.IsolatedAsyncioTestCase):
     async def test_private_tools_and_image_reply(self):
         self.assertEqual(await self.drive(call()), (1, ""))
         tools = self.conn.rpc.await_args_list[0].args[1]["dynamicTools"]
-        self.assertEqual([t["name"] for t in tools], ["observe"])
+        self.assertEqual([t["name"] for t in tools], ["hush_observe"])
+        self.assertEqual(json.loads(self.writes.call_args.args[0])["params"]["name"], "observe")
         reply = self.conn.write.await_args.args[0]
         self.assertEqual(reply["id"], 42)
         self.assertEqual(reply["result"]["contentItems"][0]["imageUrl"], "data:image/png;base64,AA==")
 
     async def test_rejects_script(self):
         with self.assertRaisesRegex(RuntimeError, "server request"):
-            await self.drive(call("script"))
+            await self.drive(call("hush_script"))
         self.assertEqual(self.writes.call_count, 3)  # handshake and list only
 
     async def test_other_turn(self):
