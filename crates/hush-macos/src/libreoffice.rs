@@ -4,18 +4,15 @@
 //! with LibreOffice 26.8 on macOS 27.2: clicks by position on a cell and on
 //! a sheet tab did nothing, with or without the window key inside the app,
 //! which fits its source placing a click at `NSEvent.mouseLocation`, the
-//! real pointer, instead of at the event's point. Accessibility can't stand
-//! in for the point either: on a second display LibreOffice's hit test
-//! answered with the cell one row below (38 points off), and its elements
-//! report frames far from where they are drawn. So a click by position is
-//! refused, saying what works, and a click on a sheet tab, which offers no
-//! Accessibility action at all, becomes the keys that walk to that sheet.
+//! real pointer, instead of at the event's point. For spreadsheet
+//! cells and sheet tabs on the lane, cross-check Accessibility's hit
+//! with the target window and element bounds before using its ref.
 
 use std::ptr::{self, NonNull};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use hush_core::{Error, Key, KeyCombo, Modifiers, NamedKey, Result};
+use hush_core::{Error, Key, KeyCombo, Modifiers, NamedKey, Rect, Result};
 use objc2_application_services::AXError;
 use objc2_core_foundation::{CFArray, CFRetained, CFType};
 
@@ -26,6 +23,58 @@ use crate::{cf, keys};
 /// How long the sheet has to show after the keys. LibreOffice 26.8 showed
 /// it within 80 ms; a sheet that still isn't showing by then never will.
 const SHEET_SHOWS: Duration = Duration::from_millis(500);
+
+/// Calc reports child bounds relative to the lane vertically, but takes
+/// hit-test points flipped against the main screen's height. A raw hit
+/// was one row low on a 1080-point lane below an 1117-point screen.
+/// Only trust a hit if its own bounds also cover the original point.
+pub(crate) fn hit(target: &Target<'_>, app: &Element, x: f64, y: f64) -> Option<Element> {
+    let lane = crate::lane::in_use()?;
+    let main = crate::lane::user_screens()
+        .into_iter()
+        .find(|r| r.x == 0.0 && r.y == 0.0)?;
+    let window = target.window.frame;
+    let (left, query_y) = query_point(window, lane, main.h, x, y)?;
+    let mut out = ptr::null();
+    // SAFETY: the application is live and out is a writable result pointer.
+    let status = unsafe {
+        app.raw()
+            .copy_element_at_position(left as f32, query_y as f32, NonNull::from(&mut out))
+    };
+    if status != AXError::Success {
+        return None;
+    }
+    // SAFETY: a successful copy transfers one owned reference.
+    let hit = Element::from_raw(unsafe { CFRetained::from_raw(NonNull::new(out.cast_mut())?) });
+    if hit.element("AXWindow").as_ref() != Some(target.window_element) {
+        return None;
+    }
+    let pos = cf::point(hit.value("AXPosition").ok().as_deref()?)?;
+    let size = cf::size(hit.value("AXSize").ok().as_deref()?)?;
+    let bounds = Rect {
+        x: pos.x,
+        y: pos.y + lane.y,
+        w: size.width,
+        h: size.height,
+    };
+    inside(bounds, left, window.y + y).then_some(hit)
+}
+
+fn query_point(window: Rect, lane: Rect, main_height: f64, x: f64, y: f64) -> Option<(f64, f64)> {
+    let (left, top) = (window.x + x, window.y + y);
+    let query_y = top + lane.h - main_height;
+    (window.x >= lane.x
+        && window.y >= lane.y
+        && window.x + window.w <= lane.x + lane.w
+        && window.y + window.h <= lane.y + lane.h
+        && inside(window, left, top)
+        && inside(window, left, query_y))
+    .then_some((left, query_y))
+}
+
+fn inside(r: Rect, x: f64, y: f64) -> bool {
+    x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h
+}
 
 /// Why a click by position is refused.
 pub(crate) fn no_click_by_position(target: &Target<'_>) -> Error {
@@ -157,8 +206,32 @@ const CELL_SHOWS: Duration = Duration::from_millis(300);
 /// input line can't be trusted to be this cell's.
 pub(crate) fn cell_content(pid: i32, window: &Element, cell: &Element) -> Option<String> {
     let (toolbar, line) = input_line(pid, window)?;
+    selected_cell(&toolbar, cell)?;
+    line.string("AXValue")
+}
+
+pub(crate) fn verify_cell(pid: i32, window: &Element, cell: &Element) -> Result<()> {
+    // A defined name can replace the address. On Calc 26.8 the focused
+    // cell's own AXFocused was false, but the app named that exact cell
+    // after the Name Box wait. Earlier it still named the previous cell.
+    let verified = input_line(pid, window)
+        .is_some_and(|(toolbar, _)| selected_cell(&toolbar, cell).is_some())
+        || Element::application(pid)
+            .element("AXFocusedUIElement")
+            .as_ref()
+            == Some(cell);
+    if verified {
+        Ok(())
+    } else {
+        Err(Error::Failed(
+            "couldn't confirm the selected cell; check the Name Box before typing".into(),
+        ))
+    }
+}
+
+fn selected_cell(toolbar: &Element, cell: &Element) -> Option<()> {
     let address = cell.string("AXTitle").filter(|title| !title.is_empty())?;
-    let name_box = bare(&toolbar, "AXComboBox", IN_TOOLBAR)?;
+    let name_box = bare(toolbar, "AXComboBox", IN_TOOLBAR)?;
     let deadline = Instant::now() + CELL_SHOWS;
     while name_box.string("AXValue").as_deref() != Some(address.as_str()) {
         if Instant::now() >= deadline {
@@ -166,7 +239,7 @@ pub(crate) fn cell_content(pid: i32, window: &Element, cell: &Element) -> Option
         }
         std::thread::yield_now();
     }
-    line.string("AXValue")
+    Some(())
 }
 
 /// Why `set` with `value` would destroy the formula a cell holds, if it
@@ -312,6 +385,47 @@ fn flag(element: &Element, attribute: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::stays_text;
+
+    #[test]
+    fn calc_hit_stays_in_one_window_and_rejects_the_neighbouring_row() {
+        use super::{Rect, inside, query_point};
+        let lane = Rect {
+            x: 1728.,
+            y: 1117.,
+            w: 1920.,
+            h: 1080.,
+        };
+        let window = Rect {
+            x: 1768.,
+            y: 1147.,
+            w: 1728.,
+            h: 1050.,
+        };
+        let c3 = Rect {
+            x: 2084.,
+            y: lane.y + 257.,
+            w: 278.,
+            h: 28.,
+        };
+        let c4 = Rect {
+            y: c3.y + c3.h,
+            ..c3
+        };
+        let click = (window.x + 455., window.y + 241.);
+        assert_eq!(
+            query_point(window, lane, 1117., 455., 241.),
+            Some((click.0, click.1 - 37.))
+        );
+        assert!(inside(c3, click.0, click.1));
+        assert!(!inside(c4, click.0, click.1));
+        assert!(!inside(c3, click.0, c4.y));
+        assert_eq!(query_point(window, lane, 1117., 455., 10.), None);
+        assert_eq!(query_point(window, lane, 1117., 455., window.h), None);
+        assert_eq!(
+            query_point(Rect { x: 1727., ..window }, lane, 1117., 455., 241.),
+            None
+        );
+    }
 
     #[test]
     fn a_value_is_typed_again_as_text_only_where_the_cell_held_text_that_looks_like_a_number() {
