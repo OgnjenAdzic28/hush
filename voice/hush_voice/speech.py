@@ -6,6 +6,8 @@ from collections import deque
 import wave
 import numpy as np
 
+from .decoder import Decoder
+
 RATE = 16000
 BLOCK = 512
 
@@ -95,7 +97,7 @@ class Speech:
             self.use_cpu(download)
 
     def prepare_input(self):
-        # Compile Metal kernels before opening the mic. No microphone samples
+        # Compile Metal kernels before the first decode. No microphone samples
         # or decoder prompts are needed to initialize the audio encoder.
         if self.metal:
             try:
@@ -148,6 +150,7 @@ class Stream:
     def __init__(self, speech, callback, emit, floor=0.009, *, preview=None):
         self.gate = Gate(floor)
         self.speech, self.callback, self.emit = speech, callback, emit
+        self.live = isinstance(speech, Decoder)
         self.preview = preview
         self.proposed = False
         self.pending = ""
@@ -199,6 +202,9 @@ class Stream:
                 self.emit({"error": "Transcription busy. Repeat the last command."})
             self.clear()
         elif gate.frames and gate.loud >= 4:
+            if self.live and gate.loud == 4 and not gate.quiet:
+                # Start loading during speech, before we need the first draft.
+                self.ready.set()
             if gate.quiet == 0:
                 self.withdraw()
             else:
@@ -215,23 +221,45 @@ class Stream:
                 self.draft = (self.turn, self.block - gate.quiet, audio, candidate)
                 self.ready.set()
 
+    async def recognize(self, chunk):
+        if self.live:
+            return await self.speech.decode(chunk)
+        return await asyncio.to_thread(self.speech.transcribe, chunk)
+
     async def run(self):
+        try:
+            await self.consume()
+        finally:
+            if self.live:
+                await self.speech.close()
+
+    async def consume(self):
         cached = None
         while True:
-            await self.ready.wait()
+            if self.live and self.speech.process is not None:
+                try:
+                    async with asyncio.timeout(self.speech.idle_seconds):
+                        await self.ready.wait()
+                except TimeoutError:
+                    await self.speech.close()
+                    continue
+            else:
+                await self.ready.wait()
+            if self.live and self.gate.loud >= 4:
+                await self.speech.start()
             if self.finals:
                 turn, end, chunk = self.finals.popleft()
                 if cached and cached[:2] == (turn, end):
                     text = cached[2]
                 else:
-                    text = await asyncio.to_thread(self.speech.transcribe, chunk)
+                    text = await self.recognize(chunk)
                 cached = None
                 if text:
                     self.callback(text)
             elif self.draft is not None:
                 turn, end, chunk, candidate = self.draft
                 self.draft = None
-                text = await asyncio.to_thread(self.speech.transcribe, chunk)
+                text = await self.recognize(chunk)
                 if candidate and text:
                     cached = (turn, end, text)
                 if text and self.turn == turn:
@@ -246,7 +274,6 @@ class Stream:
 async def listen(speech, callback, emit, floor, preview=None):
     import sounddevice as sd
 
-    await asyncio.to_thread(speech.prepare_input)
     loop = asyncio.get_running_loop()
     stream = Stream(speech, callback, emit, floor, preview=preview)
 

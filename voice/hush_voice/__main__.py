@@ -96,9 +96,14 @@ async def serve(args):
     if args.listen or args.download or args.wav:
         from .speech import Speech, listen, read_audio
 
-        speech = await asyncio.to_thread(
-            Speech, args.model, args.language, download=args.download
-        )
+        if args.listen:
+            from .decoder import Decoder
+
+            speech = Decoder(args.model, args.language)
+        else:
+            speech = await asyncio.to_thread(
+                Speech, args.model, args.language, download=args.download
+            )
         if args.download:
             emit({"cached": args.model})
             return
