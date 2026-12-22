@@ -90,6 +90,7 @@ fn tree(
     let screen_clip = info.frame;
 
     let mut nodes: Vec<Node<Element>> = Vec::new();
+    let mut window_close = None;
     // Depth-first, children pushed in reverse so nodes come out in pre-order.
     // `top`: every element between this one and the window has no frame, so
     // this one's frame is the first inside the window. `scrolling`: `clip`
@@ -148,6 +149,9 @@ fn tree(
         }
 
         let index = nodes.len();
+        if subrole.as_deref() == Some("AXCloseButton") {
+            window_close = Some(index);
+        }
         let visible = screen.is_none_or(|f| f.is_empty() || f.intersects(&clip));
         // Chromium reports an element scrolled out of a page's view as a
         // flat box on the view's top or bottom edge. It still takes its
@@ -199,6 +203,16 @@ fn tree(
             stack.push((child, Some(index), child_clip, child_top, child_scrolling));
         }
     }
+    if let Some(index) = window_close {
+        let buttons = nodes
+            .iter()
+            .enumerate()
+            .filter(|(i, n)| *i != index && n.role == Role::Button)
+            .map(|(_, n)| n.name.as_str());
+        if let Some(label) = window_label(&nodes[index].name, buttons) {
+            nodes[index].name = label;
+        }
+    }
     Ok(Some(Snapshot::new(app.clone(), info, nodes, menus)))
 }
 
@@ -220,18 +234,20 @@ fn name<'a>(role: Role, get: &impl Fn(A) -> Option<&'a CFType>, subrole: Option<
     if role == Role::Text {
         return text(A::Value).unwrap_or_default();
     }
-    let label = text(A::Title)
+    text(A::Title)
         .or_else(|| text(A::Description))
         .or_else(|| role.is_text_input().then(|| text(A::Placeholder)).flatten())
         .or_else(|| subrole.and_then(roles::subrole_name).map(str::to_owned))
-        .unwrap_or_default();
-    // A bare "Close" must not prefer the title bar over "Close preview".
-    // Keep the accessible label, including when the app is localized.
-    if subrole == Some("AXCloseButton") {
-        format!("{label} (window)")
-    } else {
-        label
-    }
+        .unwrap_or_default()
+}
+
+// Keep the normal spoken label unless it can also mean a button in the
+// document. In that case make the window action explicit and speakable.
+fn window_label<'a>(label: &str, mut others: impl Iterator<Item = &'a str>) -> Option<String> {
+    let lower = label.to_lowercase();
+    others
+        .any(|other| other.to_lowercase().split_whitespace().any(|w| w == lower))
+        .then(|| format!("{label} window"))
 }
 
 /// A text field's visible label, when it only exists as a separate element.
@@ -324,6 +340,9 @@ mod tests {
     #[test]
     fn close_needs_a_choice_when_a_preview_and_the_window_can_both_close() {
         let title = name(Role::Button, &|_| None, Some("AXCloseButton"));
+        assert_eq!(window_label(&title, ["Save", "Cancel"].into_iter()), None);
+        let title = window_label(&title, ["Close preview"].into_iter()).unwrap();
+        assert_eq!(title, "close window");
         let lines = ["Close preview", &title].map(|label| Line {
             r: Ref::parse(if label == title { "b2" } else { "b1" }).unwrap(),
             depth: 1,
