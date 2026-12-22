@@ -696,7 +696,8 @@ fn a_batch_reads_the_end_of_a_document_before_navigating_away() {
     assert_eq!(report.matches("read to the end").count(), 1, "{report}");
     let past = report.split_once("# at the end:").unwrap().0;
     assert!(
-        past.lines().any(|l| l.starts_with("text \"A long document")),
+        past.lines()
+            .any(|l| l.starts_with("text \"A long document")),
         "{past}"
     );
 }
