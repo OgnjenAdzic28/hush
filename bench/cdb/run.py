@@ -7,6 +7,11 @@ pass and changes only what would disturb a person at the machine:
 
 - Same: the bench's BenchLab app, task briefs, seeds, checkers, system prompt, background
   paragraph (minus the simulated window's title), `claude -p` flags, 360 s and 45 turns.
+- A gpt-* model uses a signed-in Codex app server (Python 3.11+ and codex on PATH).
+  Codex can make many calls in a single turn. This arm caps tool calls, including resource
+  discovery, at the task turn limit. Its counts are not directly comparable to Claude turns.
+  The optional arm uses the same task, prompt, timer and evaluator as Claude. Missing cost
+  data stays null. Both providers may use subscription allowance.
 - Different: every app opens through `hush open`, as an agent would open it: in the
   background, its windows moved to Hush's lane display as they open (where a person never sees
   them), and the person in front is the real user, not a simulated one. Disturbances are measured by `Watch.swift` from before the apps open: a task app
@@ -594,17 +599,21 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
         "command": str(args.hush), "args": ["mcp"], "env": {"TMPDIR": HUSH_ENV["TMPDIR"]}}}}))
     env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG", "TMPDIR", "TERM") if k in os.environ}
     env.update(CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", DISABLE_AUTOUPDATER="1")
-    command = [
-        args.claude, "-p", "--model", args.model, "--system-prompt", system_prompt,
-        "--strict-mcp-config", "--mcp-config", str(mcp),
-        "--output-format", "stream-json", "--verbose", "--no-session-persistence",
-        "--tools", "ToolSearch", "--setting-sources", "project", "--permission-mode", "dontAsk",
-        "--max-turns", str(meta["max_turns"]), "--max-budget-usd", "6",
-        "--allowedTools", "mcp__hush",
-        # Hush's `script` runs AppleScript, and AppleScript's `do shell script` is a shell: the
-        # bench offers no coding tools, so every pass here is through the GUI alone.
-        "--disallowedTools", "mcp__hush__script",
-    ]
+    if args.model.startswith("gpt-"):
+        command = [sys.executable, str(HERE / "codex_arm.py"), args.model, system_prompt,
+                   str(mcp), str(meta["max_turns"]), str(meta["timeout_s"])]
+    else:
+        command = [
+            args.claude, "-p", "--model", args.model, "--system-prompt", system_prompt,
+            "--strict-mcp-config", "--mcp-config", str(mcp),
+            "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+            "--tools", "ToolSearch", "--setting-sources", "project", "--permission-mode", "dontAsk",
+            "--max-turns", str(meta["max_turns"]), "--max-budget-usd", "6",
+            "--allowedTools", "mcp__hush",
+            # Hush's `script` runs AppleScript, and AppleScript's `do shell script` is a shell: the
+            # bench offers no coding tools, so every pass here is through the GUI alone.
+            "--disallowedTools", "mcp__hush__script",
+        ]
     started = time.monotonic()
     agent_started = time.time()
     exit_code = 124
@@ -634,6 +643,7 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
         "run": run_index,
         "seed": seed,
         "model": args.model,
+        "turn_unit": "tool calls" if args.model.startswith("gpt-") else "Claude turns",
         **scored,
         # While the agent works, as Bench v2 scores it (its apps open in sight, before the
         # simulated user's window comes forward). Launch flashes are in the `launch_` fields.
@@ -646,6 +656,11 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
         **summarize_stream(d / "stream.jsonl"),
         **seen,
     }
+    if args.model.startswith("gpt-") and (exit_code or row["agent_error"] is not False):
+        # A partially completed task may satisfy the app checker even if
+        # the model changed or the watchdog interrupted it.
+        row["passed"] = False
+        row["agent_error"] = True
     (d / "row.json").write_text(json.dumps(row, indent=2))
     if resources["tripped"]:
         raise SystemExit(f"{task} run {run_index}: stopped to spare the Mac: {resources['tripped']}")
@@ -659,7 +674,8 @@ def main() -> None:
     parser.add_argument("--hush", type=Path, default=Path(os.environ.get("CARGO_TARGET_DIR", REPO / "target")) / "release/hush")
     parser.add_argument("--watch", type=Path, required=True, help="the built Watch.swift")
     parser.add_argument("--claude", default=shutil.which("claude") or "claude")
-    parser.add_argument("--model", default="claude-sonnet-5-5")
+    parser.add_argument("--model", default="claude-sonnet-5-6",
+                        help="Claude model ID, or gpt-* to use the signed-in Codex CLI")
     parser.add_argument("--tasks", nargs="+", default=TASKS)
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--out", type=Path, default=HERE / "results")
@@ -678,10 +694,11 @@ def main() -> None:
                 print(f"{task} run {run_index}: harness error {row['harness_error']}, not scored", flush=True)
             with rows_file.open("a") as rows:
                 rows.write(json.dumps(row) + "\n")
+            cost = "cost unavailable" if row["cost_usd"] is None else f"${row['cost_usd']:.2f}"
             print(
                 f"{task} run {run_index}: {'PASS' if row['passed'] else 'fail'}"
                 f"{'' if row['undisturbed'] else ' (DISTURBED)'} · {row['agent_seconds']} s · "
-                f"{row['turns']} turns · ${row['cost_usd'] or 0:.2f} · failed {row['failed_checks']}",
+                f"{row['turns']} {row['turn_unit']} · {cost} · failed {row['failed_checks']}",
                 flush=True,
             )
 
