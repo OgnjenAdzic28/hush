@@ -24,7 +24,8 @@ async def exchange(agent, session, system, prompt):
             if not isinstance(message.get("answer"), str) or not message["answer"].strip():
                 raise RuntimeError("Missing final answer")
             agent.stdin.close()
-            if await asyncio.wait_for(agent.wait(), timeout=3):
+            # serve() bounds shutdown with the remaining trial time.
+            if await agent.wait():
                 raise RuntimeError("Agent exited with an error")
             return message["answer"]
         if message.get("type") != "call":
