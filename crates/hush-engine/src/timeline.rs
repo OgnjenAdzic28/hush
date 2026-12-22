@@ -34,8 +34,14 @@ impl<P: Platform> Engine<P> {
             .map(|(report, app, window)| {
                 // Start the bounded wait after the final event. A long timeline
                 // can outlast the entire reaction window.
-                let pace = self.paces.entry(app.pid.unwrap_or(0)).or_default();
-                wait::begin(&self.platform, &app, pace).finish(&self.platform, &app, pace);
+                // Use a copy. The clock missed the input, so trailing events
+                // cannot teach us how quickly the app reacted.
+                let mut pace = self
+                    .paces
+                    .get(&app.pid.unwrap_or(0))
+                    .copied()
+                    .unwrap_or_default();
+                wait::begin(&self.platform, &app, &pace).finish(&self.platform, &app, &mut pace);
                 let picture = self.platform.windows(&app).and_then(|windows| {
                     let current = windows
                         .into_iter()

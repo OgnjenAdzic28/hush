@@ -1322,6 +1322,25 @@ fn later_steps_keep_the_results_of_earlier_gestures() {
 }
 
 #[test]
+fn late_events_after_playback_do_not_retrain_the_next_action_wait() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().saves_after_polls = 2;
+    let before = engine
+        .paces
+        .entry(42)
+        .or_default()
+        .rules(crate::wait::STEP_LIMIT);
+    let (_, picture) = engine
+        .timeline_with_picture("Editor", None, &["0 move 30,20".into()], 960)
+        .unwrap();
+    assert!(picture.is_err()); // Fake has no screen.
+    assert!(engine.platform().world.borrow().saved);
+    let after = engine.paces[&42].rules(crate::wait::STEP_LIMIT);
+    assert_eq!(after.reaction, before.reaction);
+    assert_eq!(after.quiet, before.quiet);
+}
+
+#[test]
 fn drag_plays_a_press_glide_and_release_between_the_two_elements() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();
