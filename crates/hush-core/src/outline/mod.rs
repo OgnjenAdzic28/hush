@@ -49,6 +49,14 @@ pub struct Line {
 }
 
 impl Line {
+    /// A batch records transient content, not every position it occupied.
+    pub fn same_content(&self, other: &Self) -> bool {
+        self.r == other.r
+            && self.depth == other.depth
+            && self.head == other.head
+            && self.tail == other.tail
+    }
+
     /// The value the line shows after `=`: the text inside its quotes, or
     /// the bare word (`on`, `40`). A value the outline clipped ends in `…`.
     pub fn value(&self) -> Option<String> {
@@ -250,6 +258,13 @@ mod tests {
         assert!(crate::Diff::between(&before, &shifted).is_empty());
         let diff = crate::Diff::between(&shifted, &after);
         assert!(diff.render().contains("[expanded]"));
+        let lower = read(52.0, States::EXPANDED);
+        let moved = crate::Diff::between(&after, &lower);
+        assert_eq!(moved.changed.len(), 1);
+        let (old, new) = &moved.changed[0];
+        assert!(old.same_content(new));
+        assert!(moved.render().contains("@60,64"));
+        assert!(!diff.changed[0].0.same_content(&diff.changed[0].1));
         for view in [before, after] {
             let row = view
                 .lines

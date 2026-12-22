@@ -768,7 +768,13 @@ impl<P: Platform> Engine<P> {
         for (j, lines) in &shown {
             let gone: Vec<&Line> = lines
                 .iter()
-                .filter(|line| !mirror.current.lines.contains(line))
+                .filter(|line| {
+                    !mirror
+                        .current
+                        .lines
+                        .iter()
+                        .any(|now| now.same_content(line))
+                })
                 .collect();
             if !gone.is_empty() {
                 let _ = writeln!(replaced, "# after step {} (`{}`):", j + 1, steps[*j]);
@@ -1628,7 +1634,7 @@ const STEP_LINES: usize = 40;
 /// The lines of `now` that `before` didn't have: what a step brought in.
 fn brought(before: &[Line], now: &[Line]) -> Vec<Line> {
     now.iter()
-        .filter(|line| !before.contains(line))
+        .filter(|line| !before.iter().any(|old| old.same_content(line)))
         .cloned()
         .collect()
 }
