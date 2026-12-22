@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from hush_voice.agents import Agent, Host, command, detect
+from hush_voice.agents import Agent, Host, detect, selected_model
 from hush_voice.board import Board
 from hush_voice.driver import Runner
 
@@ -21,10 +21,9 @@ class Models(unittest.TestCase):
                                   ("GEMINI_CLI", "gemini")]:
                 with patch.dict(os.environ, {marker: "1"}):
                     self.assertEqual(detect(), agent)
-                    argv = command(agent, "example/version")
-                    self.assertEqual(argv[argv.index("--model") + 1], "example/version")
+                    self.assertEqual(selected_model(agent, "example/version"), "example/version")
                     with self.assertRaises(ValueError):
-                        command(agent, "--tools")
+                        selected_model(agent, "--tools")
             os.environ.update(CLAUDECODE="1", CODEX_THREAD_ID="2")
             with self.assertRaises(ValueError):
                 detect()
@@ -39,17 +38,14 @@ class Models(unittest.TestCase):
             db.execute("CREATE TABLE threads (id, model, model_provider)")
             db.execute("INSERT INTO threads VALUES ('other', 'unrelated', 'openai')")
             db.commit()
-            self.assertIn("configured", command("codex"))
+            self.assertEqual("configured", selected_model("codex"))
             db.execute("INSERT INTO threads VALUES ('mine', 'selected', 'openai')")
             db.commit()
-            argv = command("codex")
-            self.assertIn("selected", argv)
-            self.assertIn("--ignore-user-config", argv)
-            self.assertIn("read-only", argv)
-            self.assertIn("override", command("codex", "override"))
+            self.assertEqual(selected_model("codex"), "selected")
+            self.assertEqual("override", selected_model("codex", "override"))
             db.execute("UPDATE threads SET model='changed' WHERE id='mine'")
             db.commit()
-            self.assertIn("changed", command("codex"))
+            self.assertEqual("changed", selected_model("codex"))
 
 
 class Routing(unittest.IsolatedAsyncioTestCase):
@@ -61,7 +57,7 @@ class Routing(unittest.IsolatedAsyncioTestCase):
 
     async def test_same_model_for_plans_and_answers(self):
         self.start(Agent("codex", "selected"))
-        with patch("hush_voice.agents.invoke") as send:
+        with patch("hush_voice.agents.Codex.send") as send:
             self.board.submit("status", spoken=True)
             send.assert_not_called()
             send.side_effect = [{"reply": "At noon."}, {"ask": "Which field?"}]
@@ -72,7 +68,7 @@ class Routing(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.board.jobs[1].note, "At noon.")
             self.assertEqual(self.board.jobs[2].state, "paused")
             a, b = send.await_args_list
-            self.assertIn("selected", a.args[0])
+            self.assertEqual("selected", a.args[0])
             self.assertEqual(a.args[0], b.args[0])
             self.assertIn('"window": ""', a.args[1])
             self.assertIn("allowed_apps", b.args[1])

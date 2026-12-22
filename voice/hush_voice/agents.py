@@ -1,4 +1,4 @@
-"""A voice turn uses the selected host or a short-lived, isolated CLI."""
+"""A voice turn uses the selected host or an isolated CLI conversation."""
 
 import asyncio
 import json
@@ -7,22 +7,11 @@ from pathlib import Path
 import sqlite3
 import tomllib
 
+from .codex import Codex
 from .driver import invoke, plan_prompt
 
 
 ADAPTERS = {
-    "codex": [
-        "codex",
-        "exec",
-        "--ephemeral",
-        "--skip-git-repo-check",
-        "--ignore-user-config",
-        "--sandbox",
-        "read-only",
-        "--disable",
-        "shell_tool",
-        "-",
-    ],
     "claude": [
         "claude",
         "-p",
@@ -51,7 +40,6 @@ def detect():
 
 
 def codex_model():
-    # --ignore-user-config keeps tools and MCP servers out of the child.
     # Read only the invoking thread's model. Never guess from recent sessions.
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").absolute()
     thread = os.environ.get("CODEX_THREAD_ID")
@@ -83,21 +71,18 @@ def codex_model():
     return config.get("model")
 
 
-def command(agent, model=None):
+def selected_model(agent, model=None):
     if not model:
         if agent == "codex":
             model = codex_model()
         else:
             key = "ANTHROPIC_MODEL" if agent == "claude" else "GEMINI_MODEL"
             model = os.environ.get(key)
-    argv = ADAPTERS[agent].copy()
     if model is not None:
         if (not isinstance(model, str) or not model.strip() or model.startswith("-")
                 or any(c.isspace() for c in model)):
             raise ValueError("Invalid agent model name")
-        offset = 2 if agent == "codex" else 1
-        argv[offset:offset] = ["--model", model]
-    return argv
+    return model
 
 
 class Host:
@@ -133,12 +118,22 @@ class Agent:
         self.name = detect() if name == "auto" else name
         self.model = model
         self.host = host
+        self.codex = Codex() if self.name == "codex" else None
 
-    async def send(self, kind, prompt):
+    async def send(self, kind, prompt, dialogue=None):
         if self.host:
             return await self.host.send(kind, prompt)
-        argv = await asyncio.to_thread(command, self.name, self.model)
+        model = await asyncio.to_thread(selected_model, self.name, self.model)
+        if self.codex:
+            return await self.codex.send(model, prompt, dialogue)
+        argv = ADAPTERS[self.name].copy()
+        if model:
+            argv[1:1] = ["--model", model]
         return await invoke(argv, prompt)
+
+    async def close(self):
+        if self.codex:
+            await self.codex.close()
 
     async def answer(self, data):
         prompt = ANSWER
@@ -152,7 +147,8 @@ General questions need no app read.
 Evidence must be a nonempty exact quote from the window. If the answer is
 unavailable, return {"error":"what is missing"}.
 """
-        return await self.send("answer", prompt + json.dumps(data))
+        dialogue = data if "source_app" not in data else None
+        return await self.send("answer", prompt + json.dumps(data), dialogue)
 
     async def plan(self, job, apps):
         return await self.send("plan", plan_prompt(job, apps))
