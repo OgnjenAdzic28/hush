@@ -95,8 +95,10 @@ use `--wav clip.wav --dictate` with mono 16 kHz 16-bit PCM. File mode
 exits after processing the input. Use interactive mode to approve steps.
 
 Microphone input is opt-in. While listening, a local level detector keeps
-320 ms of context and ends a phrase after 640 ms of quiet. Local Whisper
-can start decoding during speech. Treat JSON `partial` events as temporary
+320 ms of context and ends a phrase after 640 ms of quiet. After four loud blocks, Voice starts a local
+Whisper worker during speech. It exits after 20 seconds without a decode
+request. The next phrase may take longer while the model reloads. Cache
+the model before listening. A missing model is reported on first use. Treat JSON `partial` events as temporary
 display text. Only a finished turn can reach a planner. A new word during the
 pause invalidates the tentative ending. A dropped audio block discards the
 turn. Run `python bench_stream.py` on a Mac with ffmpeg and cached base.en
