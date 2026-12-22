@@ -4,24 +4,16 @@ import { ButtonLink, Reveal } from './ui'
 
 export const voiceSetup = `${REPO}/tree/main/mac#install-the-release`
 
-export function Wave() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0 fill-none stroke-current stroke-2 [stroke-linecap:round]">
-      <path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4" />
-    </svg>
-  )
-}
-
 export function Voice() {
   return (
     <section id="voice" aria-labelledby="voice-title" className="grid scroll-mt-16 grid-cols-[5fr_6fr] items-center gap-10 rounded-[22px] bg-paper px-(--inset) py-[clamp(44px,5vw,80px)] max-[920px]:grid-cols-1 max-sm:rounded-[18px]">
       <Reveal className="max-w-[520px]">
-        <h2 id="voice-title" className="text-display text-balance">Talk to Hush while it works.</h2>
-        <p className="mt-5 text-body text-pretty text-mute">Ask for the meeting time, then the room. Both tasks run in parallel, so you can pause one while the other keeps going.</p>
-        <p className="mt-4 text-body text-pretty text-mute">Your Mac transcribes your voice locally. You approve each edit before it happens.</p>
+        <h2 id="voice-title" className="text-display text-balance">Keep talking while your agent works.</h2>
+        <p className="mt-5 text-body text-pretty text-mute">“When’s the review?” Follow up with “Which room?” Or ask your agent to check Notes and Mail at the same time. You can pause either task.</p>
+        <p className="mt-4 text-body text-pretty text-mute">Your Mac transcribes speech locally. Codex, Claude or Gemini can answer you. Silence sends no new requests, and you approve edits before they happen.</p>
         <div className="mt-7 flex flex-wrap items-center gap-4">
           <ButtonLink href={voiceSetup}>Set up Hush Voice</ButtonLink>
-          <a href={`${REPO}/tree/main/voice`} className="text-caption text-mute hover:text-ink">Planner options ↗</a>
+          <a href={`${REPO}/tree/main/voice#use-your-agent-for-spoken-replies`} className="text-caption text-mute hover:text-ink">Choose your agent</a>
         </div>
       </Reveal>
       <Reveal className="mx-auto w-full min-w-0 max-w-[620px]">
