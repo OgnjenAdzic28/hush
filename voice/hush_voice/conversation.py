@@ -91,6 +91,15 @@ class FollowUps:
                     return Answer(text)
                 if visible and visible[-1].conversational and visible[-1].state == "done":
                     previous = visible[-1].id
+                    # A paused read from before a sustained conversation should
+                    # not compete with the latest answer. Never resume it implicitly.
+                    prior = visible[-2] if len(visible) > 1 else None
+                    if (prior and prior.conversational and prior.state == "done"
+                            and not alternative and all(
+                                j.state == "paused" and not j.acted and not j.pending
+                                and not j.dispatching and not j.approved for j in candidates
+                            )):
+                        return Answer(text)
                     if not candidates:
                         return Answer(text)
             if len(candidates) > 1 or previous:

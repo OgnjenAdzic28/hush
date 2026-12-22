@@ -147,3 +147,9 @@ If more than one target fits, Voice asks which one. Say “task two” or, when
 offered, “my question” on the next turn within 30 seconds. Voice discards
 the choice if the task ends or completes another step. You can always say
 “change task two, use the April file” directly.
+
+Say “new topic” before a question to leave older exchanges out of the
+answer helper's context. The job log and window setting stay unchanged.
+After two consecutive answers, a short correction can stay in chat even
+if an older read is paused. An edit awaiting approval still requires you
+to choose which request you meant.

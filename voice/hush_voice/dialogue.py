@@ -16,6 +16,12 @@ def question(goal):
         r"rewrite (?:the|my) (?:title|subject|field))\b", text, re.I,
     ):
         return False
+    if re.match(
+        r"(?:put|turn|condense|convert) .+? (?:in|into) (?:a |an |one |two |short |brief |single )*"
+        r"(?:words|sentences?|paragraphs?|summary|message|bullets?|bullet points?|reply)\b",
+        text, re.I,
+    ):
+        return True
     return bool(re.search(
         r"(?:^|[.,?!] +)(?:who|whose|when|which|where|why|what|how|is|are|do|does|did|"
         r"should|can I|could I|tell me|explain|summari[sz]e|give me|rephrase|rewrite|draft|compose|"
@@ -63,4 +69,11 @@ def likely_wording(question, window):
 
 
 def request(question, window, history):
+    # Respect explicit topic changes without erasing the job log.
+    reset = r"^(?:ok(?:ay)?[, ]+)?(?:forget (?:that|the|my|our)|new topic|changing subjects|unrelated question)\b"
+    start = 0
+    for index, turn in enumerate([*history, {"question": question}]):
+        if re.match(reset, turn["question"], re.I):
+            start = index
+    history = history[start:]
     return dict(window=window, history=history, question=likely_wording(question, window))

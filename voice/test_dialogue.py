@@ -224,3 +224,37 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.conversational)
         self.assertEqual(self.payload()["history"][0]["question"], "How long is the workshop?")
         self.planner.assert_not_called()
+
+    async def test_old_paused_read_does_not_interrupt_a_later_conversation(self):
+        self.runner.context = False
+        self.planner.return_value = {"ask": "Which folder?"}
+        old = await self.ask("Find an invoice")
+        await self.ask("How can I introduce myself?")
+        await self.ask("Could you put that into two short sentences?")
+        reply = await self.ask("Actually, make that more formal.")
+        self.assertTrue(reply.conversational)
+        self.assertEqual((old.state, old.revision), ("paused", 0))
+        self.planner.assert_awaited_once()
+
+    async def test_an_approval_still_competes_with_recent_answers(self):
+        self.runner.context = False
+        self.planner.return_value = {"app": "Diary", "step": "click b2"}
+        task = await self.ask("Open Monday.")
+        self.assertEqual(task.state, "review")
+        await self.ask("What is due?")
+        await self.ask("And who owns it?")
+        with self.assertRaisesRegex(ValueError, "my question"):
+            self.board.finish_speech("I meant Wednesday.")
+        self.assertEqual(task.state, "review")
+        self.assertFalse(task.approved)
+
+    async def test_explicit_topic_change_excludes_older_questions(self):
+        self.runner.context = False
+        await self.ask("Who's on call?")
+        await self.ask("New topic. How do I explain an eclipse?")
+        self.assertEqual(self.payload()["history"], [])
+        await self.ask("Could you put this in a short paragraph?")
+        self.assertEqual([t["question"] for t in self.payload()["history"]],
+                         ["New topic. How do I explain an eclipse?"])
+        self.assertFalse(question("Put this in a file named summary"))
+        self.planner.assert_not_called()
