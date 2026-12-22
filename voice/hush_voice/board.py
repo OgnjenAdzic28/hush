@@ -5,7 +5,7 @@ import re
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 
-from .conversation import follow_up
+from .conversation import Answer, FollowUps
 from .dialogue import question
 from .buttons import button_request
 
@@ -127,6 +127,7 @@ class Board:
         self.jobs = {}
         self.serial = 0
         self.dialogue = asyncio.Lock()
+        self.follow_ups = FollowUps()
         self.preview: tuple[str, Job] | None = None
 
     def preview_button(self, text):
@@ -181,16 +182,16 @@ class Board:
             )
             self.emit({"saved": str(path)})
             return
-        # A fresh question after "actually" must not rewrite a running desktop task.
         conversation = bool(spoken and self.runner and self.runner.conversation)
-        if conversation and question(text) and re.match(r"^(?:actually|instead|no[, ]+I meant|I meant)[, .]+", text, re.I):
-            action, target, rest = "new", None, text
+        if spoken:
+            command = self.follow_ups.resolve(text, self.jobs, conversation, NUMBER)
         else:
-            if spoken:
-                text = follow_up(text, self.jobs.values())
-            action, target, rest = classify(text)
+            self.follow_ups.pending = None
+            command = text
+        reply = isinstance(command, Answer)
+        action, target, rest = ("new", None, command.question) if reply else classify(command)
         if action == "new":
-            goals = split_goals(rest)
+            goals = [rest] if reply else split_goals(rest)
             if (
                 len(goals) + sum(j.state not in TERMINAL for j in self.jobs.values())
                 > 32
@@ -210,7 +211,7 @@ class Board:
             for goal in goals:
                 self.serial += 1
                 job = self.jobs[self.serial] = Job(self.serial, goal, previous_question=previous)
-                job.conversational = conversation and question(goal)
+                job.conversational = reply or (conversation and question(goal))
                 if provisional:
                     self.preview = (text, job)
                 self.schedule(job)
