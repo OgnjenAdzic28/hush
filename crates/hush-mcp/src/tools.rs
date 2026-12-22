@@ -12,9 +12,9 @@ use crate::base64;
 
 pub(crate) fn list() -> Value {
     let act = format!(
-        "Edit fields and spreadsheet cells directly by name, or run commands in the background. \
-         Group edits and commands in steps. Each waits for the app. Stops at the first failure. Returns what changed, and what each step showed that a later one replaced, \
-         so one call can open and read several items in turn. Steps: {}",
+        "Group actions and direct edits to fields or spreadsheet cells in one call. Each step waits for the app and resolves names in the new view. Stops on failure. \
+         To read several items, use steps like [\"click i2\", \"click Details\", \"click Back\", \"click i3\", \"click Details\"] in one call. \
+         Returns intermediate text and final changes. For menu commands use their path, e.g. menu Tools > Word Count. Steps: {}",
         step::SYNTAX
     );
     let timeline = format!(

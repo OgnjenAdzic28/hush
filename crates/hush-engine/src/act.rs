@@ -377,7 +377,8 @@ impl<P: Platform> Engine<P> {
         // What each step brought into the window, so a later step that
         // replaces it (the next message, the next event) doesn't hide it:
         // one batch can then read several items in turn.
-        let mut shown: Vec<(usize, Vec<Line>)> = Vec::new();
+        let mut shown = Vec::new();
+        let mut reading_budget = crate::mirror::NEW_TEXT_BUDGET;
         let mut last_step: Option<(usize, (u32, u64), Vec<Line>)> = None;
         for (i, (step, located)) in checked.iter().enumerate() {
             // Before this step's locator reads the window again, which
@@ -387,10 +388,10 @@ impl<P: Platform> Engine<P> {
                 && was_in == key
                 && self.refresh(&app, &window, &mut dirty).is_ok()
             {
-                shown.push((
-                    j,
-                    brought(&earlier, &self.mirror(&app, &window).current.lines),
-                ));
+                let mirror = self.mirror(&app, &window);
+                let lines = brought(&earlier, &mirror.current.lines);
+                let reading = mirror.reading(&lines, &self.options, &mut reading_budget);
+                shown.push((j, lines, reading));
             }
             // Values kept so far, this batch's included, go in for their
             // `{name}`; a step that has one is parsed again with it.
@@ -765,7 +766,7 @@ impl<P: Platform> Engine<P> {
         let mirror = self.mirrors.get_mut(&key).expect("mirror created above");
         mirror.update(snapshot, &self.options);
         let mut replaced = String::new();
-        for (j, lines) in &shown {
+        for (j, lines, reading) in &shown {
             let gone: Vec<&Line> = lines
                 .iter()
                 .filter(|line| {
@@ -779,7 +780,13 @@ impl<P: Platform> Engine<P> {
             if !gone.is_empty() {
                 let _ = writeln!(replaced, "# after step {} (`{}`):", j + 1, steps[*j]);
                 for line in gone.iter().take(STEP_LINES) {
-                    replaced.push_str(&line.render());
+                    if let Some(long) = reading.get(&line.r) {
+                        replaced.push_str(long);
+                    } else {
+                        // Refs and coordinates belong to a past view. An
+                        // agent could take them for the current click target.
+                        let _ = writeln!(replaced, "{}{}", line.head, line.tail);
+                    }
                 }
                 if gone.len() > STEP_LINES {
                     let _ = writeln!(replaced, "… {} more lines", gone.len() - STEP_LINES);
@@ -787,6 +794,7 @@ impl<P: Platform> Engine<P> {
             }
         }
         if !replaced.is_empty() {
+            out.push_str("# Previous views (no longer active)\n");
             out.push_str(&replaced);
             out.push_str("# at the end:\n");
         }
@@ -810,6 +818,11 @@ impl<P: Platform> Engine<P> {
         // shows what the menus offer, once for a window.
         let acted = stopped.is_none() && parsed.iter().any(|s| !matches!(s, Step::Wait { .. }));
         if acted {
+            let previous_len = out.len();
+            if native_button.is_none() && front.is_empty() {
+                mirror.offer_commands(&self.platform, &mut out);
+            }
+            let offered_now = out.len() != previous_len;
             let recent = self.unchanged.entry(key).or_default();
             // A value that comes back is no progress either: agents clicked
             // GnuCash's R cell a dozen times, watching it go n, c, n, c,
@@ -854,7 +867,7 @@ impl<P: Platform> Engine<P> {
             }
             recent.acts = (recent.acts << 1 | u8::from(unchanged)) & Stuck::RECENT;
             let stuck = recent.acts.count_ones() >= Stuck::TIMES || cycling.is_some();
-            if stuck && !recent.told {
+            if stuck && !recent.told && !offered_now {
                 recent.told = true;
                 let offered = self
                     .platform

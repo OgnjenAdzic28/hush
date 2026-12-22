@@ -279,7 +279,7 @@ impl<P: Platform> Engine<P> {
             Entry::Vacant(entry) => (entry.insert(Mirror::new(snapshot, &self.options)), true),
         };
 
-        let text = if let Some(r) = options.focus {
+        let mut text = if let Some(r) = options.focus {
             let view = mirror.focused(r, &self.options).ok_or_else(|| {
                 Error::Stale(format!("{r} isn't in the window any more; observe again"))
             })?;
@@ -300,6 +300,9 @@ impl<P: Platform> Engine<P> {
         // One part of the window says nothing about the rest, so the next
         // full observe still diffs against what was last seen whole.
         if options.focus.is_none() {
+            if !native && front.is_empty() {
+                mirror.offer_commands(&self.platform, &mut text);
+            }
             mirror.mark_seen();
         }
         Ok(note.unwrap_or_default() + &front + &also + &text)
