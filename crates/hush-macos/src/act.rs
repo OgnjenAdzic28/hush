@@ -49,6 +49,18 @@ pub(crate) fn perform(target: &Target<'_>, op: Op<'_, Element>) -> Result<()> {
         // Typing into a field by its ref puts it there too, unless the text
         // ends the entry with a tab or a newline.
         let stays = |text: &str| !text.contains(['\t', '\n', '\r']);
+        // Keep tracking an unfinished field edit even when the agent retries.
+        if libreoffice::in_field(pid)
+            && match &op {
+                Op::Press(element) | Op::Focus(element) => is_cell(element),
+                Op::Click { .. } => true,
+                _ => false,
+            }
+        {
+            return Err(Error::Failed(
+                "the keyboard is in a field; finish that edit before clicking a cell".into(),
+            ));
+        }
         let into_field = match &op {
             Op::Focus(element) | Op::Press(element) | Op::SetValue(element, _) => {
                 is_text(element) && !is_cell(element)
@@ -93,6 +105,18 @@ fn perform_in(
                 Error::Unsupported(why) => Error::Failed(why),
                 other => other,
             })
+        }
+        // A following type goes to the sheet's current cell. Do not let a
+        // stale ref or an ignored focus change send it to a different one.
+        Op::Focus(element) | Op::Press(element)
+            if apps::clicks_follow_the_real_pointer(app) && is_cell(element) =>
+        {
+            if element.element("AXWindow").as_ref() != Some(target.window_element) {
+                return Err(Error::Stale("the cell is outside this window".into()));
+            }
+            set(element, "AXFocused", CFBoolean::new(true))
+                .map_err(|e| Error::Failed(format!("couldn't focus the cell: {e}")))?;
+            libreoffice::verify_cell(pid, target.window_element, element)
         }
         // LibreOffice ignores focus on a combo box, and a press on one, and
         // takes focus on the text inside. A click on its Name Box left focus
@@ -185,6 +209,17 @@ fn perform_in(
             })
         }
         Op::Menu(path) => menu::press_path(&app_element, path),
+        Op::Click {
+            x,
+            y,
+            button: hush_core::Button::Left,
+            count: 1,
+        } if apps::clicks_follow_the_real_pointer(app) => {
+            let hit = libreoffice::hit(target, &app_element, x, y)
+                .filter(|hit| is_cell(hit) || libreoffice::is_sheet_tab(hit))
+                .ok_or_else(|| libreoffice::no_click_by_position(target))?;
+            perform_in(target, &app_element, pid, Op::Press(&hit))
+        }
         Op::Click { .. } if apps::clicks_follow_the_real_pointer(app) => {
             Err(libreoffice::no_click_by_position(target))
         }
