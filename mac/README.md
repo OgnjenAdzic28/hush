@@ -89,7 +89,8 @@ ID. Voice uses your CLI sign-in and keeps its own conversation. To use a
 session you already have open, [connect a compatible host](../voice/#connect-an-existing-conversation).
 
 For a question about a window, allow one app and turn on **Include current
-window text with each request**. Open your travel notes, press **Start** and
+window text with each request**. This shares the latest window text with your
+agent on every question, including the first. Open your travel notes, press **Start** and
 **Talk**, then ask “Hush, when does my train leave?” Follow up with “Hush,
 what about the return trip?” Use **Read aloud** to hear the answer. Say
 “Hush, new topic, how do I decline an invitation?” to start fresh.
@@ -105,6 +106,12 @@ seconds of inactivity. Voice uses low reasoning effort for both spoken
 answers and desktop plans. Review each action before approving it.
 [How conversation history works](../voice/#codex-connection)
 
+**Read aloud** uses the Mac’s speech synthesizer. It turns off the mic
+before reading the result so your computer cannot dictate its own reply.
+Press **Talk** to interrupt it and ask the next question.
+
+## Local planning
+
 See the [task runner](../voice) for local commands, alternative speech
 models and the custom planner interface.
 
@@ -115,14 +122,3 @@ This measures the model alone. It does not use the microphone or click anything.
 The local planner handles a single app per task. Give a new request for
 another app whenever you like. A paused task needs clarification or a
 manual check before it can continue.
-
-### Ask a follow-up
-
-With a planner and one allowed app, turn on **Include current window text
-with each request** to send its latest text to that planner, even on the
-first turn. After a verified answer, try “what about tomorrow?” when
-nothing else is running. Include your wake word if enabled.
-
-**Read aloud** uses the Mac’s speech synthesizer. It turns off the mic
-before reading the result so your computer cannot dictate its own reply.
-Press **Talk** to interrupt it and ask the next question.
