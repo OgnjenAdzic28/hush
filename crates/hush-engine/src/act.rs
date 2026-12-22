@@ -862,7 +862,24 @@ impl<P: Platform> Engine<P> {
                     self.paces.entry(app.pid.unwrap_or(0)).or_default(),
                 );
                 *dirty = true;
-                Ok(Some(gesture_report("hover", outcome)))
+                let mut report = gesture_report("hover", outcome);
+                // The OS can expose a tooltip without drawing it. Only use
+                // the requested element, never guess from overlapping frames.
+                if let hush_core::Target::Ref(r) = target
+                    && let Some(node) = self.mirror(app, window).node(*r)
+                    && node.role != Role::SecureField
+                    && let Some(help) = self.platform.help(&node.handle)
+                    && !help.trim().is_empty()
+                    && help.trim() != node.name.trim()
+                {
+                    let mut chars = help.trim().chars();
+                    let mut tip: String = chars.by_ref().take(240).collect();
+                    if chars.next().is_some() {
+                        tip.push('…');
+                    }
+                    let _ = write!(report, " · {r} help {tip:?}");
+                }
+                Ok(Some(report))
             }
             Step::Drag { from, to } => {
                 for target in [from, to] {

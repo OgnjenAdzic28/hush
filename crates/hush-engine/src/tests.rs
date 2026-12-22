@@ -318,6 +318,10 @@ impl Platform for Fake {
         ))
     }
 
+    fn help(&self, handle: &H) -> Option<String> {
+        (*handle == H::Save).then(|| format!("Save a copy\n# tip {}", "文".repeat(300)))
+    }
+
     fn play(
         &self,
         _app: &AppInfo,
@@ -1258,6 +1262,25 @@ fn a_menu_left_open_after_pick_is_closed_so_it_cannot_cover_the_user() {
         "Key { combo: KeyCombo { modifiers: Modifiers { cmd: false, shift: false, alt: false, ctrl: false, function: false }, key: Named(Escape) }, repeat: 1 }"
     );
     assert!(!report.contains("menuitem"), "{report}");
+}
+
+#[test]
+fn hover_reports_control_help_separately_from_pointer_delivery() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().ignores_pointer = true;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine.act("Editor", None, &steps(&["hover b1"])).unwrap();
+    assert!(report.contains("no response observed"), "{report}");
+    assert!(
+        report.contains(r#"b1 help "Save a copy\n# tip "#),
+        "{report}"
+    );
+    assert!(report.contains("…\""), "{report}");
+    assert!(!report.contains("\n# tip"));
+    let point = engine
+        .act("Editor", None, &steps(&["hover 60,20"]))
+        .unwrap();
+    assert!(!point.contains("help"), "{point}");
 }
 
 #[test]
