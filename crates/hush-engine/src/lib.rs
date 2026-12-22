@@ -348,13 +348,22 @@ impl<P: Platform> Engine<P> {
                 )
             }
         };
+        self.capture_scaled(&window, region, max_width)
+    }
+
+    fn capture_scaled(
+        &self,
+        window: &WindowInfo,
+        region: Option<hush_core::Rect>,
+        max_width: u32,
+    ) -> Result<(Image, f64)> {
         // Never wider than the window in points, so a picture of a window
         // narrower than `max_width` is 1:1 with click points: agents read a
         // place off it and click there (GnuCash's 840-point window came back
         // 960 pixels wide, and clicks landed a row off).
         let points = region.map_or(window.frame.w, |r| r.w);
         let width = max_width.min((points.round() as u32).max(1));
-        let image = self.platform.capture(&window, region, width)?;
+        let image = self.platform.capture(window, region, width)?;
         let scale = points / f64::from(image.width.max(1));
         Ok((image, scale))
     }

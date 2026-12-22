@@ -9,7 +9,12 @@ use hush_core::{
 use hush_engine::Engine;
 use serde_json::{Value, json};
 
-struct One;
+#[derive(Default)]
+struct One {
+    played: std::cell::Cell<bool>,
+    after_play: std::cell::Cell<u32>,
+    replace_window: bool,
+}
 
 impl Platform for One {
     type Handle = u8;
@@ -26,7 +31,11 @@ impl Platform for One {
 
     fn windows(&self, _app: &AppInfo) -> Result<Vec<WindowInfo>> {
         Ok(vec![WindowInfo {
-            id: 1,
+            id: if self.replace_window && self.played.get() {
+                2
+            } else {
+                1
+            },
             title: "Notes".into(),
             frame: Rect {
                 x: 0.0,
@@ -70,6 +79,9 @@ impl Platform for One {
     }
 
     fn activity(&self, _app: &AppInfo) -> Activity {
+        if self.played.get() {
+            self.after_play.set(self.after_play.get() + 1);
+        }
         Activity::default()
     }
 
@@ -83,6 +95,7 @@ impl Platform for One {
         _window: &WindowInfo,
         events: &[hush_core::Timed],
     ) -> Result<hush_core::Played> {
+        self.played.set(true);
         Ok(hush_core::Played {
             late: vec![std::time::Duration::ZERO; events.len()],
         })
@@ -94,6 +107,12 @@ impl Platform for One {
         _region: Option<Rect>,
         max_width: u32,
     ) -> Result<Image> {
+        if self.played.get() {
+            assert!(
+                self.after_play.get() > 1,
+                "captured before checking app activity"
+            );
+        }
         Ok(Image {
             jpeg: vec![0xFF, 0xD8, 0xFF],
             width: max_width,
@@ -113,7 +132,12 @@ impl Platform for One {
 fn exchange(messages: &[Value]) -> Vec<Value> {
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let mut output = Vec::new();
-    crate::serve(&mut Engine::new(One), Cursor::new(input), &mut output).unwrap();
+    crate::serve(
+        &mut Engine::new(One::default()),
+        Cursor::new(input),
+        &mut output,
+    )
+    .unwrap();
     String::from_utf8(output)
         .unwrap()
         .lines()
@@ -243,7 +267,7 @@ fn the_tool_definitions_stay_small() {
 fn unknown_methods_and_bad_json_are_protocol_errors() {
     let replies = exchange(&[json!({"jsonrpc": "2.0", "id": 9, "method": "resources/list"})]);
     assert_eq!(replies[0]["error"]["code"], -32601);
-    let mut engine = Engine::new(One);
+    let mut engine = Engine::new(One::default());
     assert_eq!(
         crate::handle(&mut engine, "{not json").unwrap()["error"]["code"],
         -32700
@@ -291,4 +315,25 @@ fn native_button_click_requires_one_exact_match() {
             "{reply}"
         );
     }
+}
+
+#[test]
+fn a_replacement_window_is_never_captured_after_a_timeline() {
+    let mut engine = Engine::new(One {
+        replace_window: true,
+        ..One::default()
+    });
+    let input = call(
+        1,
+        "timeline",
+        json!({"app":"Notes","events":["0 move 30,20"],"see":true}),
+    );
+    let reply = crate::handle(&mut engine, &input.to_string()).unwrap();
+    let content = &reply["result"]["content"];
+    assert_eq!(content.as_array().unwrap().len(), 1);
+    let report = content[0]["text"].as_str().unwrap();
+    assert!(
+        report.contains("played") && report.contains("no screenshot"),
+        "{report}"
+    );
 }
