@@ -38,7 +38,10 @@ compile local-reply mac/Conversation.swift
 
 if [[ $package ]]; then
     for binary in "$stage"/bin/*; do
-        lipo "$binary" -verify_arch arm64 x86_64
+        # Xcode 27.3 treats a second architecture as another input file.
+        for arch in arm64 x86_64; do
+            lipo "$binary" -verify_arch "$arch"
+        done
         codesign --verify --strict "$binary"
     done
     COPYFILE_DISABLE=1 tar -czf "$package" -C "$work" hush-voice
