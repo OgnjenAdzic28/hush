@@ -194,13 +194,16 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                 let steps = strings(args, "steps")?;
                 let native = args.get("native").and_then(Value::as_bool) == Some(true);
                 let full = args.get("full").and_then(Value::as_bool) == Some(true);
-                let report = engine
-                    .act_with_options(app, window, &steps, native, full)
-                    .map_err(|e| e.to_string())?;
                 if !see {
-                    return text(report);
+                    return text(
+                        engine
+                            .act_with_options(app, window, &steps, native, full)
+                            .map_err(|e| e.to_string())?,
+                    );
                 }
-                (report, engine.see_scaled(app, window, None, width))
+                engine
+                    .act_with_picture(app, window, &steps, native, full, width)
+                    .map_err(|e| e.to_string())?
             };
             match picture {
                 Ok((image, scale)) => Ok(json!([

@@ -15,6 +15,8 @@ struct One {
     after_play: std::cell::Cell<u32>,
     replace_window: bool,
     dialog: bool,
+    open_dialog: bool,
+    acted: std::cell::Cell<bool>,
 }
 
 impl Platform for One {
@@ -47,7 +49,7 @@ impl Platform for One {
             main: true,
             minimized: false,
         }];
-        if self.dialog {
+        if self.dialog || (self.open_dialog && self.acted.get()) {
             list.push(WindowInfo {
                 id: 2,
                 title: "Save changes?".into(),
@@ -107,6 +109,7 @@ impl Platform for One {
     }
 
     fn perform(&self, _app: &AppInfo, _window: &WindowInfo, _op: Op<'_, u8>) -> Result<()> {
+        self.acted.set(true);
         Ok(())
     }
 
@@ -122,12 +125,13 @@ impl Platform for One {
         })
     }
 
-    fn capture(
-        &self,
-        _window: &WindowInfo,
-        _region: Option<Rect>,
-        max_width: u32,
-    ) -> Result<Image> {
+    fn capture(&self, window: &WindowInfo, _region: Option<Rect>, max_width: u32) -> Result<Image> {
+        if self.open_dialog {
+            assert_eq!(
+                window.id, 2,
+                "captured the parent instead of its new dialog"
+            );
+        }
         if self.played.get() {
             assert!(
                 self.after_play.get() > 1,
@@ -410,4 +414,29 @@ fn a_full_act_keeps_the_outcome_and_returns_unchanged_controls() {
     assert!(report(1).contains("b1 button \"New\""), "{}", report(1));
     assert!(!report(2).contains("b1 button") && report(2).contains("no visible change"));
     assert_eq!(replies[3]["result"]["isError"], true);
+}
+
+#[test]
+fn the_picture_follows_the_dialog_in_the_action_report() {
+    let mut engine = Engine::new(One {
+        open_dialog: true,
+        ..One::default()
+    });
+    let request = call(
+        1,
+        "act",
+        json!({
+            "app": "Notes", "window": "Notes", "steps": ["click b1"], "full": true, "see": true
+        }),
+    );
+    let reply = crate::handle(&mut engine, &request.to_string()).unwrap();
+    let content = &reply["result"]["content"];
+    assert!(
+        content[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Save changes?"),
+        "{reply}"
+    );
+    assert_eq!(content[1]["type"], "image");
 }

@@ -149,6 +149,44 @@ impl<P: Platform> Engine<P> {
         result.map(|batch| batch.report)
     }
 
+    /// Capture the window the report actually describes, while this
+    /// session still holds it. A dialog may have replaced the caller's target.
+    pub fn act_with_picture(
+        &mut self,
+        app: &str,
+        window: Option<&str>,
+        steps: &[String],
+        native: bool,
+        full: bool,
+        width: u32,
+    ) -> Result<(String, Result<(hush_core::Image, f64)>)> {
+        let name = if native {
+            Some(Self::native_button_name(steps)?)
+        } else {
+            None
+        };
+        let result = self
+            .run_batch(app, window, steps, name.as_deref(), full)
+            .map(|batch| {
+                let picture = batch
+                    .end
+                    .ok_or_else(|| Error::Stale("action has no final window".into()))
+                    .and_then(|(app, id)| {
+                        let current = self
+                            .platform
+                            .windows(&app)?
+                            .into_iter()
+                            .find(|w| w.id == id)
+                            .ok_or_else(|| Error::Stale("action window closed".into()))?;
+                        self.claim(&app, &current)?;
+                        self.capture_scaled(&current, None, width)
+                    });
+                (batch.report, picture)
+            });
+        self.idle();
+        result
+    }
+
     fn native_button_name(steps: &[String]) -> Result<String> {
         let invalid = || Error::Failed("native requires one exact named button click".into());
         let [step] = steps else { return Err(invalid()) };
@@ -236,12 +274,14 @@ impl<P: Platform> Engine<P> {
                 }
             }
             if self.platform.windows(&found)?.is_empty() {
-                return self
-                    .menus_without_window(&found, &parsed, steps)
-                    .map(|report| Batch {
-                        report,
-                        stopped: None,
-                    });
+                let pid = found.pid.unwrap_or(0);
+                self.worked_in.remove(&pid);
+                let report = self.menus_without_window(&found, &parsed, steps)?;
+                return Ok(Batch {
+                    report,
+                    stopped: None,
+                    end: self.worked_in.get(&pid).map(|id| (found, *id)),
+                });
             }
             // Another agent holds the window: New Window still goes through
             // the app's menu bar, so this agent can get a window of its own,
@@ -273,9 +313,9 @@ impl<P: Platform> Engine<P> {
                     // Waits for the app to put its new window up.
                     thread::sleep(Duration::from_millis(20));
                 };
-                let report = match opened {
+                let report = match &opened {
                     Some(window) => {
-                        self.claim(&found, &window)?;
+                        self.claim(&found, window)?;
                         format!(
                             "# {} steps · opened window \"{}\"; act on it with window \"{}\"\n",
                             parsed.len(),
@@ -288,6 +328,7 @@ impl<P: Platform> Engine<P> {
                 return Ok(Batch {
                     report,
                     stopped: None,
+                    end: opened.map(|window| (found, window.id)),
                 });
             }
         }
@@ -705,6 +746,7 @@ impl<P: Platform> Engine<P> {
                 return Ok(Batch {
                     report: out,
                     stopped,
+                    end: None,
                 });
             }
         };
@@ -827,6 +869,7 @@ impl<P: Platform> Engine<P> {
         Ok(Batch {
             report: out,
             stopped,
+            end: Some((app, window.id)),
         })
     }
 
@@ -1359,6 +1402,7 @@ impl<P: Platform> Engine<P> {
 /// What a batch did: the report an agent reads, and the index of the step
 /// that stopped it with the reason, if one did.
 pub(crate) struct Batch {
+    end: Option<(AppInfo, u64)>,
     pub(crate) report: String,
     pub(crate) stopped: Option<(usize, Error)>,
 }
