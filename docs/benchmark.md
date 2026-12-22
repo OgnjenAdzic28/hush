@@ -118,4 +118,55 @@ python3 bench/cdb/run.py --bench <cua>/libs/cua-driver-bench/automated-eval/maco
 
 The multi-app tasks also need `brew install --cask libreoffice gnucash`, Google Chrome, Node 22
 and `npm ci` (then `node node_modules/electron/install.js`) in each Electron app of the task pack.
-It needs Accessibility for the process running it, `claude` logged in, and no BenchLab running.
+It needs Accessibility for the process running it, the selected agent ready, and no BenchLab running.
+
+## Compare agents
+
+Use a fresh output directory for each comparison. Keep the same task IDs, run
+indices, Hush build and evaluator. Compare the saved briefs and seeds before
+comparing scores. Run one trial at a time on a disposable desktop. Agents may
+consume provider allowance. A missing price in a result means the provider did
+not report a cost.
+
+* For Claude, supply the model ID with `--model`. Claude still has its native
+  turn limit. The runner also rejects a result with more tool calls than the
+  task allows, even when Claude groups several calls in one turn.
+* For signed-in Codex, use `--model gpt-6.3-astra --effort medium` and
+  Python 3.11 or newer. The benchmark sets the reasoning effort for this
+  thread only. Use `low` to reproduce the earlier setting. Voice keeps its
+  own settings.
+* For another agent, use `--agent /absolute/path/to/agent --model provider/model`
+  with Python 3.11 or newer. The bridge runs the executable directly. Only use
+  a trusted program configured with its own tools disabled. It runs as you
+  and can use its own network access. Use synthetic data when testing a hosted
+  model. The executable must confirm the actual model on every message.
+
+Each row keeps the native count in `turns` and the number of tool calls in
+`calls_used`. A batch counts as one call. Discovery counts too. The driver
+preserves the original timeout and rejects partial results on provider errors.
+For Codex and external agents, inspect `stream.jsonl` to distinguish a tool
+request, the Hush reply and delivery to the agent. `timeout_stage` identifies
+where the run expired. An interrupted write is never automatically repeated.
+
+### Connect another agent
+
+The bridge writes one JSON object per line to the executable's standard input.
+The first object contains `type: "start"`, `model`, the unchanged `system` and
+`prompt`, and `tools` with each tool's name, description and input schema.
+Send one call at a time on standard output and flush every line. Write diagnostics
+to standard error. A call and its reply look like this.
+
+```json
+{"type":"call","model":"provider/model","tool":"hush_observe","arguments":{"app":"Example"}}
+{"type":"reply","result":{"content":[{"type":"text","text":"t1 field Title"}]}}
+```
+
+Replies use MCP content blocks, including images and tool errors. On completion,
+send the final answer and exit successfully.
+
+```json
+{"type":"finish","model":"provider/model","answer":"DONE"}
+```
+
+The bridge rejects unexpected tools, including `script`, and model changes.
+The app's independent checker decides whether the task succeeded.

@@ -7,10 +7,11 @@ pass and changes only what would disturb a person at the machine:
 
 - Same: the bench's BenchLab app, task briefs, seeds, checkers, system prompt, background
   paragraph (minus the simulated window's title), `claude -p` flags, 360 s and 45 turns.
-- A gpt-* model uses a signed-in Codex app server (Python 3.11+ and codex on PATH).
-  The Hush Voice connection pins Codex to low reasoning effort. Claude uses its CLI default.
+- A trusted --agent executable can drive any model through the JSON lines bridge.
+  Otherwise a gpt-* model uses a signed-in Codex app server (Python 3.11+ and codex on PATH).
+  The benchmark sets its own reasoning effort independently of Hush Voice. Claude uses its CLI default.
   Codex can make many calls in a single turn. This arm caps tool calls, including resource
-  discovery, at the task turn limit. Its counts are not directly comparable to Claude turns.
+  discovery, at the task turn limit. Every arm must also finish within that many tool calls.
   The optional arm uses the same task, prompt, timer and evaluator as Claude. Missing cost
   data stays null. Both providers may use subscription allowance.
 - Different: every app opens through `hush open`, as an agent would open it: in the
@@ -44,6 +45,8 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+from agent_tools import enforce_limits
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -81,7 +84,7 @@ def load(path: Path, name: str):
 
 
 def summarize_stream(path: Path) -> dict:
-    """Turns, cost, time, tool calls and the final answer from claude's stream-json output."""
+    """Read the common result and count calls separately from provider turns."""
     tools: dict[str, int] = {}
     result: dict = {}
     for line in path.read_text(errors="replace").splitlines():
@@ -100,9 +103,12 @@ def summarize_stream(path: Path) -> dict:
         "turns": result.get("num_turns"),
         "cost_usd": result.get("total_cost_usd"),
         "agent_seconds": round((result.get("duration_ms") or 0) / 1000, 1),
+        "duration_ms": result.get("duration_ms"),
         "answer": (result.get("result") or "")[-300:],
         "agent_error": result.get("is_error"),
         "tool_calls": tools,
+        "calls_used": sum(tools.values()),
+        "timeout_stage": result.get("stage", "agent") if result.get("timed_out") else None,
     }
 
 
@@ -552,7 +558,7 @@ class Watchdog:
 
 def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | None:
     seed = seed_for(task, run_index)
-    d = out / f"{task}-{run_index}-{args.model}"
+    d = out / f"{task}-{run_index}-{args.label}"
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
 
@@ -600,9 +606,12 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
         "command": str(args.hush), "args": ["mcp"], "env": {"TMPDIR": HUSH_ENV["TMPDIR"]}}}}))
     env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG", "TMPDIR", "TERM") if k in os.environ}
     env.update(CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", DISABLE_AUTOUPDATER="1")
-    if args.model.startswith("gpt-"):
+    if args.agent:
+        command = [sys.executable, str(HERE / "external_arm.py"), args.model, system_prompt,
+                   str(mcp), str(meta["max_turns"]), str(meta["timeout_s"]), str(args.agent)]
+    elif args.model.startswith("gpt-"):
         command = [sys.executable, str(HERE / "codex_arm.py"), args.model, system_prompt,
-                   str(mcp), str(meta["max_turns"]), str(meta["timeout_s"])]
+                   str(mcp), str(meta["max_turns"]), str(meta["timeout_s"]), args.effort]
     else:
         command = [
             args.claude, "-p", "--model", args.model, "--system-prompt", system_prompt,
@@ -618,10 +627,10 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
     started = time.monotonic()
     agent_started = time.time()
     exit_code = 124
-    with open(d / "stream.jsonl", "w") as stream:
+    with (d / "stream.jsonl").open("w") as stream, (d / "agent.stderr").open("w") as errors:
         # On stdin: `--allowedTools` takes a list and would swallow a prompt argument.
         agent = subprocess.Popen(command, stdin=subprocess.PIPE, text=True, stdout=stream,
-                                 stderr=subprocess.STDOUT, env=env, cwd=work)
+                                 stderr=errors, env=env, cwd=work)
         watchdog.proc = agent
         try:
             agent.communicate(prompt, timeout=meta["timeout_s"] + 30)
@@ -637,6 +646,7 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
     watcher.wait()
     shutil.rmtree(work, ignore_errors=True)
 
+    provider = "external" if args.agent else "codex" if args.model.startswith("gpt-") else "claude"
     scored = finish(exit_code)
     seen = disturbances(watch_log, apps, agent_started)
     row = {
@@ -644,8 +654,9 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
         "run": run_index,
         "seed": seed,
         "model": args.model,
-        "reasoning_effort": "low" if args.model.startswith("gpt-") else "CLI default",
-        "turn_unit": "tool calls" if args.model.startswith("gpt-") else "Claude turns",
+        "agent": provider,
+        "reasoning_effort": args.effort if provider == "codex" else "agent default",
+        "turn_unit": "Claude turns" if provider == "claude" else "tool calls",
         **scored,
         # While the agent works, as Bench v2 scores it (its apps open in sight, before the
         # simulated user's window comes forward). Launch flashes are in the `launch_` fields.
@@ -658,11 +669,7 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
         **summarize_stream(d / "stream.jsonl"),
         **seen,
     }
-    if args.model.startswith("gpt-") and (exit_code or row["agent_error"] is not False):
-        # A partially completed task may satisfy the app checker even if
-        # the model changed or the watchdog interrupted it.
-        row["passed"] = False
-        row["agent_error"] = True
+    enforce_limits(row, meta, exit_code)
     (d / "row.json").write_text(json.dumps(row, indent=2))
     if resources["tripped"]:
         raise SystemExit(f"{task} run {run_index}: stopped to spare the Mac: {resources['tripped']}")
@@ -676,17 +683,31 @@ def main() -> None:
     parser.add_argument("--hush", type=Path, default=Path(os.environ.get("CARGO_TARGET_DIR", REPO / "target")) / "release/hush")
     parser.add_argument("--watch", type=Path, required=True, help="the built Watch.swift")
     parser.add_argument("--claude", default=shutil.which("claude") or "claude")
-    parser.add_argument("--model", default="claude-sonnet-5-6",
+    parser.add_argument("--agent", type=Path, help="Trusted JSON lines agent executable (requires --model)")
+    parser.add_argument("--effort", choices=("low", "medium", "high"), default="medium",
+                        help="Codex reasoning effort for this trial only")
+    parser.add_argument("--model",
                         help="Claude model ID, or gpt-* to use the signed-in Codex CLI")
     parser.add_argument("--tasks", nargs="+", default=TASKS)
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--out", type=Path, default=HERE / "results")
     parser.add_argument("--hold", action="store_true", help="open the apps and wait, with no agent")
     args = parser.parse_args()
+    if args.agent:
+        args.agent = args.agent.resolve()
+        if not args.model or not args.agent.is_file() or not os.access(args.agent, os.X_OK):
+            parser.error("--agent requires an executable and an explicit --model")
+    args.model = args.model or "claude-sonnet-5-6"
+    if not args.agent and not (args.model.startswith(("gpt-", "claude-"))
+                               or args.model in {"opus", "sonnet", "haiku"}):
+        parser.error("For other models, specify a trusted --agent executable")
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./:-]*", args.model):
+        parser.error("Invalid model ID")
+    args.label = ("external-" if args.agent else "") + args.model.replace("/", "%2F")
     # Absolute: BenchLab and the apps open through `open`, which starts them in /.
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
-    rows_file = args.out / f"rows-{args.model}.jsonl"
+    rows_file = args.out / f"rows-{args.label}.jsonl"
     for run_index in range(args.runs):
         for task in args.tasks:
             row = trial(args, task, run_index, args.bench, args.out)
@@ -700,7 +721,7 @@ def main() -> None:
             print(
                 f"{task} run {run_index}: {'PASS' if row['passed'] else 'fail'}"
                 f"{'' if row['undisturbed'] else ' (DISTURBED)'} · {row['agent_seconds']} s · "
-                f"{row['turns']} {row['turn_unit']} · {cost} · failed {row['failed_checks']}",
+                f"{row['calls_used']} calls · {cost} · failed {row['failed_checks']}",
                 flush=True,
             )
 
