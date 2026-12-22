@@ -226,6 +226,31 @@ final class Desk: ObservableObject {
     speaker.speak(AVSpeechUtterance(string: String(text.prefix(350))))
     info = "Microphone off. Press Talk to interrupt or ask another question."
   }
+  func receiveSpeech(_ update: Update, requireWake: Bool, phrase: String) {
+    if update.proposal == "" {
+      send("/withdraw")
+      return
+    }
+    guard let spoken = update.transcript ?? update.partial ?? update.proposal else { return }
+    let parts = spoken.split(separator: " ", maxSplits: 1)
+    let addressed = parts.first.map {
+      String($0).trimmingCharacters(in: .punctuationCharacters).lowercased() == phrase.lowercased()
+    } ?? false
+    guard !requireWake || addressed else {
+      draft = ""
+      return
+    }
+    let command = addressed ? String(parts.dropFirst().first ?? "") : spoken
+    // Replacing a partial must never insert an idle frame between words.
+    draft = update.proposal == nil && update.transcript == nil ? command : ""
+    if command.isEmpty { return }
+    if update.proposal != nil {
+      send("/preview " + command)
+    } else if update.transcript != nil {
+      info = spoken
+      send("/spoken " + command)
+    }
+  }
   func talk() {
     speaker.stopSpeaking(at: .immediate)
     guard ready else { return }
@@ -258,27 +283,7 @@ final class Desk: ObservableObject {
             self.info = requireWake ? "Listening for “" + phrase + "”" : "Listening without a wake word"
           }
           if let error = update.error { self.info = error }
-          if update.proposal == "" {
-            self.send("/withdraw")
-            return
-          }
-          guard let spoken = update.transcript ?? update.partial ?? update.proposal else { return }
-          let parts = spoken.split(separator: " ", maxSplits: 1)
-          let addressed = parts.first.map {
-            String($0).trimmingCharacters(in: .punctuationCharacters).lowercased() == phrase.lowercased()
-          } ?? false
-          self.draft = ""
-          if requireWake && !addressed { return }
-          let command = addressed ? String(parts.dropFirst().first ?? "") : spoken
-          if command.isEmpty { return }
-          if update.proposal != nil {
-            self.send("/preview " + command)
-          } else if update.transcript != nil {
-            self.info = spoken
-            self.send("/spoken " + command)
-          } else {
-            self.draft = command
-          }
+          self.receiveSpeech(update, requireWake: requireWake, phrase: phrase)
         },
         onExit: { [weak self] _ in
           guard let self, self.epoch == token else { return }

@@ -35,7 +35,14 @@ import SwiftUI
     precondition(desk.overlay.status == working)
     desk.receive(#"{"jobs":[{"id":1,"goal":"Check","state":"failed","note":"Connection timed out","steps":0,"verified":false}]}"#)
     precondition(desk.overlay.status?.slowConnection == true)
-    desk.draft = "checking"
+    var drafts = [String]()
+    let observation = desk.$draft.sink { drafts.append($0) }
+    for value in ["Hush open", "Hush open Notes"] {
+      let data = try JSONEncoder().encode(["partial": value])
+      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: "Hush")
+    }
+    observation.cancel()
+    precondition(drafts == ["", "open", "open Notes"])
     precondition(desk.overlay.status?.slowConnection == false)
     precondition(desk.overlay.status?.speaking == true)
     let button = desk.overlay.stop

@@ -206,7 +206,9 @@ private struct Transition: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let start = Date()
   var body: some View {
-    if reduceMotion || old == new {
+    let animate = old.phase != new.phase || old.bright != new.bright ||
+      old.caption.isEmpty != new.caption.isEmpty || old.slowConnection != new.slowConnection
+    if reduceMotion || !animate {
       VoiceArtwork(from: new, to: new, elapsed: 1)
     } else {
       // A finite schedule leaves no timer ticking while the microphone waits.
