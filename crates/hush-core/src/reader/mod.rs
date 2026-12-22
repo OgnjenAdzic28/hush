@@ -8,6 +8,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+mod disclosure;
 mod layout;
 
 pub use layout::{Element, elements};
@@ -76,6 +77,15 @@ pub struct Read {
     pub labels: Vec<Seen>,
     pub tables: Vec<SeenTable>,
     pub boxes: Vec<SeenBox>,
+    /// Visible tree arrows keyed by the adjacent label’s stable id.
+    pub disclosures: std::collections::BTreeMap<u64, Disclosure>,
+}
+
+/// The direction of a tree row’s disclosure arrow, inferred from its pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Disclosure {
+    Collapsed,
+    Expanded,
 }
 
 /// A check box drawn in the window, named for the text beside it (or the
@@ -191,8 +201,10 @@ impl Reader {
         let mut labels = labels;
         let boxes = boxes(picture, scale, &mut labels);
         let tables = tables(picture, scale, &atlas, &mut labels, &singles);
+        let labels = in_reading_order(labels);
         Ok(Read {
-            labels: in_reading_order(labels),
+            disclosures: disclosure::find(picture, scale, &labels),
+            labels,
             tables,
             boxes,
         })

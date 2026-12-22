@@ -18,6 +18,15 @@ pub struct Diff {
     pub moved: Vec<(Line, Option<Ref>)>,
 }
 
+// A row can keep its ref as new rows push it down. Refresh the location
+// without reporting one or two points of text recognition jitter as an edit.
+fn relocated(old: &Line, new: &Line) -> bool {
+    match (old.position, new.position) {
+        (Some((x, y)), Some((u, v))) => x.abs_diff(u) > 2 || y.abs_diff(v) > 2,
+        (a, b) => a != b,
+    }
+}
+
 impl Diff {
     pub fn between(old: &View, new: &View) -> Diff {
         let before: HashMap<Ref, &Line> = old.lines.iter().map(|line| (line.r, line)).collect();
@@ -34,7 +43,11 @@ impl Diff {
         for line in &new.lines {
             match before.get(&line.r) {
                 None => added.push(line.clone()),
-                Some(previous) if previous.head != line.head || previous.tail != line.tail => {
+                Some(previous)
+                    if previous.head != line.head
+                        || previous.tail != line.tail
+                        || relocated(previous, line) =>
+                {
                     changed.push(((*previous).clone(), line.clone()));
                 }
                 Some(_) => {}
@@ -84,7 +97,13 @@ impl Diff {
             let _ = writeln!(out, "- {} {}", line.r, line.head);
         }
         for (old, new) in &self.changed {
-            if old.head == new.head {
+            if relocated(old, new) {
+                let current = Line {
+                    depth: 0,
+                    ..new.clone()
+                };
+                render_line(&mut out, &current, "~ ");
+            } else if old.head == new.head {
                 let _ = writeln!(
                     out,
                     "~ {} {}:{} →{}",

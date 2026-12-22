@@ -44,9 +44,19 @@ pub struct Line {
     pub depth: u16,
     pub head: String,
     pub tail: String,
+    /// Display only. Small shifts in text recognition aren't value or state changes.
+    pub position: Option<(i32, i32)>,
 }
 
 impl Line {
+    /// A batch records transient content, not every position it occupied.
+    pub fn same_content(&self, other: &Self) -> bool {
+        self.r == other.r
+            && self.depth == other.depth
+            && self.head == other.head
+            && self.tail == other.tail
+    }
+
     /// The value the line shows after `=`: the text inside its quotes, or
     /// the bare word (`on`, `40`). A value the outline clipped ends in `…`.
     pub fn value(&self) -> Option<String> {
@@ -103,6 +113,13 @@ impl View {
                 depth: plan.depth[index],
                 head: head(node.role, name, options.max_text),
                 tail: tail(node, name, options.max_text),
+                position: node
+                    .frame
+                    .filter(|f| node.role == Role::Seen && !f.is_empty())
+                    .map(|f| {
+                        let (x, y) = f.center();
+                        (x.round() as i32, y.round() as i32)
+                    }),
             });
             if node.states.has(States::FOCUSED) {
                 view.focused = Some(r);
@@ -190,7 +207,11 @@ impl Line {
 
 pub(crate) fn render_line(out: &mut String, line: &Line, marker: &str) {
     let indent = "  ".repeat(usize::from(line.depth));
-    let _ = writeln!(out, "{marker}{indent}{} {}{}", line.r, line.head, line.tail);
+    let _ = write!(out, "{marker}{indent}{} {}{}", line.r, line.head, line.tail);
+    if let Some((x, y)) = line.position {
+        let _ = write!(out, " @{x},{y}");
+    }
+    out.push('\n');
 }
 
 /// Rough token count for budgets and reports (about four characters a token
@@ -212,6 +233,46 @@ mod tests {
         )
         .0
         .render()
+    }
+
+    #[test]
+    fn drawn_row_reports_state_changes_but_ignores_position_jitter() {
+        let mut refs = RefTable::default();
+        let mut read = |y, states| {
+            let mut seen = framed(node(2, Role::Seen, "Projects", Some(0)), 20.0, y);
+            seen.states = states;
+            let ui = snapshot(vec![
+                node(1, Role::Window, "Files", None),
+                seen,
+                framed(node(3, Role::Button, "New", Some(0)), 120.0, 30.0),
+            ]);
+            View::build(&ui, &mut refs, &OutlineOptions::default()).0
+        };
+        let before = read(30.0, States::COLLAPSED);
+        let shifted = read(31.0, States::COLLAPSED);
+        let after = read(31.0, States::EXPANDED);
+        assert!(before.render().contains("collapsed tree row"));
+        assert!(before.render().contains("@60,42"));
+        assert!(shifted.render().contains("@60,43"));
+        assert_eq!(after.render().matches('@').count(), 1);
+        assert!(crate::Diff::between(&before, &shifted).is_empty());
+        let diff = crate::Diff::between(&shifted, &after);
+        assert!(diff.render().contains("[expanded]"));
+        let lower = read(52.0, States::EXPANDED);
+        let moved = crate::Diff::between(&after, &lower);
+        assert_eq!(moved.changed.len(), 1);
+        let (old, new) = &moved.changed[0];
+        assert!(old.same_content(new));
+        assert!(moved.render().contains("@60,64"));
+        assert!(!diff.changed[0].0.same_content(&diff.changed[0].1));
+        for view in [before, after] {
+            let row = view
+                .lines
+                .iter()
+                .find(|l| l.head.contains("Projects"))
+                .unwrap();
+            assert_eq!(row.value(), None);
+        }
     }
 
     #[test]

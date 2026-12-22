@@ -368,6 +368,8 @@ flags! {
         /// as a flat box on the view's edge. Listed anyway: its actions and
         /// value still reach it. Its frame is not where it is drawn.
         SCROLLED = 10,
+        /// A visible disclosure indicates children are hidden.
+        COLLAPSED = 11,
     }
 }
 
