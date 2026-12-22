@@ -555,3 +555,51 @@ fn missing_or_ambiguous_fields_stop_before_the_next_command() {
         assert!(!engine.platform().acted.get());
     }
 }
+
+#[test]
+fn a_failed_field_edit_hides_the_value_in_its_caption_and_report() {
+    let mut engine = Engine::new(One::default());
+    let reply = crate::tools::call(
+        &mut engine,
+        "act",
+        &json!({"app": "Notes","steps": [
+            {"field":"Password","value":"private test input"}
+        ]}),
+    );
+    let report = reply["content"][0]["text"].as_str().unwrap();
+    assert!(
+        report.contains("stopped at step 1 (`edit field`)"),
+        "{report}"
+    );
+    assert!(!report.contains("private test input"));
+}
+
+#[test]
+fn saved_edits_keep_exact_names_and_literal_braces() {
+    let mut engine = Engine::new(One {
+        fields: vec!["Title"],
+        ..One::default()
+    });
+    let reply = crate::tools::call(
+        &mut engine,
+        "act",
+        &json!({"app":"Notes","steps":[
+            {"field":"Title","value":"{total}"}
+        ]}),
+    );
+    assert_eq!(reply["isError"], false);
+    let saved = engine.save().unwrap();
+    let line = saved
+        .lines()
+        .find(|line| line.starts_with("set-exact "))
+        .unwrap();
+    let replay = hush_core::step::fill(line, &|_| Some("replacement".into()));
+    assert_eq!(replay, hush_core::step::field_edit("Title", "{total}"));
+    let mut other = Engine::new(One {
+        fields: vec!["Title suffix"],
+        ..One::default()
+    });
+    let report = other.act("Notes", None, &[replay]).unwrap();
+    assert!(report.contains("stopped at step 1"), "{report}");
+    assert!(!other.platform().acted.get());
+}
