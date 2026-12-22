@@ -9,7 +9,7 @@ import { ButtonLink, CopyButton, Reveal, buttonClass } from './ui'
 const methods = [
   { label: 'Terminal', command: INSTALL, note: 'Installs the CLI and MCP server on Mac or Linux. Setup adds agent skills and a Codex rule if you use Codex.' },
   { label: 'Homebrew', command: 'brew install ognjenadzic28/tap/hush', note: 'Installs the CLI and MCP server. Run hush setup if you want agent skills.' },
-  { label: 'With Voice', command: INSTALL + ' -s -- --voice', note: 'Runs the same setup with the menu bar app and a local English speech model. Requires macOS 15 or later.' },
+  { label: 'With Voice', command: INSTALL + ' -s -- --voice', note: 'Adds the menu bar app and local English transcription on macOS 15 or later. Updating? Quit Hush Voice and move the old app aside first.' },
   { label: 'Skills', command: SKILLS, note: 'Choose which agents get the skill. Install the CLI first.' },
 ]
 
@@ -17,7 +17,7 @@ const server = { command: 'hush', args: ['mcp'] }
 const cursor = 'cursor://anysphere.cursor-deeplink/mcp/install?name=hush&config=' +
   encodeURIComponent(btoa(JSON.stringify(server)))
 const code = 'vscode:mcp/install?' + encodeURIComponent(JSON.stringify({ name: 'hush', type: 'stdio', ...server }))
-const claude = REPO + '/releases/download/v0.7.0/hush-macos.mcpb'
+const claude = REPO + '/releases/download/v0.8.0/hush-macos.mcpb'
 
 export function Closing() {
   const [method, select] = useState(methods[0])
