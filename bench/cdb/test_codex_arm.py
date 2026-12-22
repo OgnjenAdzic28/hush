@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from agent_tools import Session
 import codex_arm as arm
 
 
@@ -33,7 +34,7 @@ class TestArm(unittest.IsolatedAsyncioTestCase):
         self.proc = SimpleNamespace(stdin=AsyncMock(), stdout=AsyncMock())
         self.proc.stdin.write = self.writes = unittest.mock.Mock()
         self.proc.stdout.readline.side_effect = [
-            json.dumps({"id": 1, "result": {}}),
+            json.dumps({"id": 1, "result": {"instructions": "Use batches."}}),
             json.dumps({"id": 2, "result": {"tools": [
                 {"name": name, "description": name, "inputSchema": {}}
                 for name in ("observe", "script", "unknown")
@@ -49,17 +50,27 @@ class TestArm(unittest.IsolatedAsyncioTestCase):
                 "turn": {"id": "turn", "status": "completed"},
             }}),
         ]
-        with patch.object(arm, "emit"):
-            return await arm.run(self.conn, self.proc, "gpt-test", "system", "brief", limit)
+        with patch.object(arm, "emit"), patch("agent_tools.emit"):
+            session = Session(self.proc, "gpt-test", limit)
+            return session, await arm.run(self.conn, session, "system", "brief", "medium")
 
     async def test_private_tools_and_image_reply(self):
-        self.assertEqual(await self.drive(call()), (1, ""))
+        session, _ = await self.drive(call())
+        self.assertEqual(session.calls, 1)
         tools = self.conn.rpc.await_args_list[0].args[1]["dynamicTools"]
+        self.assertIn("Use batches.", tools[0]["description"])
+        self.assertEqual(self.conn.rpc.await_args_list[0].args[1]["baseInstructions"], "system")
+        self.assertEqual(self.conn.rpc.await_args_list[1].args[1]["effort"], "medium")
         self.assertEqual([t["name"] for t in tools], ["hush_observe"])
         self.assertEqual(json.loads(self.writes.call_args.args[0])["params"]["name"], "observe")
         reply = self.conn.write.await_args.args[0]
         self.assertEqual(reply["id"], 42)
         self.assertEqual(reply["result"]["contentItems"][0]["imageUrl"], "data:image/png;base64,AA==")
+
+    async def test_repeated_request_id_never_replays_the_call(self):
+        with self.assertRaisesRegex(RuntimeError, "Duplicate"):
+            await self.drive(call(), call(), limit=2)
+        self.assertEqual(self.writes.call_count, 4)
 
     async def test_rejects_script(self):
         with self.assertRaisesRegex(RuntimeError, "server request"):
