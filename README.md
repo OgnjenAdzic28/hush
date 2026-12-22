@@ -251,6 +251,10 @@ leave. It comes back to the same place, behind the same windows, the moment you 
 app, or 90 seconds after the last step. A window you can see is never moved: steps on it run
 where it is, whether you're using the app or not.
 
+On Mac, `hush open APP --new` asks a new Chromium or Electron instance to keep
+drawing covered windows. This can use more power. Existing instances keep their
+settings. A window on another Space can still stall, and Hush leaves it there.
+
 A minimized window works the same way. It comes out of the Dock straight onto the lane, and goes
 back into the Dock, where it was, when the agent is done or you switch to its app. You see the
 Dock animation and nothing else.
