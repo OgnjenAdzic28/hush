@@ -66,6 +66,8 @@ struct World {
     /// That save reports no event, as some apps' changes don't.
     saves_silently: bool,
     ignores_pointer: bool,
+    drawn: bool,
+    menu_reads: usize,
     /// The Name field is a password field.
     secret_name: bool,
     /// A message shown in the window, as static text.
@@ -231,6 +233,7 @@ impl Platform for Fake {
     }
 
     fn menus(&self, _app: &AppInfo) -> Result<Vec<hush_core::MenuEntry>> {
+        self.world.borrow_mut().menu_reads += 1;
         let entry = |path: &[&str], enabled| hush_core::MenuEntry {
             path: path.iter().map(|s| s.to_string()).collect(),
             shortcut: None,
@@ -303,7 +306,8 @@ impl Platform for Fake {
             ));
         }
         if let Some(message) = &world.message {
-            nodes.push(element(H::Message, Role::Text, message, Some(0)));
+            let role = if world.drawn { Role::Seen } else { Role::Text };
+            nodes.push(element(H::Message, role, message, Some(0)));
         }
         if world.saved {
             nodes.push(element(H::Sheet, Role::Sheet, "Saved", Some(0)));
@@ -314,7 +318,11 @@ impl Platform for Fake {
             app.clone(),
             window.clone(),
             nodes,
-            vec!["File".into()],
+            if world.drawn && !world.name.is_empty() {
+                vec!["File".into(), "Tools".into()]
+            } else {
+                vec!["File".into()]
+            },
         ))
     }
 
@@ -385,6 +393,16 @@ impl Platform for Fake {
             Op::Key { combo, .. } => {
                 let mut world = self.world.borrow_mut();
                 world.menu_open = false;
+                if combo.to_string() == "down" && world.message.is_some() {
+                    world.message = Some(format!(
+                        "{}{}",
+                        "A long document ".repeat(10),
+                        "read to the end"
+                    ));
+                }
+                if combo.to_string() == "up" {
+                    world.message = None;
+                }
                 if world.opens_on_cmd_n && combo.to_string() == "cmd+n" {
                     world.second = Some(String::new());
                 }
@@ -665,6 +683,17 @@ fn the_batch_stops_at_the_first_failure_and_still_reports_the_change() {
             .iter()
             .any(|op| op.contains("never"))
     );
+}
+
+#[test]
+fn a_batch_reads_the_end_of_a_document_before_navigating_away() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().message = Some("Welcome".into());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act("Editor", None, &steps(&["key down", "key up"]))
+        .unwrap();
+    assert_eq!(report.matches("read to the end").count(), 1, "{report}");
 }
 
 #[test]
@@ -1154,6 +1183,46 @@ fn a_dialog_the_app_does_not_make_main_is_reported_and_named_by_an_empty_title()
     }
     let (_, window) = engine.target("Editor", Some("doc")).unwrap();
     assert_eq!(window.id, 7);
+}
+
+#[test]
+fn drawn_windows_offer_enabled_commands_once_per_menu_context() {
+    let fake = Fake::new();
+    fake.world.borrow_mut().message = Some("Chapter".into());
+    fake.world.borrow_mut().drawn = true;
+    let mut engine = Engine::new(fake);
+    let first = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(first.contains("Tools: Word Count"), "{first}");
+    assert!(!first.contains("Revert"));
+    assert!(!first.contains("File: New"));
+    let again = engine
+        .observe(
+            "Editor",
+            ObserveOptions {
+                full: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(!again.contains("Word Count"));
+    assert_eq!(engine.platform.world.borrow().menu_reads, 1);
+    let changed = engine
+        .act("Editor", None, &steps(&["type t1 \"Quarterly\""]))
+        .unwrap();
+    assert!(changed.contains("Tools: Word Count"), "{changed}");
+    assert_eq!(engine.platform.world.borrow().menu_reads, 2);
+}
+
+#[test]
+fn native_and_ordinary_reads_skip_menu_discovery() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform.world.borrow_mut().message = Some("Draft".into());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform.world.borrow_mut().drawn = true;
+    engine
+        .observe_native("Editor", ObserveOptions::default())
+        .unwrap();
+    assert_eq!(engine.platform.world.borrow().menu_reads, 0);
 }
 
 #[test]

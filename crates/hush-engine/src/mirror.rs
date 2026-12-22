@@ -5,12 +5,13 @@ use std::collections::HashMap;
 use std::fmt::Write;
 use std::hash::Hash;
 
-use hush_core::{Node, OutlineOptions, Ref, RefTable, Snapshot, View};
+use hush_core::{Line, Node, OutlineOptions, Platform, Ref, RefTable, Role, Snapshot, View};
 
 #[derive(Debug)]
 pub(crate) struct Mirror<H> {
     refs: RefTable<H>,
     snapshot: Snapshot<H>,
+    described_menus: Vec<String>,
     /// Snapshot index of each ref in the current view.
     index: HashMap<Ref, usize>,
     /// What the agent saw last; diffs are against this.
@@ -27,8 +28,55 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
             index: index_of(&assigned),
             refs,
             snapshot,
+            described_menus: Vec::new(),
             seen: View::default(),
             current,
+        }
+    }
+
+    /// Drawn labels have names but no native actions. Show the enabled
+    /// commands alongside them on entry and when switching workspaces
+    /// changes the menu bar. Other windows may have different menus.
+    pub(crate) fn offer_commands(
+        &mut self,
+        platform: &impl Platform<Handle = H>,
+        out: &mut String,
+    ) {
+        let snap = &self.snapshot;
+        if !snap.window.main
+            || snap.window.minimized
+            || snap.menus.is_empty()
+            || self.described_menus == snap.menus
+            || !snap.nodes.iter().any(|n| n.role == Role::Seen)
+        {
+            return;
+        }
+        // Enumerating the menu tree is expensive. A failed read must not
+        // turn every subsequent click into another catalogue request.
+        self.described_menus.clone_from(&snap.menus);
+        let Ok(entries) = platform.menus(&snap.app) else {
+            return;
+        };
+        let offered = hush_core::menus::offered(&entries);
+        // Keep whole menu lines. A clipped command can mean something else.
+        let mut remaining = 1200;
+        let mut first = true;
+        for line in offered.lines() {
+            // Standard menus crowd out document commands. File can
+            // also contain the names of unrelated recent documents.
+            if ["File:", "Edit:", "View:"]
+                .iter()
+                .any(|prefix| line.starts_with(prefix))
+                || line.len() + 1 > remaining
+            {
+                continue;
+            }
+            if first {
+                out.push_str("# Available commands (menu A > B)\n");
+                first = false;
+            }
+            let _ = writeln!(out, "{line}");
+            remaining -= line.len() + 1;
         }
     }
 
@@ -51,6 +99,52 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
         // On a copy, so the refs the agent has stay as they are.
         let (view, _) = View::build(&self.snapshot, &mut self.refs.clone(), &whole);
         view.subtree(r)
+    }
+
+    /// Keep readable text for a transient view before the next step
+    /// replaces it. Compare compact lines as usual when computing diffs.
+    pub(crate) fn reading(
+        &self,
+        lines: &[Line],
+        options: &OutlineOptions,
+        remaining: &mut usize,
+    ) -> HashMap<Ref, String> {
+        let mut expanded = HashMap::new();
+        if *remaining == 0 {
+            return expanded;
+        }
+        let mut clipped = lines
+            .iter()
+            .filter(|line| {
+                (line.head.contains('…') || line.tail.contains('…'))
+                    && self.node(line.r).is_some_and(|n| n.role == Role::Text)
+            })
+            .peekable();
+        if clipped.peek().is_none() {
+            return expanded;
+        }
+        let full = self.readable_lines(options);
+        for line in clipped {
+            if let Some(long) = full.get(&line.r)
+                && (long.head != line.head || long.tail != line.tail)
+            {
+                let text = long.render();
+                if text.len() <= *remaining {
+                    *remaining -= text.len();
+                    expanded.insert(line.r, text);
+                }
+            }
+        }
+        expanded
+    }
+
+    fn readable_lines(&self, options: &OutlineOptions) -> HashMap<Ref, Line> {
+        let whole = OutlineOptions {
+            max_text: FOCUS_TEXT,
+            ..options.clone()
+        };
+        let (view, _) = View::build(&self.snapshot, &mut self.refs.clone(), &whole);
+        view.lines.into_iter().map(|line| (line.r, line)).collect()
     }
 
     /// Lines that are new or changed since the agent's last look and that
@@ -84,12 +178,7 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
         if cut.is_empty() {
             return String::new();
         }
-        let whole = OutlineOptions {
-            max_text: FOCUS_TEXT,
-            ..options.clone()
-        };
-        let (view, _) = View::build(&self.snapshot, &mut self.refs.clone(), &whole);
-        let full: HashMap<Ref, _> = view.lines.iter().map(|l| (l.r, l)).collect();
+        let full = self.readable_lines(options);
         let mut out = String::new();
         for line in cut {
             let Some(whole) = full.get(&line.r) else {
@@ -194,7 +283,7 @@ const FOCUS_TEXT: usize = 4000;
 
 /// Characters of new text written in full after a change: two or three
 /// messages or a page of a document, about 2,000 tokens.
-const NEW_TEXT_BUDGET: usize = 8000;
+pub(crate) const NEW_TEXT_BUDGET: usize = 8000;
 
 fn index_of(assigned: &[Option<Ref>]) -> HashMap<Ref, usize> {
     assigned
