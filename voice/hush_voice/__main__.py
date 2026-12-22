@@ -46,6 +46,8 @@ def options():
     parser.add_argument(
         "--instant", action="store_true", help="Experimental exact local reads only"
     )
+    parser.add_argument("--conversation", metavar="PATH",
+                        help="Trusted answer executable for spoken questions")
     parser.add_argument("--context", action="store_true",
                         help="Read the sole allowed app before planning each request")
     parser.add_argument("--buttons", action="store_true",
@@ -91,7 +93,7 @@ async def serve(args):
     if not args.allow and not args.dictate:
         raise ValueError("Choose --allow APP or --dictate")
     runner = Runner(args.allow, planner, instant=args.instant,
-                    buttons=args.buttons, context=args.context)
+                    buttons=args.buttons, context=args.context, conversation=args.conversation)
     board = Board(runner, emit, args.workers)
 
     def submit(text, spoken=False):

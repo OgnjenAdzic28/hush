@@ -2,9 +2,11 @@
 
 import asyncio
 import re
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 
 from .conversation import follow_up
+from .dialogue import question
 from .buttons import button_request
 
 NUMBER = dict(
@@ -36,6 +38,7 @@ class Job:
     workflow: list | None = None
     refresh: bool = True
     previous_question: str | None = None
+    conversational: bool = False
 
     def describe(self):
         return {
@@ -123,6 +126,7 @@ class Board:
         self.slots = asyncio.Semaphore(workers)
         self.jobs = {}
         self.serial = 0
+        self.dialogue = asyncio.Lock()
         self.preview: tuple[str, Job] | None = None
 
     def preview_button(self, text):
@@ -177,9 +181,14 @@ class Board:
             )
             self.emit({"saved": str(path)})
             return
-        if spoken:
-            text = follow_up(text, self.jobs.values())
-        action, target, rest = classify(text)
+        # A fresh question after "actually" must not rewrite a running desktop task.
+        conversation = bool(spoken and self.runner and self.runner.conversation)
+        if conversation and question(text) and re.match(r"^(?:actually|instead|no[, ]+I meant|I meant)[, .]+", text, re.I):
+            action, target, rest = "new", None, text
+        else:
+            if spoken:
+                text = follow_up(text, self.jobs.values())
+            action, target, rest = classify(text)
         if action == "new":
             goals = split_goals(rest)
             if (
@@ -188,7 +197,7 @@ class Board:
             ):
                 raise ValueError("Finish or stop some tasks first.")
             previous = None
-            if spoken and self.runner.context and len(goals) == 1 and re.match(
+            if spoken and not conversation and self.runner.context and len(goals) == 1 and re.match(
                 r"^(?:(?:and )?(?:what about|how about|what else)|and (?:what|how))\b",
                 goals[0], re.I,
             ):
@@ -201,6 +210,7 @@ class Board:
             for goal in goals:
                 self.serial += 1
                 job = self.jobs[self.serial] = Job(self.serial, goal, previous_question=previous)
+                job.conversational = conversation and question(goal)
                 if provisional:
                     self.preview = (text, job)
                 self.schedule(job)
@@ -273,7 +283,21 @@ class Board:
 
     async def run(self, job, revision):
         try:
-            async with self.slots:
+            # Order follow-ups without consuming worker slots while they wait.
+            order = self.dialogue if job.conversational else nullcontext()
+            async with order, self.slots:
+                if job.conversational:
+                    job.state = "working"
+                    self.status()
+                    previous = [
+                        {"question": j.goal[:500], "answer": j.note[:700]}
+                        for j in self.jobs.values()
+                        if j.id < job.id and j.conversational and j.state == "done"
+                    ]
+                    answer = await self.runner.answer(job, previous[-4:])
+                    if job.revision == revision:
+                        job.state, job.note = "done", answer
+                    return
                 while job.revision == revision:
                     job.state = "working"
                     self.status()

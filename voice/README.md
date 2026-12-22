@@ -105,3 +105,32 @@ After a verified read, try “what about Tuesday?” as a separate spoken
 question. Voice includes the previous question and reads the window again.
 It asks for a full question when another job is still open. Follow-ups
 cannot run desktop steps through the runner. Ask for edits as new tasks.
+
+## Talk through a question
+
+In Hush Voice, enable **Answer spoken questions on this Mac** before you
+start. This needs macOS 26 and Apple Intelligence. Choose any planner for
+desktop tasks. For questions about an app, allow just that app and enable
+**Include current window text with each request**. This setting also shares
+app text with the selected planner for desktop requests.
+
+Try “When's the workshop?”, “Who's joining me?” and “Could you turn that
+into a reminder? Just say it here.” Use **Read aloud** to hear an answer.
+Voice handles common English question and drafting phrases after speech
+ends. Keep the wake word on to filter unrelated speech. A request that
+Voice treats as a desktop task can still reach your selected planner.
+Type a desktop request if Voice mistakes it for a question.
+
+The answer helper gets the last four completed exchanges in this session
+and, with window context enabled, a fresh read of accessible text. Voice
+can use a close phrase in that text to interpret a misheard word. The
+transcript stays as heard. Answers can be wrong. They have no desktop
+steps or verification and cannot become workflows. Return to Settings and
+start again to clear the conversation.
+
+The CLI accepts `--conversation /absolute/path/to/local-reply` alongside
+any planner. The Mac app includes this executable in `Contents/Resources/bin`.
+A replacement must be a trusted program. It receives one JSON object on
+stdin with `question`, `window` and `history` (question and answer pairs).
+Return only `{"reply":"..."}` or `{"error":"..."}`. The runner never forwards
+a failed answer to the planner. A custom program controls its own network use.

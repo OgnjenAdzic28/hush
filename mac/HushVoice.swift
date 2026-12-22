@@ -90,6 +90,7 @@ final class Desk: ObservableObject {
   @Published var draft = ""
   @Published var requireWake = true
   @Published var context = false
+  @Published var conversation = false
   private let speaker = AVSpeechSynthesizer()
   @Published var busy = false
   @Published var micBusy = false
@@ -148,9 +149,12 @@ final class Desk: ObservableObject {
     info = ""
     jobs = []
     busy = true
-    let options =
-      allowed.flatMap { ["--allow", $0] }
-      + planner + (context && allowed.count == 1 && agent != "Local reads" ? ["--context"] : [])
+    let replies = conversation
+      ? ["--conversation", Bundle.main.resourceURL!.appendingPathComponent("bin/local-reply").path]
+      : []
+    let readWindow = context && allowed.count == 1 && (conversation || agent != "Local reads")
+    let options = allowed.flatMap { ["--allow", $0] }
+      + planner + replies + (readWindow ? ["--context"] : [])
     do {
       runner = try Channel(
         "python", ["-m", "hush_voice", "--json"] + options,
@@ -306,13 +310,7 @@ struct DeskView: View {
           ) { Text($0) }
         }
         TextField("Allowed apps, separated by commas", text: $desk.apps)
-        if desk.allowed.count == 1 && desk.agent != "Local reads" {
-          Toggle("Include current window text with each request", isOn: $desk.context)
-          if desk.context {
-            Text("Your planner sees this app’s text and can answer follow-up questions.")
-              .font(.caption).foregroundStyle(.secondary)
-          }
-        }
+        answerSettings
         Toggle("Require a wake word", isOn: $desk.requireWake)
         if desk.requireWake {
           TextField("Wake word", text: $desk.wake)
@@ -349,9 +347,7 @@ struct DeskView: View {
           desk.line = ""
         }
         if desk.jobs.isEmpty {
-          Text("Try “" + (desk.requireWake ? desk.wake + ", " : "") + "read "
-               + (desk.allowed.first ?? "Notes") + "”. A new request can run alongside it.")
-            .foregroundStyle(.secondary)
+          Text(example).foregroundStyle(.secondary)
         }
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 10) {
@@ -374,6 +370,29 @@ struct DeskView: View {
       }
     }.padding(16).frame(width: 420)
   }
+  @ViewBuilder private var answerSettings: some View {
+    if #available(macOS 26.0, *) {
+      Toggle("Answer spoken questions on this Mac", isOn: $desk.conversation)
+      if desk.conversation {
+        Text("Apple Intelligence uses the last four replies. Desktop tasks still go to your planner.")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+    }
+    if desk.allowed.count == 1 && (desk.conversation || desk.agent != "Local reads") {
+      Toggle("Include current window text with each request", isOn: $desk.context)
+      if desk.context {
+        Text("Voice includes this app’s text with questions and planner requests.")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  private var example: String {
+    let wake = desk.requireWake ? desk.wake + ", " : ""
+    let prompt = desk.conversation ? "How do I ask for feedback?" : "read " + (desk.allowed.first ?? "Notes")
+    return "Try “\(wake)\(prompt)”. A new request can run alongside it."
+  }
+
   func row(_ j: Job) -> some View {
     VStack(alignment: .leading, spacing: 5) {
       HStack {
