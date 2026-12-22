@@ -1,4 +1,5 @@
 import asyncio
+import time
 import json
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -152,3 +153,74 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(question("Do the meetings overlap?"))
         self.assertTrue(question("Okay, could you give me a shorter version?"))
         self.assertEqual(window_text('# focus b1\nb1 button "Print"'), "Print")
+
+    async def test_polite_revision_replaces_pending_step_without_approving_it(self):
+        self.runner.context = False
+        self.planner.return_value = {"app": "Diary", "step": "click b1"}
+        task = await self.ask("Open the Monday file.")
+        self.assertEqual(task.state, "review")
+        self.planner.return_value = {"ask": "Which folder?"}
+        for words in ("Actually, can you do it on Friday?", "Actually, what about the April file?"):
+            self.board.finish_speech(words)
+            self.assertIsNone(task.pending)
+            self.assertFalse(task.approved)
+            await task.task
+            self.assertEqual(task.state, "paused")
+            self.assertIn(words.split(", ")[1][:-1], task.goal)
+        self.assertEqual(self.board.serial, 1)
+        self.invoke.assert_not_called()
+        self.screen.call.assert_not_called()
+
+    async def test_task_choice_applies_only_the_held_correction(self):
+        self.runner.context = False
+        self.planner.return_value = {"ask": "Which folder?"}
+        a = await self.ask("Open the plans")
+        b = await self.ask("Find the photos")
+        with self.assertRaisesRegex(ValueError, "task 1, task 2"):
+            self.board.finish_speech("Actually, could you do that tomorrow?")
+        self.assertEqual((a.revision, b.revision), (0, 0))
+        self.board.finish_speech("Task two, please.")
+        await b.task
+        self.assertEqual((a.revision, b.revision), (0, 1))
+        self.assertTrue(b.goal.endswith("Correction: could you do that tomorrow"))
+        with self.assertRaises(ValueError):
+            self.board.finish_speech("Task one.")
+        self.invoke.assert_not_called()
+
+    async def test_no_replay_after_expiry_or_task_progress(self):
+        self.runner.context = False
+        self.planner.return_value = {"ask": "Where?"}
+        a = await self.ask("Open the notes")
+        b = await self.ask("Find the receipts")
+        for reason in ("expired", "changed", "interrupted"):
+            with self.assertRaisesRegex(ValueError, "Which task"):
+                self.board.finish_speech("I meant the other folder.")
+            if reason == "changed":
+                b.steps.append({"step": "click b1"})
+            if reason == "interrupted":
+                self.board.submit("status")
+            with patch("hush_voice.conversation.time.monotonic",
+                       return_value=time.monotonic() + (35 if reason == "expired" else 0)):
+                with self.assertRaises(ValueError):
+                    self.board.finish_speech("Task two.")
+        self.assertEqual((a.revision, b.revision), (0, 0))
+
+    async def test_answer_and_task_can_both_be_corrected_without_guessing(self):
+        self.runner.context = False
+        self.planner.return_value = {"ask": "Which one?"}
+        a = await self.ask("Find my notes")
+        await self.ask("Actually, how many people are coming?")
+        with self.assertRaisesRegex(ValueError, "my question"):
+            self.board.finish_speech("No, I meant yesterday.")
+        await self.ask("My question.")
+        self.assertEqual(self.payload()["question"], "I meant yesterday")
+        self.assertEqual(a.revision, 0)
+        self.planner.assert_awaited_once()
+
+    async def test_fragment_after_completed_reply_stays_read_only(self):
+        self.runner.context = False
+        await self.ask("How long is the workshop?")
+        result = await self.ask("Sorry, I meant the class after that.")
+        self.assertTrue(result.conversational)
+        self.assertEqual(self.payload()["history"][0]["question"], "How long is the workshop?")
+        self.planner.assert_not_called()

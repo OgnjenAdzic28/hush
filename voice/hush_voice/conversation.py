@@ -1,49 +1,117 @@
-"""Resolve spoken follow-ups locally, before considering a planner call."""
+"""Resolve spoken controls and corrections locally, before planning anything."""
 
 import re
+import time
+from dataclasses import dataclass
+
+from .dialogue import question
+
+ACTIVE = {"working", "queued", "review", "paused"}
+ORDINALS = ["first", "second", "third", "fourth"]
+CORRECTION = re.compile(
+    r"^(?:actually|instead|(?:(?:no|sorry|wait)[, .]+)?I meant)[, .]+(.+)$", re.I,
+)
 
 
-def follow_up(text, jobs):
+def clean_command(text):
     clean = re.sub(r"^(?:hey[, ]+)?(?:(?:can|could|would) you |please )", "", text.strip(), flags=re.I)
-    clean = clean.rstrip(".!? ")
-    clean = re.sub(r"[, ]+please$", "", clean, flags=re.I)
-    clean = re.sub(r"^(?:actually|no)[, .]+(?=(?:pause|stop|cancel|resume|wait)\b)", "", clean, flags=re.I)
-    ordinal = re.fullmatch(
-        r"(stop|cancel|pause|resume|change) (?:the )?(first|second|third|fourth) (?:task|one)(.*)",
-        clean, re.I,
+    clean = re.sub(r"[, ]+please$", "", clean.rstrip(".!? "), flags=re.I)
+    return re.sub(
+        r"^(?:actually|no)[, .]+(?=(?:pause|stop|cancel|resume|wait|change task|approve)\b)",
+        "", clean, flags=re.I,
     )
-    if ordinal:
-        number = ["first", "second", "third", "fourth"].index(ordinal[2].lower()) + 1
-        return f"{ordinal[1]} task {number}{ordinal[3]}"
-    control = re.fullmatch(
-        r"(hold on|wait|pause|stop|cancel|never mind|nevermind|resume|continue|go on|keep going)"
-        r"(?: (?:it|that|this|that one|this one|for a (?:sec|second)))?", clean, re.I,
-    )
-    correction = re.fullmatch(r"(?:actually|instead|no[, ]+I meant|I meant)[, .]+(.+)", clean, re.I)
-    if not control and not correction:
-        if re.match(r"^(pause|stop|cancel|resume|change|approve) (task |all$|everything$|[0-9])", clean, re.I):
-            return clean
-        return text
 
-    if control:
-        verb = control[1].lower()
-        if verb in ("hold on", "wait", "pause"):
+
+def version(job):
+    return job.revision, len(job.steps), job.approved, job.dispatching
+
+
+@dataclass(frozen=True)
+class Answer:
+    question: str
+
+
+class FollowUps:
+    def __init__(self):
+        self.pending = None
+
+    def resolve(self, text, jobs, conversation, numbers):
+        """Return a command, or an Answer for a read-only conversational turn."""
+        pending, self.pending = self.pending, None
+        clean = clean_command(text)
+        choice = re.fullmatch(r"(?:the )?task[ ,.]+(\w+)", clean, re.I)
+        answer = clean.casefold() in ("my question", "the question", "the answer")
+        if pending and (choice or answer):
+            started, versions, correction, previous = pending
+            if time.monotonic() - started > 30:
+                raise ValueError("Repeat the correction with its task number.")
+            if answer:
+                if not previous or previous not in jobs:
+                    raise ValueError("Which task? Repeat the correction with its number.")
+                return Answer("I meant " + correction)
+            value = choice[1].lower()
+            number = int(value) if value.isdecimal() else numbers.get(value)
+            job = jobs.get(number)
+            if (not job or job.state not in ACTIVE
+                    or job.withdrawn or versions.get(number) != version(job)):
+                raise ValueError("Repeat the correction with its task number.")
+            return f"change task {number}, {correction}"
+
+        if choice or (pending and re.match(r"^task\b", clean, re.I)):
+            raise ValueError("Say the task number together with the change.")
+
+        ordinal = re.fullmatch(
+            r"(stop|cancel|pause|resume|change) (?:the )?(first|second|third|fourth) (?:task|one)(.*)",
+            clean, re.I,
+        )
+        if ordinal:
+            return f"{ordinal[1]} task {ORDINALS.index(ordinal[2].lower()) + 1}{ordinal[3]}"
+        control = re.fullmatch(
+            r"(hold on|wait|pause|stop|cancel|never mind|nevermind|resume|continue|go on|keep going)"
+            r"(?: (?:it|that|this|that one|this one|for a (?:sec|second)))?", clean, re.I,
+        )
+        correction = CORRECTION.fullmatch(clean)
+        if not control and not correction:
+            if re.match(r"^(pause|stop|cancel|resume|change|approve) (task |all$|everything$|[0-9])", clean, re.I):
+                return clean
+            return text
+
+        visible = [j for j in jobs.values() if not j.withdrawn]
+        candidates = [j for j in visible if j.state in ACTIVE]
+        if correction:
+            body = correction[1]
+            previous = None
+            if conversation:
+                # Polite edits and short alternatives often sound like questions.
+                alternative = re.match(
+                    r"^(?:(?:can|could|would|will) you )?(?:please )?"
+                    r"(?:do (?:it|that|this)\b|(?:what|how) about\b)", body, re.I,
+                )
+                if (not candidates or not alternative) and question(body):
+                    return Answer(text)
+                if visible and visible[-1].conversational and visible[-1].state == "done":
+                    previous = visible[-1].id
+                    if not candidates:
+                        return Answer(text)
+            if len(candidates) > 1 or previous:
+                versions = {j.id: version(j) for j in candidates}
+                self.pending = time.monotonic(), versions, body, previous
+                choices = ", ".join(f"task {number}" for number in versions)
+                if previous:
+                    choices += " or ‘my question’"
+                raise ValueError(f"Which task? Say {choices}.")
+            action = "change"
+        elif control[1].lower() in ("hold on", "wait", "pause"):
             action = "pause"
-        elif verb in ("resume", "continue", "go on", "keep going"):
+            candidates = [j for j in candidates if j.state != "paused"]
+        elif control[1].lower() in ("resume", "continue", "go on", "keep going"):
             action = "resume"
+            candidates = [j for j in candidates if j.state == "paused"]
         else:
             action = "stop"
-    else:
-        action = "change"
-    states = {"working", "queued", "review", "paused"}
-    if action == "resume":
-        states = {"paused"}
-    elif action == "pause":
-        states.remove("paused")
-    candidates = [j for j in jobs if j.state in states]
-    if len(candidates) != 1:
-        raise ValueError("Which task? Say a task number.")
-    target = candidates[0].id
-    if correction:
-        return f"change task {target}, {correction[1]}"
-    return f"{action} task {target}"
+        if len(candidates) != 1:
+            raise ValueError("Which task? Say a task number.")
+        target = candidates[0].id
+        if correction:
+            return f"change task {target}, {body}"
+        return f"{action} task {target}"

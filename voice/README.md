@@ -134,3 +134,16 @@ A replacement must be a trusted program. It receives one JSON object on
 stdin with `question`, `window` and `history` (question and answer pairs).
 Return only `{"reply":"..."}` or `{"error":"..."}`. The runner never forwards
 a failed answer to the planner. A custom program controls its own network use.
+
+### Correct a request
+
+With one desktop task open, “Actually, could you do that tomorrow?” revises
+the task and clears any pending approval. An action already sent cannot be
+undone this way. A new question such as “Actually, who is coming?” can run
+alongside the task. Short corrections after a completed answer stay in the
+conversation when no desktop task is open.
+
+If more than one target fits, Voice asks which one. Say “task two” or, when
+offered, “my question” on the next turn within 30 seconds. Voice discards
+the choice if the task ends or completes another step. You can always say
+“change task two, use the April file” directly.
