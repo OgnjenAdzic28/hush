@@ -206,33 +206,36 @@ const CELL_SHOWS: Duration = Duration::from_millis(300);
 /// input line can't be trusted to be this cell's.
 pub(crate) fn cell_content(pid: i32, window: &Element, cell: &Element) -> Option<String> {
     let (toolbar, line) = input_line(pid, window)?;
-    selected_cell(&toolbar, cell)?;
+    selected_cell(&toolbar, cell, Instant::now() + CELL_SHOWS)?;
     line.string("AXValue")
 }
 
 pub(crate) fn verify_cell(pid: i32, window: &Element, cell: &Element) -> Result<()> {
-    // A defined name can replace the address. On Calc 26.8 the focused
-    // cell's own AXFocused was false, but the app named that exact cell
-    // after the Name Box wait. Earlier it still named the previous cell.
-    let verified = input_line(pid, window)
-        .is_some_and(|(toolbar, _)| selected_cell(&toolbar, cell).is_some())
-        || Element::application(pid)
-            .element("AXFocusedUIElement")
-            .as_ref()
-            == Some(cell);
-    if verified {
-        Ok(())
-    } else {
-        Err(Error::Failed(
-            "couldn't confirm the selected cell; check the Name Box before typing".into(),
-        ))
+    // A hidden toolbar or a defined name can leave us without an
+    // address. Calc 26.8 reported AXFocused=false on the focused cell.
+    // The app itself named the cell, but only after a delay. Share one
+    // deadline with the Name Box check, even when the toolbar is hidden.
+    let deadline = Instant::now() + CELL_SHOWS;
+    if input_line(pid, window)
+        .is_some_and(|(toolbar, _)| selected_cell(&toolbar, cell, deadline).is_some())
+    {
+        return Ok(());
     }
+    let app = Element::application(pid);
+    while app.element("AXFocusedUIElement").as_ref() != Some(cell) {
+        if Instant::now() >= deadline {
+            return Err(Error::Failed(
+                "couldn't confirm the selected cell; check the sheet before typing".into(),
+            ));
+        }
+        std::thread::yield_now();
+    }
+    Ok(())
 }
 
-fn selected_cell(toolbar: &Element, cell: &Element) -> Option<()> {
+fn selected_cell(toolbar: &Element, cell: &Element, deadline: Instant) -> Option<()> {
     let address = cell.string("AXTitle").filter(|title| !title.is_empty())?;
     let name_box = bare(toolbar, "AXComboBox", IN_TOOLBAR)?;
-    let deadline = Instant::now() + CELL_SHOWS;
     while name_box.string("AXValue").as_deref() != Some(address.as_str()) {
         if Instant::now() >= deadline {
             return None;
