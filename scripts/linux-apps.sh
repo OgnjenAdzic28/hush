@@ -178,7 +178,10 @@ document.querySelector('form').onsubmit = event => {
 }
 </script>
 HTML
-  h act "Google Chrome" "key ctrl+l" "type file://$page" "key Return" &&
+  # Chrome can report only part of the typed path while its suggestions
+  # open. Commit the navigation once the address bar holds the whole URL.
+  h act "Google Chrome" "key Escape" "key ctrl+l" "type file://$page" \
+    "wait field \"Address and search bar\" = \"file://$page\"" "key Return" &&
     shows "Google Chrome" 'heading "Choose appointment"' 15 &&
     h act "Google Chrome" "type Maya" "key tab" "key space" 'click button "Book"' &&
     shows "Google Chrome" 'heading "Booked for Maya"' 10
@@ -199,7 +202,7 @@ if h apps | grep -q "front"; then
   echo "FAIL an app on Hush's display is listed as the front app"
   failed+=(front)
 fi
-h end-session
+h end-session || failed+=(end-session)
 pkill -x hush || true
 
 if ((${#failed[@]})); then
