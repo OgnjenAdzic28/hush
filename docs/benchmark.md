@@ -9,6 +9,11 @@ decides a pass and changes only what would disturb a person.
 
 ## Result: 100% with Claude Opus 5.5 (10 Dec 2026, macOS 27.2, Hush at main that day)
 
+These historical scores used the original Claude turn limit. The current
+runner also caps tool calls and requires a successful agent exit. Some earlier
+passes used more than 45 calls. Rerun both agents with the same version for a
+direct comparison.
+
 All eight tasks Bench v2 runs in its background condition, three runs each:
 
 | Model | Passed | Undisturbed | Median time | Median turns | Cost, all trials |
@@ -149,6 +154,9 @@ request, the Hush reply and delivery to the agent. `timeout_stage` identifies
 where the run expired. An interrupted write is never automatically repeated.
 
 ### Connect another agent
+
+The runner does not forward provider secrets from your environment. Use a
+trusted wrapper with its own credential store if the service needs one.
 
 The bridge writes one JSON object per line to the executable's standard input.
 The first object contains `type: "start"`, `model`, the unchanged `system` and

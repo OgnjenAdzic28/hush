@@ -129,7 +129,9 @@ def enforce_limits(row: dict, meta: dict, exit_code: int) -> None:
     """Keep each native limit and reject over-budget results across all adapters."""
     row["timed_out"] = (row["timed_out"] or row["timeout_stage"] is not None
                         or (row["duration_ms"] or 0) > meta["timeout_s"] * 1000)
-    row["over_budget"] = max(row["calls_used"], row["turns"] or 0) > meta["max_turns"]
+    # Claude enforces --max-turns itself. Its reported num_turns can also
+    # count the final text answer, which consumes no tool call.
+    row["over_budget"] = row["calls_used"] > meta["max_turns"]
     if (exit_code or row["turns"] is None or row["agent_error"] is not False
             or row["timed_out"] or row["over_budget"]
             or row.get("harness_error") or row["resources"]["tripped"]):

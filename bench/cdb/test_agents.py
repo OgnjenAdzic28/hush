@@ -1,12 +1,15 @@
 """Offline conformance tests. Never start a desktop app or a real provider."""
 
+import asyncio
 import json
+import tempfile
+from pathlib import Path
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from agent_tools import Session, enforce_limits
-from external_arm import exchange
+from external_arm import exchange, external
 
 
 def pipe(messages):
@@ -66,11 +69,26 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.session.calls, 1)
         self.assertEqual(self.session.stage, "agent")
 
+    async def test_bad_wrapper_with_child_holding_pipe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "wrapper"
+            script.write_text("#!/bin/sh\nread -r start\nsleep 30 &\necho '{}'\n")
+            script.chmod(0o700)
+            with self.assertRaisesRegex(RuntimeError, "model"):
+                await asyncio.wait_for(external(self.session, "system", "brief", str(script)), 2)
+
     def test_limits_are_cumulative(self):
         row = dict(passed=True, turns=45, calls_used=45, duration_ms=360000,
                    timed_out=False, timeout_stage=None, agent_error=False, resources={"tripped": None})
-        for change in [{}, {"turns": 46}, {"calls_used": 46}, {"duration_ms": 360001},
+        # One published Claude success reports 46 turns including the
+        # final answer. All 45 actual calls must remain eligible.
+        limits = {"max_turns": 45, "timeout_s": 360}
+        for turns in (45, 46):
+            result = dict(row, turns=turns)
+            enforce_limits(result, limits, 0)
+            self.assertTrue(result["passed"])
+        for change in [{"calls_used": 46}, {"duration_ms": 360001},
                        {"turns": None}, {"timeout_stage": "hush"}, {"agent_error": True}]:
             result = dict(row, **change)
-            enforce_limits(result, {"max_turns": 45, "timeout_s": 360}, 0)
-            self.assertEqual(result["passed"], not change, change)
+            enforce_limits(result, limits, 0)
+            self.assertFalse(result["passed"], change)

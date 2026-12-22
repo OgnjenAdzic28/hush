@@ -701,7 +701,7 @@ def main() -> None:
     if not args.agent and not (args.model.startswith(("gpt-", "claude-"))
                                or args.model in {"opus", "sonnet", "haiku"}):
         parser.error("For other models, specify a trusted --agent executable")
-    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./:-]*", args.model):
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./:\[\]-]*", args.model):
         parser.error("Invalid model ID")
     args.label = ("external-" if args.agent else "") + args.model.replace("/", "%2F")
     # Absolute: BenchLab and the apps open through `open`, which starts them in /.

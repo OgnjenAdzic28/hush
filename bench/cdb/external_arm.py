@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import os
+import signal
 
 from agent_tools import serve
 
@@ -22,7 +24,7 @@ async def exchange(agent, session, system, prompt):
             if not isinstance(message.get("answer"), str) or not message["answer"].strip():
                 raise RuntimeError("Missing final answer")
             agent.stdin.close()
-            if await agent.wait():
+            if await asyncio.wait_for(agent.wait(), timeout=3):
                 raise RuntimeError("Agent exited with an error")
             return message["answer"]
         if message.get("type") != "call":
@@ -34,16 +36,18 @@ async def exchange(agent, session, system, prompt):
 
 
 async def external(session, system, prompt, executable):
-    agent = await asyncio.create_subprocess_exec(executable, stdin=-1, stdout=-1, limit=1024*1024)
+    agent = await asyncio.create_subprocess_exec(executable, stdin=-1, stdout=-1,
+                                                 limit=1024 * 1024, start_new_session=True)
     try:
         return await exchange(agent, session, system, prompt)
     finally:
-        if agent.returncode is None:
-            try:
-                agent.kill()
-            except ProcessLookupError:
-                pass
-            await agent.communicate()
+        # A wrapper can exit while its provider child still owns the pipe.
+        # The session belongs to this trial, including any such children.
+        try:
+            os.killpg(agent.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        await asyncio.wait_for(agent.communicate(), timeout=3)
 
 
 if __name__ == "__main__":
