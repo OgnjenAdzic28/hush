@@ -211,19 +211,15 @@ pub(crate) fn cell_content(pid: i32, window: &Element, cell: &Element) -> Option
 }
 
 pub(crate) fn verify_cell(pid: i32, window: &Element, cell: &Element) -> Result<()> {
-    let verified = match input_line(pid, window) {
-        // A defined name can replace the address in the Name Box. In
-        // that case require both the app and cell to identify the focus.
-        Some((toolbar, _)) => {
-            selected_cell(&toolbar, cell).is_some()
-                || (flag(cell, "AXFocused")
-                    && Element::application(pid)
-                        .element("AXFocusedUIElement")
-                        .as_ref()
-                        == Some(cell))
-        }
-        None => flag(cell, "AXFocused"),
-    };
+    // A defined name can replace the address. On Calc 26.8 the focused
+    // cell's own AXFocused was false, but the app named that exact cell
+    // after the Name Box wait. Earlier it still named the previous cell.
+    let verified = input_line(pid, window)
+        .is_some_and(|(toolbar, _)| selected_cell(&toolbar, cell).is_some())
+        || Element::application(pid)
+            .element("AXFocusedUIElement")
+            .as_ref()
+            == Some(cell);
     if verified {
         Ok(())
     } else {
