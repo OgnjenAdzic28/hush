@@ -67,30 +67,6 @@ class Session:
                 await self.process.wait()
 
 
-ADAPTERS = {
-    "codex": [
-        "codex",
-        "exec",
-        "--ephemeral",
-        "--skip-git-repo-check",
-        "--ignore-user-config",
-        "--sandbox",
-        "read-only",
-        "--disable",
-        "shell_tool",
-        "-",
-    ],
-    "claude": [
-        "claude",
-        "-p",
-        "--tools",
-        "",
-        "--strict-mcp-config",
-        "--no-session-persistence",
-    ],
-    "gemini": ["gemini", "--approval-mode", "plan", "-p", "Return the requested JSON."],
-}
-
 RULES = """Plan the next single action for a desktop assistant. Do not call any tools.
 Return just ONE JSON object. Commands, example names and fields:
 {"app":"Notes","read":true}
@@ -107,7 +83,7 @@ A correction supersedes earlier goals but earlier actions may already have happe
 """
 
 
-async def propose(argv, job, apps):
+def plan_prompt(job, apps):
     task = job.goal
     if job.previous_question:
         task = (
@@ -118,7 +94,11 @@ async def propose(argv, job, apps):
     payload = json.dumps(
         {"allowed_apps": apps, "task": task, "recent": job.history[-6:]}
     )
-    return await invoke(argv, RULES + payload)
+    return RULES + payload
+
+
+async def propose(argv, job, apps):
+    return await invoke(argv, plan_prompt(job, apps))
 
 
 async def invoke(argv, payload):
@@ -199,7 +179,10 @@ class Runner:
                     self.release(job)
             window = window_text(outline)
         data = request(job.goal, window, history)
-        result = await invoke([self.conversation], json.dumps(data))
+        if callable(self.conversation):
+            result = await self.conversation(data)
+        else:
+            result = await invoke([self.conversation], json.dumps(data))
         if isinstance(result, dict) and isinstance(result.get("error"), str):
             raise ValueError(result["error"])
         if not isinstance(result, dict) or set(result) != {"reply"}:
