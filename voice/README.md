@@ -182,6 +182,29 @@ question. Voice includes the previous question and reads the window again.
 It asks for a full question when another job is still open. Follow-ups
 cannot run desktop steps through the runner. Ask for edits as new tasks.
 
+## Floating controls on a Mac
+
+Choose Talk in the menu bar to show the microphone status at the top of
+the main display. The stop button mutes the microphone. Tasks already
+running can finish. Use the menu bar to review a proposed action or
+pause a task. If the indicator says Review, a task needs your attention
+even if others are still working.
+
+To see words and replies below the indicator, turn on **Show transcripts
+and task replies on screen**. This is off by default. While listening,
+this can show private text from any task that finishes, including work
+you started by typing. Replies clear after eight seconds. Mute to hide
+the overlay. Reduce Motion disables the transition.
+
+To test the controls and render sample frames without a microphone,
+a running agent or an on-screen window, run from the repository root.
+
+```sh
+frames=$(mktemp -d)
+scripts/quiet swiftc -parse-as-library -DVOICE_OVERLAY_TEST mac/HushVoice.swift mac/VoiceOverlay.swift mac/VoiceOverlayTests.swift -o "$frames/check"
+scripts/quiet "$frames/check" "$frames"
+```
+
 ## Talk through a question
 
 For optional local replies, enable **Answer spoken questions on this Mac**
