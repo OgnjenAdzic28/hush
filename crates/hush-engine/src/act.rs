@@ -721,10 +721,20 @@ impl<P: Platform> Engine<P> {
                 // Name what is left: an agent that closed LibreOffice's
                 // Welcome dialog didn't know its workbook was still open,
                 // and later opened it again through File > Open.
-                let left: Vec<String> = self
-                    .platform
-                    .windows(&app)
-                    .unwrap_or_default()
+                let remaining = self.platform.windows(&app).unwrap_or_default();
+                // A caller that explicitly named a dialog didn't ask for
+                // another document. Otherwise capture only an unambiguous
+                // return to an older window after the dialog really closed.
+                let mut visible = remaining.iter().filter(|w| !w.minimized);
+                let end = match (window_title, visible.next(), visible.next()) {
+                    (None, Some(one), None)
+                        if one.id < window.id && !remaining.iter().any(|w| w.id == window.id) =>
+                    {
+                        Some((app.clone(), one.id))
+                    }
+                    _ => None,
+                };
+                let left: Vec<String> = remaining
                     .iter()
                     .filter(|w| w.id != window.id && !w.minimized)
                     .map(|w| format!("\"{}\"", w.title))
@@ -746,7 +756,7 @@ impl<P: Platform> Engine<P> {
                 return Ok(Batch {
                     report: out,
                     stopped,
-                    end: None,
+                    end,
                 });
             }
         };
