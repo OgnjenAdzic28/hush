@@ -212,7 +212,16 @@ pub(crate) fn cell_content(pid: i32, window: &Element, cell: &Element) -> Option
 
 pub(crate) fn verify_cell(pid: i32, window: &Element, cell: &Element) -> Result<()> {
     let verified = match input_line(pid, window) {
-        Some((toolbar, _)) => selected_cell(&toolbar, cell).is_some(),
+        // A defined name can replace the address in the Name Box. In
+        // that case require both the app and cell to identify the focus.
+        Some((toolbar, _)) => {
+            selected_cell(&toolbar, cell).is_some()
+                || (flag(cell, "AXFocused")
+                    && Element::application(pid)
+                        .element("AXFocusedUIElement")
+                        .as_ref()
+                        == Some(cell))
+        }
         None => flag(cell, "AXFocused"),
     };
     if verified {
