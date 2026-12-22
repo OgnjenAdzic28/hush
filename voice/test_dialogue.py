@@ -149,5 +149,6 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
                         "Rewrite the subject to April", "Compose an email to Jamie"):
             self.assertFalse(question(command), command)
         self.assertFalse(question("Click Submit. What happened?"))
+        self.assertTrue(question("Do the meetings overlap?"))
         self.assertTrue(question("Okay, could you give me a shorter version?"))
         self.assertEqual(window_text('# focus b1\nb1 button "Print"'), "Print")
