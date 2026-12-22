@@ -144,7 +144,10 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(likely_wording(text, "Course plan"), "Where is the course plan?")
         self.assertEqual(likely_wording(text, "Course plan\nCourse plane"), text)
         self.assertEqual(likely_wording(text, "Flight plan"), text)
-        self.assertFalse(question("Could you open my notes?"))
+        for command in ("Could you open my notes?", "Find the letter from Jo, who sent it.",
+                        "Do a search for trains", "Add a call, which is on Thursday.",
+                        "Rewrite the subject to April", "Compose an email to Jamie"):
+            self.assertFalse(question(command), command)
         self.assertFalse(question("Click Submit. What happened?"))
         self.assertTrue(question("Okay, could you give me a shorter version?"))
         self.assertEqual(window_text('# focus b1\nb1 button "Print"'), "Print")

@@ -11,7 +11,9 @@ def question(goal):
     )
     if re.match(
         r"(?:open|click|press|select|send|save|run|set|type|edit|delete|change|move|"
-        r"paste|scroll|hover|fill|submit|pause|resume|stop|approve|cancel)\b", text, re.I,
+        r"paste|scroll|hover|fill|submit|pause|resume|stop|approve|cancel|find|add|create|"
+        r"forward|archive|reply|search|do (?:a|the)|compose (?:an? )?email|"
+        r"rewrite (?:the|my) (?:title|subject|field))\b", text, re.I,
     ):
         return False
     return bool(re.search(
