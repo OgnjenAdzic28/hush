@@ -24,6 +24,8 @@ pub(crate) fn list() -> Value {
          once. {}",
         timeline::SYNTAX
     );
+    let see = json!({"type": "boolean", "description": "Include the resulting screenshot here to avoid a separate see call"});
+    let width = json!({"type":"integer","description":"Max screenshot width (default 960)"});
     json!([
         {
             "name": "apps",
@@ -62,7 +64,7 @@ pub(crate) fn list() -> Value {
                     "steps": {"type": "array", "items": {"type": "string"}},
                     "window": {"type": "string"},
                     "native": {"type": "boolean", "description": "One exact named button click using native controls only"},
-                    "see": {"type": "boolean", "description": "Also return a screenshot of the window after the steps, instead of calling see"}
+                    "see": see, "width": width
                 },
                 "required": ["app", "steps"]
             }
@@ -75,6 +77,7 @@ pub(crate) fn list() -> Value {
                 "properties": {
                     "app": {"type": "string"},
                     "events": {"type": "array", "items": {"type": "string"}},
+                    "see": see, "width": width,
                     "window": {"type": "string"}
                 },
                 "required": ["app", "events"]
@@ -104,7 +107,7 @@ pub(crate) fn list() -> Value {
                     "app": {"type": "string"},
                     "window": {"type": "string"},
                     "ref": {"type": "string"},
-                    "width": {"type": "integer", "description": "Maximum width in pixels (default 960)"},
+                    "width": width,
                     "view": {"type": "boolean", "description": "Instead: write an HTML page for the user showing what you see, each element boxed with its ref"}
                 },
                 "required": ["app"]
@@ -148,6 +151,10 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
             .map(|r| Ref::parse(r).ok_or_else(|| format!("{key} must be a ref like b3, got '{r}'")))
             .transpose()
     };
+    let width = args
+        .get("width")
+        .and_then(Value::as_u64)
+        .map_or(960, |w| w.clamp(200, 3840) as u32);
     match name {
         "apps" => text(engine.apps(string("query")).map_err(|e| e.to_string())?),
         "observe" if args.get("menus").and_then(Value::as_bool) == Some(true) => {
@@ -166,12 +173,16 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
             };
             text(outline.map_err(|e| e.to_string())?)
         }
-        "act" => {
-            let steps = strings(args, "steps")?;
-            let report = if args.get("native").and_then(Value::as_bool) == Some(true) {
-                engine.act_native_button(app()?, string("window"), &steps)
+        "act" | "timeline" => {
+            let report = if name == "timeline" {
+                engine.timeline(app()?, string("window"), &strings(args, "events")?)
             } else {
-                engine.act(app()?, string("window"), &steps)
+                let steps = strings(args, "steps")?;
+                if args.get("native").and_then(Value::as_bool) == Some(true) {
+                    engine.act_native_button(app()?, string("window"), &steps)
+                } else {
+                    engine.act(app()?, string("window"), &steps)
+                }
             }
             .map_err(|e| e.to_string())?;
             if args.get("see").and_then(Value::as_bool) != Some(true) {
@@ -179,21 +190,13 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
             }
             // One call instead of two for an app the outline can't read
             // (a canvas, GTK): agents look after nearly every step there.
-            match engine.see_scaled(app()?, string("window"), None, 960) {
+            match engine.see_scaled(app()?, string("window"), None, width) {
                 Ok((image, scale)) => Ok(json!([
                     {"type": "text", "text": report + &scale_note(scale)},
                     {"type": "image", "data": base64::encode(&image.jpeg), "mimeType": "image/jpeg"}
                 ])),
                 Err(error) => text(format!("{report}# no screenshot: {error}\n")),
             }
-        }
-        "timeline" => {
-            let events = strings(args, "events")?;
-            text(
-                engine
-                    .timeline(app()?, string("window"), &events)
-                    .map_err(|e| e.to_string())?,
-            )
         }
         "script" => {
             let language = match string("language") {
@@ -232,10 +235,6 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
             ))
         }
         "see" => {
-            let width = args
-                .get("width")
-                .and_then(Value::as_u64)
-                .map_or(960, |w| w.clamp(200, 3840) as u32);
             let (image, scale) = engine
                 .see_scaled(app()?, string("window"), reference("ref")?, width)
                 .map_err(|e| e.to_string())?;
