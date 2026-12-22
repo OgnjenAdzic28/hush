@@ -2,6 +2,9 @@
 
 ## Install the release
 
+**Updating?** Quit Hush Voice and move the existing app out of `~/Applications` first.
+The installer leaves an existing app in place and stops.
+
 On macOS 15 or later, paste this into Terminal to install Hush and the Voice menu bar app together.
 This also installs agent skills and, if you use Codex, adds a rule that lets
 Codex run `hush` outside its sandbox. For just the app, see below.
@@ -11,7 +14,6 @@ curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh 
 ```
 
 Open **Hush Voice** in `~/Applications` and [try your first task](#get-started).
-If you already have the app, quit it and move it aside before updating.
 
 The installer checks the download, sets up Python 3.12, downloads the English
 Whisper model and signs the app locally. If you don't have [uv](https://docs.astral.sh/uv/),
@@ -78,6 +80,30 @@ It depends on this Mac's runtime, CLI paths and model cache.
 5. Connect MCP is optional. It registers the bundled Hush server in the
    selected CLI for use outside this app. Keep the app at that path.
    This is a separate connection with all Hush tools and its own session.
+
+## Ask a follow-up
+
+In Settings, choose **codex**, **claude** or **gemini** under **Agent**. Sign
+in to that CLI first. Leave **Model** blank for its default, or enter a model
+ID. Voice uses your CLI sign-in and keeps its own conversation. To use a
+session you already have open, [connect a compatible host](../voice/#connect-an-existing-conversation).
+
+For a question about a window, allow one app and turn on **Include current
+window text with each request**. Open your travel notes, press **Start** and
+**Talk**, then ask “Hush, when does my train leave?” Follow up with “Hush,
+what about the return trip?” Use **Read aloud** to hear the answer. Say
+“Hush, new topic, how do I decline an invitation?” to start fresh.
+
+Transcription stays on your Mac. Your selected agent receives the finished
+request, recent exchanges and any app text you share. Its usage limits
+apply. Silence sends no new requests. Existing jobs can keep running.
+For local answers, turn on **Answer spoken questions on this Mac** on a
+Mac with Apple Intelligence available on macOS 26 or later.
+
+Codex keeps a private connection open between turns. It closes after 30
+seconds of inactivity. Voice uses low reasoning effort for both spoken
+answers and desktop plans. Review each action before approving it.
+[How conversation history works](../voice/#codex-connection)
 
 See the [task runner](../voice) for local commands, alternative speech
 models and the custom planner interface.
