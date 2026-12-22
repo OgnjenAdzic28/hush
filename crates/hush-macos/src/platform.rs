@@ -545,9 +545,8 @@ impl Platform for MacPlatform {
         let acting = self.acting_on(app);
         let _turn = lock(&acting);
         let pid = app.pid.map_or(0, |p| p as i32);
-        let done = act::perform(&target, seen::to_ax(op)?);
-        crate::lane::watch_after_step(pid);
-        done
+        let op = seen::to_ax(op)?;
+        crate::lane::watch_dialogs(pid, || act::perform(&target, op))
     }
 
     fn capture(&self, window: &WindowInfo, region: Option<Rect>, max_width: u32) -> Result<Image> {
@@ -659,7 +658,9 @@ impl Platform for MacPlatform {
         let app_element = Self::app_element(app)?;
         let acting = self.acting_on(app);
         let _turn = lock(&acting);
-        menu::press_path(&app_element, path)
+        crate::lane::watch_dialogs(app.pid.unwrap_or(0) as i32, || {
+            menu::press_path(&app_element, path)
+        })
     }
 
     fn menus(&self, app: &AppInfo) -> Result<Vec<MenuEntry>> {
@@ -686,7 +687,10 @@ impl Platform for MacPlatform {
         {
             crate::lane::to_top(&window_element)?;
         }
-        play::play(&target, events)
+        if events.is_empty() {
+            return play::play(&target, events);
+        }
+        crate::lane::watch_dialogs(app.pid.unwrap_or(0) as i32, || play::play(&target, events))
     }
 
     fn record_start(&self, window: &WindowInfo) -> Result<u64> {
