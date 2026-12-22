@@ -1275,13 +1275,38 @@ fn a_sent_gesture_with_no_response_does_not_report_settled() {
 }
 
 #[test]
+fn later_steps_keep_the_results_of_earlier_gestures() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().ignores_pointer = true;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    let report = engine
+        .act(
+            "Editor",
+            None,
+            &steps(&["hover b1", "drag b1 to 300,200", "click b1"]),
+        )
+        .unwrap();
+    assert!(report.contains("# 3/3 steps"), "{report}");
+    assert!(
+        report.contains("# step 1 · hover sent, no response"),
+        "{report}"
+    );
+    assert!(
+        report.contains("# step 2 · drag sent, no response"),
+        "{report}"
+    );
+    assert_eq!(report.matches("drag sent").count(), 1, "{report}");
+}
+
+#[test]
 fn drag_plays_a_press_glide_and_release_between_the_two_elements() {
     let mut engine = Engine::new(Fake::new());
     engine.observe("Editor", ObserveOptions::default()).unwrap();
     let report = engine
         .act("Editor", None, &steps(&["drag b1 to 300,200"]))
         .unwrap();
-    assert!(report.contains("drag sent, settled"), "{report}");
+    assert!(report.contains("drag sent, app quiet after"), "{report}");
+    assert!(report.contains("effect unverified"), "{report}");
     let ops = engine.platform().ops();
     let play = ops
         .iter()

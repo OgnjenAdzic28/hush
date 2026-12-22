@@ -23,7 +23,8 @@ use crate::{Engine, OUTLINE_BUDGET, key, wait};
 fn gesture_report(gesture: &str, outcome: hush_core::Outcome) -> String {
     let ms = outcome.after.as_millis();
     match outcome.reason {
-        Reason::Quiet => format!("{gesture} sent, settled in {ms} ms"),
+        // The page can gain focus on mouse-down while every move is ignored.
+        Reason::Quiet => format!("{gesture} sent, app quiet after {ms} ms, effect unverified"),
         Reason::NoReaction => format!("{gesture} sent, no response observed within {ms} ms"),
         Reason::Limit => format!("{gesture} sent, still busy after {ms} ms"),
     }
@@ -306,6 +307,7 @@ impl<P: Platform> Engine<P> {
         let mut stopped = None;
         let mut dirty = false;
         let mut last_settle = None;
+        let mut gestures = String::new();
         let mut kept = Vec::new();
         let mut filled = vec![false; steps.len()];
         // What each step brought into the window, so a later step that
@@ -429,7 +431,17 @@ impl<P: Platform> Engine<P> {
                         let chars = self.kept.get(name).map_or(0, |v| v.chars().count());
                         kept.push(format!("{name} ({chars} chars)"));
                     }
-                    last_settle = settled.or(last_settle);
+                    // Keep the evidence for each gesture. A later click or
+                    // key can succeed even if a preceding drag had no effect.
+                    if i + 1 < parsed.len()
+                        && matches!(step, Step::Hover { .. } | Step::Drag { .. })
+                        && let Some(note) = &settled
+                    {
+                        last_settle = None;
+                        let _ = writeln!(gestures, "# step {} · {note}", i + 1);
+                    } else {
+                        last_settle = settled.or(last_settle);
+                    }
                     let after = &self
                         .mirrors
                         .get(&key)
@@ -532,6 +544,7 @@ impl<P: Platform> Engine<P> {
         }
         out.push('\n');
         out.push_str(&front);
+        out.push_str(&gestures);
         if !kept.is_empty() {
             let _ = writeln!(out, "# kept {}", kept.join(", "));
         }
