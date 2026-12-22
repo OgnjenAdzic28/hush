@@ -15,6 +15,9 @@ struct One {
     after_play: std::cell::Cell<u32>,
     replace_window: bool,
     dialog: bool,
+    open_dialog: bool,
+    close_dialog: bool,
+    acted: std::cell::Cell<bool>,
 }
 
 impl Platform for One {
@@ -47,11 +50,13 @@ impl Platform for One {
             main: true,
             minimized: false,
         }];
-        if self.dialog {
+        let closing = self.close_dialog && !self.acted.get();
+        if self.dialog || closing || (self.open_dialog && self.acted.get()) {
+            list[0].main = !closing;
             list.push(WindowInfo {
                 id: 2,
                 title: "Save changes?".into(),
-                main: false,
+                main: closing,
                 frame: Rect {
                     w: 200.,
                     h: 160.,
@@ -70,6 +75,9 @@ impl Platform for One {
     }
 
     fn read(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<u8>> {
+        if self.close_dialog && self.acted.get() && window.id == 2 {
+            return Err(Error::Stale("dialog closed".into()));
+        }
         let node = |handle, role, name: &str, parent| Node {
             handle,
             role,
@@ -107,6 +115,7 @@ impl Platform for One {
     }
 
     fn perform(&self, _app: &AppInfo, _window: &WindowInfo, _op: Op<'_, u8>) -> Result<()> {
+        self.acted.set(true);
         Ok(())
     }
 
@@ -122,12 +131,16 @@ impl Platform for One {
         })
     }
 
-    fn capture(
-        &self,
-        _window: &WindowInfo,
-        _region: Option<Rect>,
-        max_width: u32,
-    ) -> Result<Image> {
+    fn capture(&self, window: &WindowInfo, _region: Option<Rect>, max_width: u32) -> Result<Image> {
+        if self.close_dialog {
+            assert_eq!(window.id, 1);
+        }
+        if self.open_dialog {
+            assert_eq!(
+                window.id, 2,
+                "captured the parent instead of its new dialog"
+            );
+        }
         if self.played.get() {
             assert!(
                 self.after_play.get() > 1,
@@ -383,4 +396,81 @@ fn screenshot_names_the_selected_window_and_pending_dialog() {
     );
     assert!(!text.contains("Minimized"));
     assert_eq!(content[1]["data"], "/9j/");
+}
+
+#[test]
+fn a_full_act_keeps_the_outcome_and_returns_unchanged_controls() {
+    let replies = exchange(&[
+        call(1, "observe", json!({"app":"Notes"})),
+        call(
+            2,
+            "act",
+            json!({"app":"Notes","steps":["click b1"],"full":true}),
+        ),
+        call(3, "act", json!({"app":"Notes","steps":["click b1"]})),
+        call(
+            4,
+            "act",
+            json!({"app":"Notes","steps":["click b1"],"native":true,"full":true}),
+        ),
+    ]);
+    let report = |i: usize| replies[i]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        report(1).contains("1/1 steps") && report(1).contains("no visible change"),
+        "{}",
+        report(1)
+    );
+    assert!(report(1).contains("b1 button \"New\""), "{}", report(1));
+    assert!(!report(2).contains("b1 button") && report(2).contains("no visible change"));
+    assert_eq!(replies[3]["result"]["isError"], true);
+}
+
+#[test]
+fn the_picture_follows_the_dialog_in_the_action_report() {
+    let mut engine = Engine::new(One {
+        open_dialog: true,
+        ..One::default()
+    });
+    let request = call(
+        1,
+        "act",
+        json!({
+            "app": "Notes", "window": "Notes", "steps": ["click b1"], "full": true, "see": true
+        }),
+    );
+    let reply = crate::handle(&mut engine, &request.to_string()).unwrap();
+    let content = &reply["result"]["content"];
+    assert!(
+        content[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Save changes?"),
+        "{reply}"
+    );
+    assert_eq!(content[1]["type"], "image");
+}
+
+#[test]
+fn an_implicit_dialog_returns_the_only_window_left_but_a_named_target_stays_scoped() {
+    for named in [false, true] {
+        let mut engine = Engine::new(One {
+            close_dialog: true,
+            ..One::default()
+        });
+        let mut args = json!({"app":"Notes","steps":["click b1"],"see":true});
+        if named {
+            args["window"] = json!("Save changes?");
+        }
+        let request = call(1, "act", args);
+        let reply = crate::handle(&mut engine, &request.to_string()).unwrap();
+        let content = &reply["result"]["content"];
+        assert!(
+            content[0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("still has window"),
+            "{reply}"
+        );
+        assert_eq!(content[1]["type"] == "image", !named, "{reply}");
+    }
 }
