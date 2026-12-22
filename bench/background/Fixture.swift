@@ -24,6 +24,9 @@ final class Harness: NSObject, NSApplicationDelegate {
   let box = NSButton(checkboxWithTitle: "Agree", target: nil, action: nil)
   let slide = NSSlider(value: 0, minValue: 0, maxValue: 100, target: nil, action: nil)
   let label = NSTextField(labelWithString: "Count 0")
+  let focusTrial = FileManager.default.fileExists(atPath: file("focus-trial").path)
+  var activations = 0
+  func applicationDidBecomeActive(_ notification: Notification) { activations += 1 }
   var delivered = 0
   var count = 0, marks = 0, focus = 0, moves = 0, clips = 0, switches = 0, samples = 0
   var prev = NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -45,6 +48,9 @@ final class Harness: NSObject, NSApplicationDelegate {
     let sub = NSMenu(title: "Test")
     item.submenu = sub
     sub.addItem(withTitle: "Mark", action: #selector(mark), keyEquivalent: "").target = self
+    if focusTrial {
+      sub.addItem(withTitle: "Shortcut", action: #selector(mark), keyEquivalent: "9").target = self
+    }
     NSApp.mainMenu = menu
     win.title = root.lastPathComponent.hasPrefix("BenchA") ? "First target" : "Second target"
     win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
@@ -102,7 +108,7 @@ final class Harness: NSObject, NSApplicationDelegate {
       "agree": box.state == .on ? 1 : 0, "amount": slide.integerValue,
       "name": code,
       "front": focus, "switch": switches, "pointer": moves, "clipboard": clips,
-      "pid": Int(getpid()),
+      "pid": Int(getpid()), "active": Int(front ?? 0), "activations": activations,
     ]
     if last != state || samples % 10 == 0 {
       var out = state
@@ -111,7 +117,11 @@ final class Harness: NSObject, NSApplicationDelegate {
         to: file("state.json"), options: .atomic)
       last = state
     }
-    if focus > 0 { NSApp.terminate(nil) }
+    if focusTrial && FileManager.default.fileExists(atPath: file("activate").path) {
+      try? FileManager.default.removeItem(at: file("activate"))
+      NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
+    }
+    if focus > 0 && !focusTrial { NSApp.terminate(nil) }
   }
 }
 let harness = Harness()

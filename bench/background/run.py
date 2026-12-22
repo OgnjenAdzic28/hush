@@ -52,11 +52,13 @@ def wait_for(predicate):
         time.sleep(0.015)
 
 
-def start(name):
+def start(name, *, focus_trial=False):
     folder = root / name
     dirs.append(folder)
     contents = folder / (name + ".app") / "Contents"
     (contents / "MacOS").mkdir(parents=True)
+    if focus_trial:
+        (folder / "focus-trial").touch()
     shutil.copy2(root / "Fixture", contents / "MacOS" / name)
     with (contents / "Info.plist").open("wb") as info:
         plistlib.dump(
@@ -72,13 +74,13 @@ def start(name):
     subprocess.run(["codesign", "--force", "--sign", "-", contents.parent], check=True)
     run("open", contents.parent)
     wait_for(lambda: (folder / "state.json").exists())
-    return str(state(folder)["pid"])
+    return str(state(folder, expect_activation=focus_trial)["pid"])
 
 
-def state(folder):
+def state(folder, *, expect_activation=False):
     path = folder / "state.json"
     data = json.loads(path.read_text())
-    if data["front"]:
+    if data["front"] and not expect_activation:
         raise RuntimeError("A fixture came to the front")
     if time.time() - path.stat().st_mtime > 3:
         raise RuntimeError("Fixture heartbeat stale")
@@ -184,6 +186,31 @@ def suite(i):
         run("end-session", session=app)
 
 
+def check_self_activation():
+    pid = start("BenchA" + token, focus_trial=True)
+
+    def read():
+        return state(dirs[0], expect_activation=True)
+
+    run("act", pid, "lane")
+    initial = read()
+    if initial["active"] in (0, initial["pid"]):
+        raise RuntimeError("Need a different front app before testing recovery")
+    for _ in range(3):
+        before = read()
+        (dirs[0] / "activate").touch()
+        wait_for(lambda: read()["activations"] > before["activations"])
+        reply = run("act", pid, "key cmd+9")
+        if "# stopped" in reply:
+            raise RuntimeError(reply)
+        wait_for(lambda: read()["mark"] == before["mark"] + 1)
+        wait_for(lambda: read()["active"] == initial["active"])
+        print("Self-activation, shortcut and front app recovery confirmed", flush=True)
+    for key in ("pointer", "clipboard"):
+        if read()[key] != initial[key]:
+            raise RuntimeError(f"{key} changed during the focus check")
+
+
 def interrupted(*_):
     raise KeyboardInterrupt
 
@@ -202,6 +229,9 @@ try:
     )
     host = subprocess.Popen([hush, "daemon"], env=env)
     wait_for(lambda: (root / "hush.sock").exists())
+    if "--focus-only" in sys.argv[2:]:
+        check_self_activation()
+        sys.exit(0)
     a = start("BenchA" + token)
     b = start("BenchB" + token)
     start_sample = [state(p) for p in dirs]
