@@ -21,7 +21,12 @@ import FoundationModels
       let input = FileHandle.standardInput.readDataToEndOfFile()
       let request = try JSONDecoder().decode(Query.self, from: input)
       let style: String
-      if request.matches(#"draft|compose|rewrite|rephrase|turn .+? into|write (?:me|a|an)"#) {
+      if request.matches(#"safe|safety|allerg(?:y|ies|ic)|guarantee[ds]?|definitely|risk"#) {
+        style = """
+          State uncertainty first. If any relevant detail is unknown, say you cannot confirm.
+          Never infer safety from missing information or offer reassurance despite a warning.
+          """
+      } else if request.matches(#"draft|compose|rewrite|rephrase|turn .+? into|write (?:me|a|an)"#) {
         style = """
           Respond with just the requested draft. Keep the main points from the last answer.
           Use a short greeting for a message. Omit unrelated details. Two sentences at most.
@@ -44,6 +49,16 @@ import FoundationModels
         You cannot take actions.
         Never claim you have done anything on the computer. Avoid markdown and preambles.
         """
+      if let last = request.history.last?["question"],
+        last.range(of: #"(?i)\b(?:actually|instead|I meant|correction)\b"#,
+          options: .regularExpression) != nil
+      {
+        instructions += """
+
+          The user just corrected the subject. Resolve references using the most recent
+          exchange. Discard superseded details when calculating or comparing.
+          """
+      }
       let prompt: String
       if request.window.isEmpty && request.history.isEmpty {
         instructions = """
