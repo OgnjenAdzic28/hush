@@ -188,13 +188,19 @@ mod tests {
             let before = elements(&rows(scale, &['>', '>']));
             let after = elements(&rows(scale, &['v', ' ', '>']));
             assert_eq!(before.len(), 2);
-            assert_eq!(before[0].value.as_deref(), Some("collapsed tree row"));
+            assert_eq!(
+                before[0].value.as_deref(),
+                Some("collapsed tree row (select, then try Right or Shift+Right)")
+            );
             assert_eq!(after[0].value.as_deref(), Some("expanded tree row"));
             assert_eq!(before[0].id, after[0].id);
             assert_eq!(before[0].frame, after[0].frame);
             assert_eq!(after[0].name, "Folder 0");
             assert_eq!(after[1].value, None);
-            assert_eq!(after[2].value.as_deref(), Some("collapsed tree row"));
+            assert_eq!(
+                after[2].value.as_deref(),
+                Some("collapsed tree row (select, then try Right or Shift+Right)")
+            );
         }
     }
 

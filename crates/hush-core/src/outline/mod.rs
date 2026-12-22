@@ -215,6 +215,30 @@ mod tests {
     }
 
     #[test]
+    fn only_pixel_labels_show_window_points_and_keep_their_value() {
+        let mut seen = framed(node(2, Role::Seen, "Projects", Some(0)), 20.0, 30.0);
+        seen.value = Some("expanded tree row".into());
+        let ui = snapshot(vec![
+            node(1, Role::Window, "Files", None),
+            seen,
+            framed(node(3, Role::Button, "New", Some(0)), 120.0, 30.0),
+        ]);
+        let view = View::build(&ui, &mut RefTable::default(), &OutlineOptions::default()).0;
+        let text = view.render();
+        assert!(
+            text.contains(r#"seen "Projects" = "expanded tree row" @60,42"#),
+            "{text}"
+        );
+        assert_eq!(text.matches('@').count(), 1);
+        let row = view
+            .lines
+            .iter()
+            .find(|l| l.head.contains("Projects"))
+            .unwrap();
+        assert_eq!(row.value().as_deref(), Some("expanded tree row"));
+    }
+
+    #[test]
     fn a_heading_in_the_window_title_still_shows() {
         let ui = snapshot(vec![
             node(1, Role::Window, "Pricing - Acme", None),

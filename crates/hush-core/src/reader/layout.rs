@@ -233,7 +233,9 @@ pub fn elements(read: &Read) -> Vec<Element> {
             role: Role::Seen,
             name: label.text.clone(),
             value: read.disclosures.get(&label.id()).map(|arrow| match arrow {
-                Disclosure::Collapsed => "collapsed tree row".into(),
+                Disclosure::Collapsed => {
+                    "collapsed tree row (select, then try Right or Shift+Right)".into()
+                }
                 Disclosure::Expanded => "expanded tree row".into(),
             }),
             frame: label.frame,

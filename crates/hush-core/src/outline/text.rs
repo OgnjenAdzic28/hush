@@ -63,6 +63,15 @@ pub(super) fn tail<H>(node: &Node<H>, name: &str, max: usize) -> String {
         _ => {}
     }
 
+    // Drawn labels otherwise lose their columns and alignment in a flat outline.
+    // Use the same window-relative point as a click on this ref.
+    if node.role == Role::Seen
+        && let Some(frame) = node.frame
+        && !frame.is_empty()
+    {
+        let (x, y) = frame.center();
+        let _ = write!(out, " @{},{}", x.round(), y.round());
+    }
     let mut states = Vec::new();
     for (flag, word) in [
         (States::DISABLED, "disabled"),
