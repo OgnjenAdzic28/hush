@@ -15,11 +15,15 @@ apps at once on one machine, all without anything coming to the front.
 
 ## Voice and parallel tasks
 
-[Hush Voice](mac/#install-the-release) runs in the Mac menu bar. Ask it to read Notes,
-then check Mail while Notes is still running. Each task has its own history. Pause, edit
-or stop one while the other keeps going. Speech recognition runs locally.
-Choose a trusted planner for free-form requests or use local reads.
-The [command line runner](voice/) also accepts text and WAV files.
+[Hush Voice](mac/#install-the-release) runs in the Mac menu bar. Ask “When does
+my train leave?” and follow up with “What about the return trip?” Choose
+Codex, Claude or Gemini for spoken answers and desktop tasks. You can also
+[connect your own agent](voice/#connect-an-existing-conversation).
+
+Your Mac transcribes speech locally. Silence sends no new requests to your
+agent. Work you already started can keep running. Ask Voice to check Mail
+while it reads Notes, then pause either task independently. You review each
+edit before it runs.
 
 ## How it compares
 
