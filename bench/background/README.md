@@ -50,3 +50,11 @@ run together and verify the count and window title. A separate transcript
 asks for one field edit. The harness approves only the expected command
 on the disposable target after checking the field was untouched. It checks
 the fixture's own recorded value and requires one completed step.
+
+## Self-activation and keyboard recovery
+
+With the Mac free for a focus change, run `scripts/live background --focus-only`.
+This separate test deliberately makes a disposable app take focus three times.
+Each time it checks that the app activated, received its keyboard shortcut in
+the lane and returned focus to the previous app. It also checks the pointer
+and clipboard counters. The ordinary benchmark still fails on any activation.
