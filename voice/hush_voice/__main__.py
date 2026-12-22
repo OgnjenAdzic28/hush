@@ -5,7 +5,8 @@ import json
 import sys
 
 from .board import Board
-from .driver import ADAPTERS, Runner, propose
+from .agents import ADAPTERS, Agent, Host
+from .driver import Runner, propose
 
 
 def safe(text):
@@ -39,7 +40,8 @@ def options():
     )
     parser.add_argument("--workers", type=int, default=3)
     harness = parser.add_mutually_exclusive_group()
-    harness.add_argument("--agent", choices=ADAPTERS)
+    harness.add_argument("--agent", choices=[*ADAPTERS, "auto", "host"])
+    parser.add_argument("--agent-model", help="Override the selected CLI model for plans and replies")
     harness.add_argument(
         "--planner", help="Trusted executable reading stdin and returning JSON"
     )
@@ -70,8 +72,6 @@ def options():
 
 
 async def serve(args):
-    argv = [args.planner] if args.planner else ADAPTERS.get(args.agent)
-    planner = functools.partial(propose, argv) if argv else None
 
     def emit(record):
         if record.get("partial") and addressed(record["partial"], args.wake) is None:
@@ -80,6 +80,18 @@ async def serve(args):
             print(json.dumps(record), flush=True)
         else:
             display(record)
+
+    host = Host(emit) if args.agent == "host" else None
+    if host and (not args.json or args.wav):
+        raise ValueError("Use --agent host with interactive --json")
+    if args.agent_model is not None and (not args.agent or host or not args.agent_model.strip()):
+        raise ValueError("Choose a CLI agent and a nonempty model name")
+    planner = functools.partial(propose, [args.planner]) if args.planner else None
+    conversation = args.conversation
+    if args.agent:
+        agent = Agent(args.agent, args.agent_model, host)
+        planner = agent.plan
+        conversation = conversation or agent.answer
 
     if args.listen or args.download or args.wav:
         from .speech import Speech, listen, read_audio
@@ -93,7 +105,7 @@ async def serve(args):
     if not args.allow and not args.dictate:
         raise ValueError("Choose --allow APP or --dictate")
     runner = Runner(args.allow, planner, instant=args.instant,
-                    buttons=args.buttons, context=args.context, conversation=args.conversation)
+                    buttons=args.buttons, context=args.context, conversation=conversation)
     board = Board(runner, emit, args.workers)
 
     def submit(text, spoken=False):
@@ -135,7 +147,12 @@ async def serve(args):
                 text = raw.decode().strip()
                 if text == "/quit":
                     break
-                if text == "/withdraw":
+                if host and text.startswith("/response "):
+                    try:
+                        host.receive(text[10:])
+                    except ValueError as error:
+                        emit({"error": str(error)})
+                elif text == "/withdraw":
                     preview("")
                 elif text.startswith("/preview "):
                     preview(text[9:])

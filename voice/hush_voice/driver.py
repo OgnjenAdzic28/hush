@@ -67,30 +67,6 @@ class Session:
                 await self.process.wait()
 
 
-ADAPTERS = {
-    "codex": [
-        "codex",
-        "exec",
-        "--ephemeral",
-        "--skip-git-repo-check",
-        "--ignore-user-config",
-        "--sandbox",
-        "read-only",
-        "--disable",
-        "shell_tool",
-        "-",
-    ],
-    "claude": [
-        "claude",
-        "-p",
-        "--tools",
-        "",
-        "--strict-mcp-config",
-        "--no-session-persistence",
-    ],
-    "gemini": ["gemini", "--approval-mode", "plan", "-p", "Return the requested JSON."],
-}
-
 RULES = """Plan the next single action for a desktop assistant. Do not call any tools.
 Return just ONE JSON object. Commands, example names and fields:
 {"app":"Notes","read":true}
@@ -107,7 +83,7 @@ A correction supersedes earlier goals but earlier actions may already have happe
 """
 
 
-async def propose(argv, job, apps):
+def plan_prompt(job, apps):
     task = job.goal
     if job.previous_question:
         task = (
@@ -118,7 +94,11 @@ async def propose(argv, job, apps):
     payload = json.dumps(
         {"allowed_apps": apps, "task": task, "recent": job.history[-6:]}
     )
-    return await invoke(argv, RULES + payload)
+    return RULES + payload
+
+
+async def propose(argv, job, apps):
+    return await invoke(argv, plan_prompt(job, apps))
 
 
 async def invoke(argv, payload):
@@ -187,27 +167,49 @@ class Runner:
     async def close(self):
         await asyncio.gather(*self.closing)
 
+    async def question_window(self, job, app):
+        async with self.locks.setdefault(app.casefold(), asyncio.Lock()):
+            session = self.sessions[job.id] = self.factory(job.id)
+            try:
+                return await session.call("observe", app=app, full=True, native=True)
+            finally:
+                self.release(job)
+
     async def answer(self, job, history):
         window = ""
         if self.context:
-            app = self.apps[0]
-            async with self.locks.setdefault(app.casefold(), asyncio.Lock()):
-                session = self.sessions[job.id] = self.factory(job.id)
-                try:
-                    outline = await session.call("observe", app=app, full=True, native=True)
-                finally:
-                    self.release(job)
-            window = window_text(outline)
+            window = window_text(await self.question_window(job, self.apps[0]))
         data = request(job.goal, window, history)
-        result = await invoke([self.conversation], json.dumps(data))
+        source = None
+        if callable(self.conversation):
+            if not self.context:
+                data["allowed_apps"] = self.apps
+            result = await self.conversation(data)
+            if not self.context and isinstance(result, dict) and set(result) == {"app", "read"}:
+                source = result["app"]
+                if result["read"] is not True or source not in self.apps:
+                    raise ValueError("Expected one allowed app read")
+                outline = await self.question_window(job, source)
+                data = request(job.goal, window_text(outline), history)
+                result = await self.conversation(dict(data, source_app=source))
+        else:
+            result = await invoke([self.conversation], json.dumps(data))
         if isinstance(result, dict) and isinstance(result.get("error"), str):
             raise ValueError(result["error"])
-        if not isinstance(result, dict) or set(result) != {"reply"}:
+        expected = {"reply", "evidence"} if source else {"reply"}
+        if not isinstance(result, dict) or set(result) != expected:
             raise ValueError("Expected a single spoken reply")
         reply = result["reply"]
         if (not isinstance(reply, str) or not reply.strip() or len(reply) > 2000
                 or re.fullmatch(r"[a-z]\d+", reply.strip())):
             raise ValueError("Could not get a clear answer")
+        if source:
+            quote = result["evidence"]
+            if (not isinstance(quote, str) or not quote.strip()
+                    or re.fullmatch(r"[a-z]\d+", quote.strip()) or quote not in data["window"]
+                    or quote not in window_text(await self.question_window(job, source))):
+                raise ValueError("Could not verify the answer in a fresh read.")
+            job.proof = {"app": source, "done": reply.strip(), "evidence": quote}
         return reply.strip()
 
     async def turn(self, job):

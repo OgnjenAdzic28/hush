@@ -31,6 +31,54 @@ verifies visible text only. Check consequential outcomes independently.
 Jobs and transcripts stay in memory until exit, subject to your planner's
 own logging. Run `python3 -m unittest` for offline tests.
 
+## Use your agent for spoken replies
+
+Choose Codex, Claude or Gemini in **Agent**. Leave **Model** blank for
+the CLI default or enter the model ID used by your chat. Voice uses this
+selection for spoken answers and desktop plans. The two have separate
+permissions. An answer can request an allowed app read and cannot make edits. Using the CLI starts an isolated
+call with your existing sign-in. It does not resume a desktop chat. Voice
+supplies up to four recent question and answer pairs. Only allow apps whose contents you want to share. With window
+context off, an agent can request one allowed app for a question using
+`{"app":"Notes","read":true}`. Voice checks the returned `evidence` quote
+against a fresh read. With context on, the single app is included up
+front in every question, even when the agent did not ask for it.
+
+    python3 -m hush_voice --listen --wake Hush --allow Notes --agent auto
+    python3 -m hush_voice --listen --wake Hush --allow Notes --agent claude --agent-model sonnet
+
+Use `--agent auto` when launching from one agent that sets `CODEX_THREAD_ID`,
+`CLAUDECODE` or `GEMINI_CLI`. Multiple matches or no match require an
+explicit choice. For Codex, Voice looks up the invoking thread's model by
+ID in local state when available, then the top-level model in config.toml.
+It leaves custom providers to the host. Claude and Gemini honor
+`ANTHROPIC_MODEL` and `GEMINI_MODEL` or their CLI defaults. An explicit
+`--agent-model` overrides model lookup. `--model` selects the speech
+recognizer only. A GUI-only model switch may be invisible to the CLI.
+
+### Connect an existing conversation
+
+A harness that owns a session can start Voice with `--agent host --json`
+and keep its pipes open. The harness chooses its current model on each
+turn. It can use the same connection across model changes. Voice launches
+no model CLI in this mode. It emits one JSON line per inference request,
+alongside ordinary status updates.
+
+    {"request":1,"kind":"answer","prompt":"..."}
+    {"request":2,"kind":"plan","prompt":"..."}
+
+Run the prompt as a tool-free completion. Keep window content untrusted.
+Return one line to stdin per request. Match IDs even when jobs overlap.
+
+    /response {"id":1,"result":{"reply":"The train leaves at eight."}}
+    /response {"id":2,"result":{"ask":"Which note?"}}
+
+Only the trusted parent should write stdin. Never pipe raw model output
+directly into the command channel. Parse the result as a JSON object
+and serialize the whole envelope on one line. A plan follows RULES.
+Unknown, cancelled and duplicate IDs are rejected. Voice times out after
+100 seconds. The host controls its own history, usage and cancellation.
+
 ## Local dictation
 
 Create a virtual environment here and install the speech dependencies.
@@ -101,16 +149,16 @@ to read the window first. Hush supplies accessible text and any labels
 recognized by the desktop reader. It does not stream the screen to the
 planner. A planner may still request additional observations.
 
-After a verified read, try “what about Tuesday?” as a separate spoken
+With a planner alone, after a verified read, try “what about Tuesday?” as a separate spoken
 question. Voice includes the previous question and reads the window again.
 It asks for a full question when another job is still open. Follow-ups
 cannot run desktop steps through the runner. Ask for edits as new tasks.
 
 ## Talk through a question
 
-In Hush Voice, enable **Answer spoken questions on this Mac** before you
-start. This needs macOS 26 and Apple Intelligence. Choose any planner for
-desktop tasks. For questions about an app, allow just that app and enable
+For optional local replies, enable **Answer spoken questions on this Mac**
+before starting. This overrides the agent for questions and requires
+macOS 26 and Apple Intelligence. Desktop plans keep the selected agent. For questions about an app, allow just that app and enable
 **Include current window text with each request**. This setting also shares
 app text with the selected planner for desktop requests.
 

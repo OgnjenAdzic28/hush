@@ -97,6 +97,25 @@ final class Desk: ObservableObject {
   @Published var connectBusy = false
   @AppStorage("apps") var apps = ""
   @AppStorage("agent") var agent = "Local reads"
+  @AppStorage("codexModel") var codexModel = ""
+  @AppStorage("claudeModel") var claudeModel = ""
+  @AppStorage("geminiModel") var geminiModel = ""
+  var selectedModel: String {
+    get {
+      switch agent {
+      case "codex": return codexModel
+      case "claude": return claudeModel
+      default: return geminiModel
+      }
+    }
+    set {
+      switch agent {
+      case "codex": codexModel = newValue
+      case "claude": claudeModel = newValue
+      default: geminiModel = newValue
+      }
+    }
+  }
   @AppStorage("plannerPath") var plannerPath = ""
   @AppStorage("wake") var wake = "Hush"
   private var runner: Channel?
@@ -116,7 +135,9 @@ final class Desk: ObservableObject {
         "--buttons", "--planner", Bundle.main.resourceURL!.appendingPathComponent("bin/local-planner").path,
       ]
     case "Custom": return ["--planner", plannerPath]
-    default: return ["--agent", agent]
+    default:
+      let model = selectedModel.trimmingCharacters(in: .whitespacesAndNewlines)
+      return ["--agent", agent] + (model.isEmpty ? [] : ["--agent-model", model])
     }
   }
   var explanation: String {
@@ -127,7 +148,10 @@ final class Desk: ObservableObject {
         "Apple Intelligence • Ask questions or propose clicks and field edits. Each change needs review."
     case "Custom":
       return "Use a trusted Hush planner executable. It receives requests and app text."
-    default: return "Requests and app outlines go to your selected CLI. Its usage limits apply."
+    default:
+      return conversation
+        ? "Desktop tasks and app outlines go to your CLI. Its usage limits apply."
+        : "Your CLI handles plans and spoken answers in separate calls. Questions can share allowed app text and four prior exchanges. Plan usage applies."
     }
   }
   var active: Int { jobs.filter(\.active).count }
@@ -304,10 +328,13 @@ struct DeskView: View {
         }
       }
       if !desk.ready {
-        Picker("Planner", selection: $desk.agent) {
+        Picker("Agent", selection: $desk.agent) {
           ForEach(
             ["Local reads", "On this Mac", "codex", "claude", "gemini", "Custom"], id: \.self
           ) { Text($0) }
+        }
+        if desk.cli {
+          TextField("Model (leave blank for CLI default)", text: $desk.selectedModel)
         }
         TextField("Allowed apps, separated by commas", text: $desk.apps)
         answerSettings
@@ -389,7 +416,7 @@ struct DeskView: View {
 
   private var example: String {
     let wake = desk.requireWake ? desk.wake + ", " : ""
-    let prompt = desk.conversation ? "How do I ask for feedback?" : "read " + (desk.allowed.first ?? "Notes")
+    let prompt = (desk.conversation || desk.cli) ? "How do I ask for feedback?" : "read " + (desk.allowed.first ?? "Notes")
     return "Try “\(wake)\(prompt)”. A new request can run alongside it."
   }
 
