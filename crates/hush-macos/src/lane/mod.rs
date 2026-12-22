@@ -497,20 +497,27 @@ fn strays(pid: i32) -> Vec<u32> {
 /// A dialog may appear before a call returns or a little after it. Arm the
 /// watcher before sending input, then renew it even if a later event failed.
 pub(crate) fn watch_dialogs<T>(pid: i32, send: impl FnOnce() -> T) -> T {
+    if !may_park(pid) {
+        return send();
+    }
+    // Calls for this app hold its acting lock. Keep watching throughout
+    // playback, including gaps between events longer than AFTER_STEP.
+    struct Sending(i32);
+    impl Drop for Sending {
+        fn drop(&mut self) {
+            if let Some(deadline) = lock(&WATCHED).get_mut(&self.0) {
+                *deadline = Some(Instant::now() + AFTER_STEP);
+            }
+        }
+    }
     watch(pid);
-    let result = send();
-    watch(pid);
-    result
+    let _sending = Sending(pid);
+    send()
 }
 
 fn watch(pid: i32) {
-    if !may_park(pid) {
-        return;
-    }
     // One watcher for an app; a step during its watch makes it last longer.
-    let running = lock(&WATCHED)
-        .insert(pid, Instant::now() + AFTER_STEP)
-        .is_some();
+    let running = lock(&WATCHED).insert(pid, None).is_some();
     if running {
         return;
     }
@@ -543,7 +550,7 @@ fn watch(pid: i32) {
             let mut watched = lock(&WATCHED);
             if watched
                 .get(&pid)
-                .is_none_or(|until| Instant::now() >= *until)
+                .is_none_or(|deadline| deadline.is_some_and(|until| Instant::now() >= until))
             {
                 watched.remove(&pid);
                 return;
@@ -577,13 +584,21 @@ fn a_dialog_keeps_its_chance_to_move_until_accessibility_lists_it() {
     );
 }
 
-/// Apps being watched after a step, by pid, and until when.
-static WATCHED: Mutex<std::collections::BTreeMap<i32, Instant>> =
+/// None while sending input, then a deadline for late dialogs.
+static WATCHED: Mutex<std::collections::BTreeMap<i32, Option<Instant>>> =
     Mutex::new(std::collections::BTreeMap::new());
 
 /// Apps with a window an agent handed to the user (`ask`), by pid.
 static HANDED: Mutex<std::collections::BTreeSet<i32>> =
     Mutex::new(std::collections::BTreeSet::new());
+
+/// Only a successful explicit lane request ends a handover. An automatic
+/// move queued before the handover must never reclaim the app.
+pub(crate) fn resume_after_lane(pid: i32) {
+    if crate::workspace::is_agents(pid) {
+        lock(&HANDED).remove(&pid);
+    }
+}
 
 fn may_park(pid: i32) -> bool {
     crate::workspace::is_agents(pid) && !lock(&HANDED).contains(&pid)

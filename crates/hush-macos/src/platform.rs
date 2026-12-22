@@ -520,14 +520,16 @@ impl Platform for MacPlatform {
                     crate::lane::borrow(pid, &element, || Ok(Vec::new()))
                 });
             }
-            return crate::lane::park(pid, &element, || {
+            crate::lane::park(pid, &element, || {
                 let listed = self.windows(app)?;
                 let cache = lock(&self.windows);
                 Ok(listed
                     .iter()
                     .filter_map(|info| cache.get(&info.id).map(|(_, element)| element.clone()))
                     .collect())
-            });
+            })?;
+            crate::lane::resume_after_lane(pid);
+            return Ok(());
         }
         let window_element = self.window_element(app, window)?;
         // In case the engine didn't ask (`ready_for_steps`); it returns at
