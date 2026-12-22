@@ -77,6 +77,17 @@ impl Platform for One {
         Ok(())
     }
 
+    fn play(
+        &self,
+        _app: &AppInfo,
+        _window: &WindowInfo,
+        events: &[hush_core::Timed],
+    ) -> Result<hush_core::Played> {
+        Ok(hush_core::Played {
+            late: vec![std::time::Duration::ZERO; events.len()],
+        })
+    }
+
     fn capture(
         &self,
         _window: &WindowInfo,
@@ -190,6 +201,34 @@ fn a_session_initializes_lists_tools_and_calls_them() {
             .unwrap()
             .contains("line 2")
     );
+}
+
+#[test]
+fn actions_and_timelines_only_include_a_scaled_picture_when_requested() {
+    for (tool, params) in [
+        (
+            "act",
+            json!({"app":"Notes","steps":["click button \"New\""]}),
+        ),
+        ("timeline", json!({"app":"Notes","events":["0 move 30,20"]})),
+    ] {
+        let mut args = params;
+        args["width"] = json!(200);
+        let plain = call(1, tool, args.clone());
+        args["see"] = json!(true);
+        let replies = exchange(&[plain, call(2, tool, args)]);
+        assert_eq!(replies[0]["result"]["isError"], false);
+        assert_eq!(replies[0]["result"]["content"].as_array().unwrap().len(), 1);
+        let result = &replies[1]["result"]["content"];
+        assert!(
+            result[0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("2.00 window points"),
+            "{result}"
+        );
+        assert_eq!(result[1]["data"], "/9j/");
+    }
 }
 
 #[test]
