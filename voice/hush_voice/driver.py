@@ -8,6 +8,7 @@ import signal
 import tempfile
 from .buttons import button_request, resolve_button
 from .workflows import Workflows
+from .dialogue import request, window_text
 
 
 class Session:
@@ -117,13 +118,17 @@ async def propose(argv, job, apps):
     payload = json.dumps(
         {"allowed_apps": apps, "task": task, "recent": job.history[-6:]}
     )
+    return await invoke(argv, RULES + payload)
+
+
+async def invoke(argv, payload):
     with tempfile.TemporaryDirectory(prefix="hush-plan-") as cwd:
         process = await asyncio.create_subprocess_exec(
             *argv, stdin=-1, stdout=-1, stderr=-1, cwd=cwd, start_new_session=True
         )
         try:
             out, err = await asyncio.wait_for(
-                process.communicate((RULES + payload).encode()), 100
+                process.communicate(payload.encode()), 100
             )
         finally:
             if process.returncode is None:
@@ -159,8 +164,10 @@ def local_read(goal, apps):
 
 
 class Runner:
-    def __init__(self, apps, planner=None, *, instant=False, buttons=False, context=False, factory=Session):
+    def __init__(self, apps, planner=None, *, instant=False, buttons=False,
+                 context=False, conversation=None, factory=Session):
         self.workflows = Workflows()
+        self.conversation = conversation
         self.context = context and len(apps) == 1
         self.buttons = buttons and len(apps) == 1
         self.apps, self.planner, self.instant = apps, planner, instant
@@ -179,6 +186,29 @@ class Runner:
 
     async def close(self):
         await asyncio.gather(*self.closing)
+
+    async def answer(self, job, history):
+        window = ""
+        if self.context:
+            app = self.apps[0]
+            async with self.locks.setdefault(app.casefold(), asyncio.Lock()):
+                session = self.sessions[job.id] = self.factory(job.id)
+                try:
+                    outline = await session.call("observe", app=app, full=True, native=True)
+                finally:
+                    self.release(job)
+            window = window_text(outline)
+        data = request(job.goal, window, history)
+        result = await invoke([self.conversation], json.dumps(data))
+        if isinstance(result, dict) and isinstance(result.get("error"), str):
+            raise ValueError(result["error"])
+        if not isinstance(result, dict) or set(result) != {"reply"}:
+            raise ValueError("Expected a single spoken reply")
+        reply = result["reply"]
+        if (not isinstance(reply, str) or not reply.strip() or len(reply) > 2000
+                or re.fullmatch(r"[a-z]\d+", reply.strip())):
+            raise ValueError("Could not get a clear answer")
+        return reply.strip()
 
     async def turn(self, job):
         revision = job.revision
@@ -245,7 +275,9 @@ class Runner:
             job.pending, job.approved = None, False
         session = self.sessions.get(job.id)
         if session is None:
-            session = self.sessions[job.id] = self.factory(job.id)
+            session = self.sessions.get(job.id)
+            if session is None:
+                session = self.sessions[job.id] = self.factory(job.id)
         async with self.locks.setdefault(app.casefold(), asyncio.Lock()):
             self.active.add(job.id)
             try:
@@ -333,6 +365,7 @@ class Runner:
             if (
                 not isinstance(evidence, str)
                 or not evidence.strip()
+                or re.fullmatch(r"[a-z]\d+", evidence.strip())
                 or evidence not in outline
             ):
                 return "paused", "Could not verify the result in a fresh read."

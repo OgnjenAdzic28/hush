@@ -32,6 +32,7 @@ else
 fi
 compile mac/HushVoice.swift HushVoice
 compile mac/LocalPlanner.swift local-planner
+compile mac/Conversation.swift local-reply
 
 if [[ $package ]]; then
     for binary in "$stage"/bin/*; do
