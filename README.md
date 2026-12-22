@@ -128,7 +128,7 @@ millisecond off schedule at the median.
 
 **Claude Desktop on Mac** (macOS 15 or later)
 
-[Download the extension](https://github.com/OgnjenAdzic28/hush/releases/download/v0.7.0/hush-macos.mcpb),
+[Download the extension](https://github.com/OgnjenAdzic28/hush/releases/download/v0.8.0/hush-macos.mcpb),
 open it in Claude Desktop and confirm the installation. The extension includes
 the MCP server. It can read and control your apps, so review the tools and
 grant permissions only to a host you trust. The [official MCP Registry listing](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.OgnjenAdzic28%2Fhush/versions/latest)
@@ -152,7 +152,8 @@ the command, use the full path from `command -v hush`.
 **Hush with Voice** (macOS 15 or later)
 
 Paste this into Terminal to install the menu bar app, local speech model,
-CLI and MCP server together.
+CLI and MCP server together. If you already have Hush Voice, quit it and
+move the existing app out of `~/Applications` first.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/OgnjenAdzic28/hush/main/install.sh | sh -s -- --voice
