@@ -40,7 +40,7 @@ def options():
     )
     parser.add_argument("--workers", type=int, default=3)
     harness = parser.add_mutually_exclusive_group()
-    harness.add_argument("--agent", choices=[*ADAPTERS, "auto", "host"])
+    harness.add_argument("--agent", choices=["codex", *ADAPTERS, "auto", "host"])
     parser.add_argument("--agent-model", help="Override the selected CLI model for plans and replies")
     harness.add_argument(
         "--planner", help="Trusted executable reading stdin and returning JSON"
@@ -194,7 +194,11 @@ async def serve(args):
         for task in listeners:
             task.cancel()
         await asyncio.gather(*listeners, return_exceptions=True)
-        await board.close()
+        try:
+            await board.close()
+        finally:
+            if args.agent:
+                await agent.close()
 
 
 def main():

@@ -17,7 +17,7 @@ history. Jobs can overlap across apps. Hush may refuse a busy window.
 By default only the task controls run. Opt into exact local reads with
 `--instant`. To plan free-form requests choose `--agent codex`,
 `--agent claude`, `--agent gemini` or `--planner /absolute/path`.
-These run your installed CLI as a subprocess for each turn. Use only trusted
+These use your installed CLI or planner. Use only trusted
 planners. They can see the goal and recent app outlines, may use their own
 tools and can consume your plan. Hush's app list limits the desktop calls
 this runner makes. It does not sandbox external programs. Choose apps by
@@ -36,9 +36,10 @@ own logging. Run `python3 -m unittest` for offline tests.
 Choose Codex, Claude or Gemini in **Agent**. Leave **Model** blank for
 the CLI default or enter the model ID used by your chat. Voice uses this
 selection for spoken answers and desktop plans. The two have separate
-permissions. An answer can request an allowed app read and cannot make edits. Using the CLI starts an isolated
-call with your existing sign-in. It does not resume a desktop chat. Voice
-supplies up to four recent question and answer pairs. Only allow apps whose contents you want to share. With window
+permissions. An answer can request an allowed app read and cannot make edits.
+Voice uses your CLI sign-in without resuming a desktop chat.
+It supplies up to four recent question and answer pairs per prompt.
+Only allow apps whose contents you want to share. With window
 context off, an agent can request one allowed app for a question using
 `{"app":"Notes","read":true}`. Voice checks the returned `evidence` quote
 against a fresh read. With context on, the single app is included up
@@ -55,6 +56,31 @@ It leaves custom providers to the host. Claude and Gemini honor
 `ANTHROPIC_MODEL` and `GEMINI_MODEL` or their CLI defaults. An explicit
 `--agent-model` overrides model lookup. `--model` selects the speech
 recognizer only. A GUI-only model switch may be invisible to the CLI.
+
+### Codex connection
+
+Voice opens the installed Codex app server over private pipes on the first
+request. No listening port or extra sign-in is needed. For quick replies it
+uses low reasoning effort and the default service tier. Voice disables MCP
+servers, hooks, plugins and shell access for the child process. Your installed
+configuration stays unchanged.
+
+Consecutive questions can share a read-only, ephemeral thread for up to
+five replies. That thread can also see up to four earlier exchanges included
+with its first question. Changing model or window text, resetting the topic,
+or losing continuity starts a new thread. Desktop plans and follow-up reads
+with evidence always get separate threads. A concurrent job gets an independent
+connection so cancelling one job leaves others alone.
+
+Voice keeps at most one idle connection and closes it after 30 seconds.
+It sends no model warm-up, heartbeat or transcript drafts. Already submitted
+work can still consume usage after you finish speaking.
+
+Voice checks the selected model and rejects an unexpected tool or approval
+request. An interrupted request is never automatically submitted again.
+If the app server lacks the required protocol or isolation settings, the
+job fails. Use a compatible CLI or connect your own host. Claude and Gemini
+still run a separate CLI call for each request.
 
 ### Connect an existing conversation
 
