@@ -41,6 +41,15 @@ impl<P: Platform> Engine<P> {
         app: &str,
         window: Option<&str>,
     ) -> Result<(AppInfo, WindowInfo, String)> {
+        self.resolve_target(app, window, false)
+    }
+
+    pub(super) fn resolve_target(
+        &self,
+        app: &str,
+        window: Option<&str>,
+        picture: bool,
+    ) -> Result<(AppInfo, WindowInfo, String)> {
         let app = self.find_app(app)?;
         let mut windows = self.platform.windows(&app)?;
         let chosen = match window {
@@ -132,7 +141,7 @@ impl<P: Platform> Engine<P> {
                 .as_ref()
                 .is_some_and(|lease| lease.taken((pid, main.id), std::time::Instant::now()))
         };
-        let note = match windows.iter().find(|w| w.main && !w.minimized) {
+        let mut note = match windows.iter().find(|w| w.main && !w.minimized) {
             Some(main) if window.is_none() && main.id != chosen.id && !others(main) => format!(
                 "# staying in window \"{}\"; {}'s front window is now \"{}\" (name it with window to work there)\n",
                 chosen.title, app.name, main.title
@@ -154,6 +163,23 @@ impl<P: Platform> Engine<P> {
                 .max_by_key(|w| w.id)
                 .map_or_else(String::new, |dialog| in_front(&app, dialog)),
         };
+        // Use the same window list that selected the image. A second lookup
+        // can describe a different dialog and costs another Accessibility trip.
+        if picture {
+            let titles: Vec<_> = windows
+                .iter()
+                .filter(|w| w.id != chosen.id && !w.minimized && !others(w))
+                .take(6)
+                .map(|w| format!("{:?}", w.title))
+                .collect();
+            if !titles.is_empty() {
+                note.push_str(&format!(
+                    "# screenshot of {:?} · other windows (select with window): {}\n",
+                    chosen.title,
+                    titles.join(", ")
+                ));
+            }
+        }
         Ok((app, chosen, note))
     }
 

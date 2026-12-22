@@ -247,15 +247,15 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
             ))
         }
         "see" => {
-            let (image, scale) = engine
-                .see_scaled(app()?, string("window"), reference("ref")?, width)
+            let (image, scale, context) = engine
+                .see_with_context(app()?, string("window"), reference("ref")?, width)
                 .map_err(|e| e.to_string())?;
             let picture = json!({
                 "type": "image",
                 "data": base64::encode(&image.jpeg),
                 "mimeType": "image/jpeg"
             });
-            let note = scale_note(scale);
+            let note = context + &scale_note(scale);
             Ok(if note.is_empty() {
                 json!([picture])
             } else {

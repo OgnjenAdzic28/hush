@@ -332,7 +332,19 @@ impl<P: Platform> Engine<P> {
         element: Option<Ref>,
         max_width: u32,
     ) -> Result<(Image, f64)> {
-        let (app, window) = self.target(app, window)?;
+        self.see_with_context(app, window, element, max_width)
+            .map(|(image, scale, _)| (image, scale))
+    }
+
+    /// Include the window choice and any dialog waiting for an answer.
+    pub fn see_with_context(
+        &mut self,
+        app: &str,
+        window: Option<&str>,
+        element: Option<Ref>,
+        max_width: u32,
+    ) -> Result<(Image, f64, String)> {
+        let (app, window, note) = self.resolve_target(app, window, true)?;
         let region = match element {
             None => None,
             Some(r) => {
@@ -348,7 +360,8 @@ impl<P: Platform> Engine<P> {
                 )
             }
         };
-        self.capture_scaled(&window, region, max_width)
+        let (image, scale) = self.capture_scaled(&window, region, max_width)?;
+        Ok((image, scale, note))
     }
 
     fn capture_scaled(

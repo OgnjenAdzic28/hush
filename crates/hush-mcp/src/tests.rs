@@ -14,6 +14,7 @@ struct One {
     played: std::cell::Cell<bool>,
     after_play: std::cell::Cell<u32>,
     replace_window: bool,
+    dialog: bool,
 }
 
 impl Platform for One {
@@ -30,7 +31,7 @@ impl Platform for One {
     }
 
     fn windows(&self, _app: &AppInfo) -> Result<Vec<WindowInfo>> {
-        Ok(vec![WindowInfo {
+        let mut list = vec![WindowInfo {
             id: if self.replace_window && self.played.get() {
                 2
             } else {
@@ -45,7 +46,27 @@ impl Platform for One {
             },
             main: true,
             minimized: false,
-        }])
+        }];
+        if self.dialog {
+            list.push(WindowInfo {
+                id: 2,
+                title: "Save changes?".into(),
+                main: false,
+                frame: Rect {
+                    w: 200.,
+                    h: 160.,
+                    ..list[0].frame
+                },
+                minimized: false,
+            });
+            list.push(WindowInfo {
+                id: 3,
+                title: "Minimized".into(),
+                minimized: true,
+                ..list[1].clone()
+            });
+        }
+        Ok(list)
     }
 
     fn read(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<u8>> {
@@ -336,4 +357,30 @@ fn a_replacement_window_is_never_captured_after_a_timeline() {
         report.contains("played") && report.contains("no screenshot"),
         "{report}"
     );
+}
+
+#[test]
+fn screenshot_names_the_selected_window_and_pending_dialog() {
+    let mut engine = Engine::new(One {
+        dialog: true,
+        ..One::default()
+    });
+    let input = call(
+        1,
+        "see",
+        json!({"app":"Notes","window":"Notes","width":200}),
+    );
+    let reply = crate::handle(&mut engine, &input.to_string()).unwrap();
+    let content = &reply["result"]["content"];
+    let text = content[0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("Notes") && text.contains("Save changes?"),
+        "{text}"
+    );
+    assert!(
+        text.contains("newer window") && text.contains("2.00 window points"),
+        "{text}"
+    );
+    assert!(!text.contains("Minimized"));
+    assert_eq!(content[1]["data"], "/9j/");
 }
