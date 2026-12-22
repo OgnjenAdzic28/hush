@@ -384,3 +384,30 @@ fn screenshot_names_the_selected_window_and_pending_dialog() {
     assert!(!text.contains("Minimized"));
     assert_eq!(content[1]["data"], "/9j/");
 }
+
+#[test]
+fn a_full_act_keeps_the_outcome_and_returns_unchanged_controls() {
+    let replies = exchange(&[
+        call(1, "observe", json!({"app":"Notes"})),
+        call(
+            2,
+            "act",
+            json!({"app":"Notes","steps":["click b1"],"full":true}),
+        ),
+        call(3, "act", json!({"app":"Notes","steps":["click b1"]})),
+        call(
+            4,
+            "act",
+            json!({"app":"Notes","steps":["click b1"],"native":true,"full":true}),
+        ),
+    ]);
+    let report = |i: usize| replies[i]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        report(1).contains("1/1 steps") && report(1).contains("no visible change"),
+        "{}",
+        report(1)
+    );
+    assert!(report(1).contains("b1 button \"New\""), "{}", report(1));
+    assert!(!report(2).contains("b1 button") && report(2).contains("no visible change"));
+    assert_eq!(replies[3]["result"]["isError"], true);
+}

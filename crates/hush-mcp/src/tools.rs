@@ -64,6 +64,7 @@ pub(crate) fn list() -> Value {
                     "steps": {"type": "array", "items": {"type": "string"}},
                     "window": {"type": "string"},
                     "native": {"type": "boolean", "description": "One exact named button click using native controls only"},
+                    "full": {"type": "boolean", "description": "Return the final outline with refs instead of only changes. Saves a separate observe call."},
                     "see": see, "width": width
                 },
                 "required": ["app", "steps"]
@@ -191,12 +192,11 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                     .map_err(|e| e.to_string())?
             } else {
                 let steps = strings(args, "steps")?;
-                let report = if args.get("native").and_then(Value::as_bool) == Some(true) {
-                    engine.act_native_button(app, window, &steps)
-                } else {
-                    engine.act(app, window, &steps)
-                }
-                .map_err(|e| e.to_string())?;
+                let native = args.get("native").and_then(Value::as_bool) == Some(true);
+                let full = args.get("full").and_then(Value::as_bool) == Some(true);
+                let report = engine
+                    .act_with_options(app, window, &steps, native, full)
+                    .map_err(|e| e.to_string())?;
                 if !see {
                     return text(report);
                 }

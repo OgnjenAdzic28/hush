@@ -113,7 +113,7 @@ impl<P: Platform> Engine<P> {
         steps: &[String],
     ) -> Result<Batch> {
         // Windows claimed while it runs are held until it ends, then a while.
-        let batch = self.run_batch(app, window, steps, None);
+        let batch = self.run_batch(app, window, steps, None, false);
         self.idle();
         batch
     }
@@ -126,6 +126,30 @@ impl<P: Platform> Engine<P> {
         window: Option<&str>,
         steps: &[String],
     ) -> Result<String> {
+        self.act_with_options(app, window, steps, true, false)
+    }
+
+    /// A full report uses the final read of the window the batch ended in.
+    /// It never repeats the action or reads a different window by title.
+    pub fn act_with_options(
+        &mut self,
+        app: &str,
+        window: Option<&str>,
+        steps: &[String],
+        native: bool,
+        full: bool,
+    ) -> Result<String> {
+        let name = if native {
+            Some(Self::native_button_name(steps)?)
+        } else {
+            None
+        };
+        let result = self.run_batch(app, window, steps, name.as_deref(), full);
+        self.idle();
+        result.map(|batch| batch.report)
+    }
+
+    fn native_button_name(steps: &[String]) -> Result<String> {
         let invalid = || Error::Failed("native requires one exact named button click".into());
         let [step] = steps else { return Err(invalid()) };
         let text = crate::confirm::strip(step)
@@ -146,9 +170,7 @@ impl<P: Platform> Engine<P> {
         if name.trim().is_empty() || name.contains(['{', '}']) {
             return Err(invalid());
         }
-        let result = self.run_batch(app, window, steps, Some(&name));
-        self.idle();
-        result.map(|batch| batch.report)
+        Ok(name)
     }
 
     fn run_batch(
@@ -157,6 +179,7 @@ impl<P: Platform> Engine<P> {
         window: Option<&str>,
         steps: &[String],
         native_button: Option<&str>,
+        full: bool,
     ) -> Result<Batch> {
         // A `confirm` mark says the user agreed to this step; the rest of
         // the batch sees the step without it.
@@ -712,9 +735,10 @@ impl<P: Platform> Engine<P> {
         let unchanged = diff.is_empty();
         if unchanged {
             out.push_str("# no visible change\n");
-        } else if diff.replaces(&mirror.current) {
+        }
+        if full || diff.replaces(&mirror.current) {
             out.push_str(&mirror.current.render_within(OUTLINE_BUDGET));
-        } else {
+        } else if !unchanged {
             out.push_str(&diff.render());
         }
         out.push_str(&mirror.new_text_in_full(&self.options));
