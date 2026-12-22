@@ -36,10 +36,13 @@ own logging. Run `python3 -m unittest` for offline tests.
 Choose Codex, Claude or Gemini in **Agent**. Leave **Model** blank for
 the CLI default or enter the model ID used by your chat. Voice uses this
 selection for spoken answers and desktop plans. The two have separate
-permissions. An answer can only return text. Using the CLI starts an isolated
+permissions. An answer can request an allowed app read and cannot make edits. Using the CLI starts an isolated
 call with your existing sign-in. It does not resume a desktop chat. Voice
-supplies up to four recent question and answer pairs. Turn on window context
-only for an app whose contents you want to share.
+supplies up to four recent question and answer pairs. Only allow apps whose contents you want to share. With window
+context off, an agent can request one allowed app for a question using
+`{"app":"Notes","read":true}`. Voice checks the returned `evidence` quote
+against a fresh read. With context on, the single app is included up
+front in every question, even when the agent did not ask for it.
 
     python3 -m hush_voice --listen --wake Hush --allow Notes --agent auto
     python3 -m hush_voice --listen --wake Hush --allow Notes --agent claude --agent-model sonnet

@@ -97,3 +97,25 @@ class Routing(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             host.receive(json.dumps({"id": ids["plan"], "result": plan}))
         self.assertFalse(host.pending)
+
+    async def test_question_can_request_one_verified_read_without_context(self):
+        self.start(Agent("claude", None))
+        screen = AsyncMock()
+        self.runner.factory = lambda _: screen
+        read = {"read": True, "app": "Notes"}
+        reply = {"reply": "At noon.", "evidence": "Lunch at noon"}
+        with patch("hush_voice.agents.invoke") as send:
+            for final, expected in [("Lunch at noon", "done"), ("Lunch at three", "failed")]:
+                screen.call.side_effect = ["Lunch at noon", final]
+                send.side_effect = [read, reply]
+                self.board.finish_speech("When is lunch?")
+                job = self.board.jobs[self.board.serial]
+                await job.task
+                self.assertEqual(job.state, expected)
+                self.assertEqual(bool(job.proof), expected == "done")
+            self.assertEqual(screen.call.await_count, 4)
+            send.side_effect = [{"app": "Mail", "read": True}]
+            self.board.finish_speech("What did I miss?")
+            await self.board.jobs[3].task
+            self.assertEqual(self.board.jobs[3].state, "failed")
+            self.assertEqual(screen.call.await_count, 4)

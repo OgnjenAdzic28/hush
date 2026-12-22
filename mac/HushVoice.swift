@@ -97,7 +97,25 @@ final class Desk: ObservableObject {
   @Published var connectBusy = false
   @AppStorage("apps") var apps = ""
   @AppStorage("agent") var agent = "Local reads"
-  @Published var models: [String: String] = [:]
+  @AppStorage("codexModel") var codexModel = ""
+  @AppStorage("claudeModel") var claudeModel = ""
+  @AppStorage("geminiModel") var geminiModel = ""
+  var selectedModel: String {
+    get {
+      switch agent {
+      case "codex": return codexModel
+      case "claude": return claudeModel
+      default: return geminiModel
+      }
+    }
+    set {
+      switch agent {
+      case "codex": codexModel = newValue
+      case "claude": claudeModel = newValue
+      default: geminiModel = newValue
+      }
+    }
+  }
   @AppStorage("plannerPath") var plannerPath = ""
   @AppStorage("wake") var wake = "Hush"
   private var runner: Channel?
@@ -118,7 +136,7 @@ final class Desk: ObservableObject {
       ]
     case "Custom": return ["--planner", plannerPath]
     default:
-      let model = models[agent, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+      let model = selectedModel.trimmingCharacters(in: .whitespacesAndNewlines)
       return ["--agent", agent] + (model.isEmpty ? [] : ["--agent-model", model])
     }
   }
@@ -133,7 +151,7 @@ final class Desk: ObservableObject {
     default:
       return conversation
         ? "Desktop tasks and app outlines go to your CLI. Its usage limits apply."
-        : "Your CLI handles plans and spoken answers in separate calls. Questions include up to four prior exchanges. Plan usage applies."
+        : "Your CLI handles plans and spoken answers in separate calls. Questions can share allowed app text and four prior exchanges. Plan usage applies."
     }
   }
   var active: Int { jobs.filter(\.active).count }
@@ -316,9 +334,7 @@ struct DeskView: View {
           ) { Text($0) }
         }
         if desk.cli {
-          TextField("Model (leave blank for CLI default)", text: Binding(
-            get: { desk.models[desk.agent] ?? "" }, set: { desk.models[desk.agent] = $0 }
-          ))
+          TextField("Model (leave blank for CLI default)", text: $desk.selectedModel)
         }
         TextField("Allowed apps, separated by commas", text: $desk.apps)
         answerSettings

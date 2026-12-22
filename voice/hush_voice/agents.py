@@ -141,7 +141,18 @@ class Agent:
         return await invoke(argv, prompt)
 
     async def answer(self, data):
-        return await self.send("answer", ANSWER + json.dumps(data))
+        prompt = ANSWER
+        if "allowed_apps" in data:
+            prompt += """If this question requires current app data, request one permitted
+read instead of guessing. Return only {"app":"exact allowed name","read":true}.
+General questions need no app read.
+"""
+        if "source_app" in data:
+            prompt += """For this requested app read, return {"reply":"...","evidence":"..."}.
+Evidence must be a nonempty exact quote from the window. If the answer is
+unavailable, return {"error":"what is missing"}.
+"""
+        return await self.send("answer", prompt + json.dumps(data))
 
     async def plan(self, job, apps):
         return await self.send("plan", plan_prompt(job, apps))
