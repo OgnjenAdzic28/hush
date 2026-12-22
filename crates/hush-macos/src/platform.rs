@@ -602,14 +602,13 @@ impl Platform for MacPlatform {
         // Electron build them too, but a Chromium Embedded Framework app
         // never does: Spotify stayed a window of three buttons, read by
         // sight, and had its whole page with this switch (macOS 27.2).
-        const WEB_TREE: &str = "--force-renderer-accessibility";
-        let web_tree =
-            starting && apps::is_chromium(app) && !opening.args.iter().any(|a| a == WEB_TREE);
-        if web_tree || !opening.args.is_empty() {
-            open.arg("--args").args(&opening.args);
-            if web_tree {
-                open.arg(WEB_TREE);
+        let chromium = starting && apps::is_chromium(app);
+        if chromium || !opening.args.is_empty() {
+            open.arg("--args");
+            if chromium {
+                open.args(web_switches(opening));
             }
+            open.args(&opening.args);
         }
         if starting {
             crate::workspace::expect_agents(app);
@@ -742,4 +741,46 @@ fn on_server(window: &WindowInfo, which: crate::server::Which) -> bool {
     crate::server::windows(which)
         .iter()
         .any(|w| u64::from(w.id) == window.id)
+}
+
+// A covered Electron 43 page received a wheel event but only scrolled
+// when uncovered. Keep drawing in explicitly requested new instances.
+// Making this the default for ordinary launches could waste power.
+fn web_switches(opening: &Opening) -> impl Iterator<Item = &'static str> + '_ {
+    const TREE: &str = "--force-renderer-accessibility";
+    const DRAW: &str = "--disable-backgrounding-occluded-windows";
+    [TREE, DRAW].into_iter().filter(|&flag| {
+        (flag != DRAW || opening.new_instance)
+            && !opening
+                .args
+                .iter()
+                .take_while(|arg| *arg != "--")
+                .any(|arg| arg.split('=').next() == Some(flag))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_explicit_new_web_instances_keep_drawing_when_covered() {
+        let mut opening = Opening::default();
+        assert_eq!(
+            web_switches(&opening).collect::<Vec<_>>(),
+            ["--force-renderer-accessibility"]
+        );
+        opening.new_instance = true;
+        opening.args = vec![
+            "--force-renderer-accessibility=complete".into(),
+            "--".into(),
+            "--disable-backgrounding-occluded-windows".into(),
+        ];
+        assert_eq!(
+            web_switches(&opening).collect::<Vec<_>>(),
+            ["--disable-backgrounding-occluded-windows"]
+        );
+        opening.args.remove(1);
+        assert!(web_switches(&opening).next().is_none());
+    }
 }
