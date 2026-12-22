@@ -70,6 +70,8 @@ import SwiftUI
     let answer = VoiceStatus(phase: .listening, caption: "I only see “Ready” here.\nWhere is the blue button?")
     try render("LightReply", answer, answer, 1)
     let slow = VoiceStatus(phase: .working, slowConnection: true)
+    try render("LightSlow", slow, slow, 1)
+    let paused = VoiceStatus(phase: .paused)
     let weak = VoiceStatus(phase: .listening, slowConnection: true)
     let hearing = VoiceStatus(phase: .listening, speaking: true, slowConnection: true)
     for i in 0...18 {
@@ -78,6 +80,8 @@ import SwiftUI
       try render("think-\(i)", weak, slow, t)
       try render("rest-\(i)", slow, weak, t)
       try render("start-\(i)", idle, working, t)
+      try render("pause-\(i)", working, paused, t)
+      try render("resume-\(i)", paused, working, t)
       try render("slow-\(i)", working, slow, t)
       try render("end-\(i)", working, idle, t)
       try render("LightReply-\(i)", idle, answer, t)

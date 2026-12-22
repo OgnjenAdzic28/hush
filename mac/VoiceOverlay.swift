@@ -44,44 +44,59 @@ struct VoiceStatus: Equatable {
   var bright: Bool { speaking || phase == .working }
 }
 
-// Coordinates in the mark are at 2x. Keep the pointer steady as the glass moves.
-private struct Petals: Shape {
+// Five soft lobes. Only the glass turns, so the cursor stays legible.
+private struct GlassBloom: Shape {
   func path(in rect: CGRect) -> Path {
     var p = Path()
-    p.move(to: CGPoint(x: 21, y: 23))
+    p.move(to: CGPoint(x: 28, y: 1))
     for (x, y, a, b, c, d): (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) in [
-      (67, 10, 24, 1, 51, -8),
-      (102, 41, 87, 2, 108, 21),
-      (91, 87, 119, 54, 113, 81),
-      (45, 101, 85, 110, 61, 116),
-      (10, 69, 24, 108, 4, 89),
-      (21, 23, -7, 56, -1, 28),
+      (41, 10, 36, 1, 39, 7),
+      (54, 24, 44, 13, 54, 12),
+      (49, 37, 54, 30, 50, 33),
+      (38, 53, 48, 42, 49, 50),
+      (23, 51, 32, 55, 28, 50),
+      (5, 41, 12, 53, 5, 49),
+      (4, 29, 5, 35, 6, 34),
+      (12, 10, -2, 17, 5, 12),
+      (28, 1, 18, 9, 19, 1),
     ] {
       p.addCurve(to: CGPoint(x: x, y: y), control1: CGPoint(x: a, y: b),
                  control2: CGPoint(x: c, y: d))
     }
     return p.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY)
-        .scaledBy(x: rect.width / 112, y: rect.height / 110))
+        .scaledBy(x: rect.width / 56, y: rect.height / 55))
   }
 }
 
-private struct Pointer: Shape {
+// Hush's cursor, with the eyes cut out so the color behind them shows through.
+private struct HushCursor: Shape {
+  let openness: CGFloat
+
   func path(in rect: CGRect) -> Path {
     var p = Path()
-    p.move(to: CGPoint(x: 1, y: 9))
-    p.addCurve(to: CGPoint(x: 10, y: 1), control1: CGPoint(x: -1, y: 3),
-               control2: CGPoint(x: 4, y: -1))
-    p.addLine(to: CGPoint(x: 31, y: 9))
-    p.addCurve(to: CGPoint(x: 31, y: 21), control1: CGPoint(x: 37, y: 11),
-               control2: CGPoint(x: 37, y: 19))
-    p.addLine(to: CGPoint(x: 24, y: 23))
-    p.addCurve(to: CGPoint(x: 22, y: 25), control1: CGPoint(x: 23, y: 23),
-               control2: CGPoint(x: 22, y: 24))
-    p.addLine(to: CGPoint(x: 20, y: 32))
-    p.addCurve(to: CGPoint(x: 8, y: 31), control1: CGPoint(x: 18, y: 38),
-               control2: CGPoint(x: 10, y: 38))
+    p.move(to: CGPoint(x: 4.5, y: 1))
+    p.addCurve(to: CGPoint(x: 1, y: 3.5), control1: CGPoint(x: 2.8, y: 0),
+               control2: CGPoint(x: 0.6, y: 1.6))
+    p.addLine(to: CGPoint(x: 3.5, y: 17))
+    p.addCurve(to: CGPoint(x: 8.3, y: 18.3), control1: CGPoint(x: 4, y: 19.6),
+               control2: CGPoint(x: 6.7, y: 20.2))
+    p.addQuadCurve(to: CGPoint(x: 11, y: 18), control: CGPoint(x: 10, y: 16))
+    p.addLine(to: CGPoint(x: 14, y: 22.4))
+    p.addQuadCurve(to: CGPoint(x: 17.2, y: 23), control: CGPoint(x: 15.3, y: 24.4))
+    p.addLine(to: CGPoint(x: 19, y: 21.8))
+    p.addQuadCurve(to: CGPoint(x: 19.6, y: 18.6), control: CGPoint(x: 21, y: 20.5))
+    p.addLine(to: CGPoint(x: 17.1, y: 15.2))
+    p.addQuadCurve(to: CGPoint(x: 18, y: 13.3), control: CGPoint(x: 16.2, y: 13.7))
+    p.addCurve(to: CGPoint(x: 18.2, y: 8.8), control1: CGPoint(x: 20.6, y: 12.9),
+               control2: CGPoint(x: 20.7, y: 10.1))
     p.closeSubpath()
-    return p.applying(CGAffineTransform(scaleX: rect.width / 36, y: rect.height / 36))
+    let height = 1.1 + 3.5 * openness
+    for x: CGFloat in [5.5, 10.7] {
+      let eye = CGRect(x: x - 1.55, y: 11.7 - height / 2, width: 3.1, height: height)
+      p.addEllipse(in: eye, transform: CGAffineTransform(rotationAngle: -0.17))
+    }
+    return p.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY)
+        .scaledBy(x: rect.width / 21, y: rect.height / 24))
   }
 }
 
@@ -89,40 +104,42 @@ private struct VoiceMark: View {
   @Environment(\.colorScheme) private var appearance
   let light: Double
   let turn: Double
+  let openness: CGFloat
+
   var body: some View {
     let pale = appearance == .light
+    let bloom = GlassBloom()
+    let base = pale ? [
+      Color(red: 0.83, green: 0.95, blue: 1),
+      Color(red: 0.64, green: 0.69, blue: 0.94)
+    ] : [
+      Color(red: 0.52, green: 0.75, blue: 0.85),
+      Color(red: 0.32, green: 0.32, blue: 0.61)
+    ]
     ZStack {
-      Petals()
-        .fill(LinearGradient(colors: pale ? [
-          Color(red: 0.78, green: 0.88, blue: 0.94),
-          Color(red: 0.55, green: 0.63, blue: 0.79)
-        ] : [Color(red: 0.34, green: 0.45, blue: 0.51),
-                                      Color(red: 0.11, green: 0.20, blue: 0.34)],
-                             startPoint: .top, endPoint: .bottom))
+      bloom.fill(LinearGradient(colors: base, startPoint: .topLeading, endPoint: .bottomTrailing))
         .overlay {
-          Petals().fill(RadialGradient(colors: [Color(red: 0.09, green: 0.36, blue: 0.82),
-                                               Color(red: 0.23, green: 0.63, blue: 0.85),
-                                               Color(red: 0.29, green: 0.73, blue: 0.86)],
-                                       center: UnitPoint(x: 0.53, y: 0.77),
-                                       startRadius: 2, endRadius: 43)).opacity(light)
+          bloom.fill(RadialGradient(colors: [Color(red: 0.30, green: 0.37, blue: 0.96),
+                                             Color(red: 0.25, green: 0.68, blue: 1),
+                                             Color(red: 0.50, green: 0.96, blue: 0.92)],
+                                    center: UnitPoint(x: 0.7, y: 0.85),
+                                    startRadius: 4, endRadius: 46)).opacity(light)
         }
         .overlay {
-          Petals().stroke(pale ? Color(red: 0.91, green: 0.97, blue: 1) : .white.opacity(0.38 + 0.12 * light),
-                            lineWidth: 8)
-            .blur(radius: 4.8).clipShape(Petals())
+          bloom.stroke(.white.opacity(pale ? 0.82 : 0.52), lineWidth: 8)
+            .blur(radius: 4).clipShape(bloom)
         }
         .overlay {
-          Petals().stroke(.white.opacity(pale ? 0.86 : 0.4), lineWidth: 1.3)
-            .blur(radius: 0.8).clipShape(Petals())
+          bloom.stroke(LinearGradient(colors: [.white, .white.opacity(0.24), .white.opacity(0.72)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing),
+                       lineWidth: 1.6).clipShape(bloom)
         }
-        .overlay { Petals().stroke(pale ? .white.opacity(0.88) : Color.black.opacity(0.60), lineWidth: 0.8) }
-        .background {
-          Petals().stroke(.black.opacity(pale ? 0.26 : 0.22), lineWidth: 1.2)
-        }
-        .rotationEffect(.degrees(turn + light * 3))
-        .shadow(color: .black.opacity(0.13), radius: 13, y: 3)
-      Pointer().fill(Color.black.opacity((pale ? 0.66 : 0.70) - light * 0.08)).frame(width: 18, height: 18)
-        .offset(x: 0.7, y: 0.4)
+        .overlay { bloom.stroke(.black.opacity(pale ? 0.13 : 0.42), lineWidth: 0.6) }
+        .rotationEffect(.degrees(turn + light * 4))
+        .shadow(color: .black.opacity(0.13), radius: 12, y: 3)
+      HushCursor(openness: openness)
+        .fill(Color(red: 0.07, green: 0.10, blue: 0.18), style: FillStyle(eoFill: true))
+        .frame(width: 22, height: 25).offset(x: 1, y: 1)
     }.frame(width: 56, height: 55)
   }
 }
@@ -139,14 +156,18 @@ struct VoiceArtwork: View {
     let t = min(1, max(0, elapsed / 0.30))
     return t * t * (3 - 2 * t)
   }
+  private var ink: Color {
+    Color(white: appearance == .light ? 0.14 : 0.94)
+  }
+
   private var glass: some View {
-    Capsule().fill(Color(white: appearance == .light ? 0.72 : 0.13))
-      .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.8))
+    Capsule().fill(Color(white: appearance == .light ? 0.95 : 0.13))
+      .overlay(Capsule().strokeBorder(ink.opacity(0.15), lineWidth: 0.8))
       .shadow(color: .black.opacity(0.13), radius: 9, y: 4)
   }
   private func label(_ phase: VoiceStatus.Phase) -> some View {
     Text(phase.rawValue).font(.system(size: 11, weight: .semibold))
-      .foregroundStyle(Color(white: appearance == .light ? 0.94 : 0.87)).fixedSize()
+      .foregroundStyle(ink).fixedSize()
   }
   private func caption(_ text: String) -> some View {
     Text(text).font(.system(size: 20, weight: .regular)).tracking(-0.21)
@@ -162,23 +183,26 @@ struct VoiceArtwork: View {
     let change = from.phase != to.phase
     let light = (from.bright ? 1 - mix : 0) + (to.bright ? mix : 0)
     let movement = sin(mix * .pi)
+    let resting = (from.phase == .paused ? 1 - mix : 0) + (to.phase == .paused ? mix : 0)
+    let blink = change && from.phase != .paused && to.phase == .working ? pow(movement, 6) : 0
     VStack(spacing: 0) {
       ZStack {
         glass.frame(width: width, height: 27)
         ZStack {
           if change && mix < 1 {
-            label(from.phase).offset(y: -5 * mix).opacity(1 - mix)
+            label(from.phase).offset(y: -14 * mix).opacity(1 - mix)
           }
-          label(to.phase).offset(y: change ? 5 * (1 - mix) : 0).opacity(change ? mix : 1)
-        }.offset(x: -9)
-        Circle().fill(.white)
-          .overlay(RoundedRectangle(cornerRadius: 1.4).fill(Color(white: appearance == .light ? 0.71 : 0.13))
+          label(to.phase).offset(y: change ? 14 * (1 - mix) : 0).opacity(change ? mix : 1)
+        }.frame(height: 21).clipped().offset(x: -9)
+        Circle().fill(ink)
+          .overlay(RoundedRectangle(cornerRadius: 1.4).fill(Color(white: appearance == .light ? 0.96 : 0.13))
             .frame(width: 6, height: 6))
           .frame(width: 16, height: 16).offset(x: width / 2 - 14.5)
       }.position(x: Self.size.width / 2, y: Self.pillY)
     }
     .overlay(alignment: .top) {
-      VoiceMark(light: light, turn: movement * 3 * (to.bright ? 1 : -1))
+      VoiceMark(light: light, turn: movement * 5 * (to.bright ? 1 : -1),
+                openness: (1 - resting) * (1 - blink))
         .scaleEffect(1 + 0.035 * movement).offset(y: 32.5)
     }
     .overlay(alignment: .top) {
@@ -187,7 +211,7 @@ struct VoiceArtwork: View {
           Image(systemName: "wifi.exclamationmark").opacity(0.65)
           Text("Slow connection")
         }.font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(Color(white: 0.85)).frame(width: 126, height: 27)
+          .foregroundStyle(ink).frame(width: 126, height: 27)
           .background(glass).opacity(from.slowConnection ? 1 : mix).offset(y: 115.5)
       }
     }
