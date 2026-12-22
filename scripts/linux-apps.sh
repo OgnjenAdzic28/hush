@@ -150,9 +150,7 @@ check_correct_note() {
 }
 
 # One session keeps the source value across apps without the system clipboard.
-check_transfer() (
-  export HUSH_SESSION="delivery-$$"
-  trap 'h end-session' EXIT
+check_transfer() {
   h act Mousepad "key ctrl+a" "type Order 4912" &&
     shows Mousepad 'Order 4912' 10 &&
     ref=$(grep -m1 -oE '\bt[0-9]+ (textarea|textfield|document)' "$out/last.txt" | cut -d' ' -f1) &&
@@ -160,7 +158,7 @@ check_transfer() (
     h act FeatherPad "key ctrl+a" 'type "Received {order}"' &&
     shows FeatherPad 'Received Order 4912' 10 &&
     shows Mousepad 'Order 4912' 10
-)
+}
 
 check_booking() {
   local page="$out/booking.html"
@@ -186,6 +184,8 @@ HTML
     shows "Google Chrome" 'heading "Booked for Maya"' 10
 }
 
+# Keep the same window leases from initial typing through the later edits.
+export HUSH_SESSION="desktop-$$"
 for app in "$@"; do
   run "$app"
 done
@@ -199,6 +199,7 @@ if h apps | grep -q "front"; then
   echo "FAIL an app on Hush's display is listed as the front app"
   failed+=(front)
 fi
+h end-session
 pkill -x hush || true
 
 if ((${#failed[@]})); then

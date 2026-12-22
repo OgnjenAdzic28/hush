@@ -138,9 +138,8 @@ pub(crate) enum Typed {
     Done,
     /// No ref given, and nothing editable has focus.
     NoTarget,
-    /// The app said yes but its text didn't change (Firefox's address bar
-    /// does this); `focused` when the field had the keyboard focus, so key
-    /// presses would land in it.
+    /// Direct insertion was unsafe or ignored by the app. A focused
+    /// field can still receive keystrokes on the private display.
     Ignored {
         focused: bool,
     },
@@ -170,9 +169,17 @@ pub(crate) async fn type_text(
     // At the caret only where the user would type: in the focused field.
     // An unfocused field's caret sits at 0, and text typed into a field by
     // ref is meant to go after what is there.
-    let caret = match focused {
-        true => bus.caret(&target).await.ok().flatten(),
-        false => None,
+    let caret = if focused {
+        let (caret, selections) =
+            futures_util::join!(bus.caret(&target), bus.selection_count(&target));
+        // InsertText leaves the selected range intact. Let the editor
+        // replace it via keyboard input on Hush's private display only.
+        if selections.is_ok_and(|n| n > 0) {
+            return Ok(Typed::Ignored { focused });
+        }
+        caret.ok().flatten()
+    } else {
+        None
     };
     match bus
         .insert_text(&target, caret.unwrap_or(count), text)
