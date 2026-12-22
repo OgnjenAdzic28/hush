@@ -82,12 +82,20 @@ final class Channel {
 
 @MainActor
 final class Desk: ObservableObject {
-  @Published var jobs: [Job] = []
+  let overlay = VoiceOverlay()
+  @Published var jobs: [Job] = [] {
+    didSet { overlay.updateJobs(self, previous: oldValue) }
+  }
+  @AppStorage("voiceCaptions") var captions = false {
+    didSet { overlay.refresh(self) }
+  }
   @Published var line = ""
   @Published var info = ""
   @Published var ready = false
   @Published var listening = false
-  @Published var draft = ""
+  @Published var draft = "" {
+    didSet { overlay.refresh(self) }
+  }
   @Published var requireWake = true
   @Published var context = false
   @Published var conversation = false
@@ -202,6 +210,7 @@ final class Desk: ObservableObject {
     runner?.send(text)
   }
   func mute() {
+    overlay.hide()
     epoch += 1
     draft = ""
     if mic != nil { send("/withdraw") }
@@ -230,6 +239,7 @@ final class Desk: ObservableObject {
     let requireWake = self.requireWake
     let early = agent == "On this Mac" && allowed.count == 1
     micBusy = true
+    overlay.show(self)
     info = "Loading local speech recognition…"
     do {
       mic = try Channel(
@@ -244,6 +254,7 @@ final class Desk: ObservableObject {
           if update.listening == true {
             self.listening = true
             self.micBusy = false
+            self.overlay.refresh(self)
             self.info = requireWake ? "Listening for “" + phrase + "”" : "Listening without a wake word"
           }
           if let error = update.error { self.info = error }
@@ -275,6 +286,7 @@ final class Desk: ObservableObject {
         })
     } catch {
       micBusy = false
+      overlay.hide()
       info = error.localizedDescription
     }
   }
@@ -327,6 +339,7 @@ struct DeskView: View {
           NSApp.terminate(nil)
         }
       }
+      Toggle("Show transcripts and task replies on screen", isOn: $desk.captions)
       if !desk.ready {
         Picker("Agent", selection: $desk.agent) {
           ForEach(
@@ -455,6 +468,7 @@ struct DeskView: View {
   }
 }
 
+#if !VOICE_OVERLAY_TEST
 @main struct HushVoice: App {
   @StateObject private var desk = Desk()
   var body: some Scene {
@@ -463,3 +477,4 @@ struct DeskView: View {
     }.menuBarExtraStyle(.window)
   }
 }
+#endif

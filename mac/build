@@ -10,14 +10,16 @@ cp mac/install voice/requirements.txt "$stage/"
 cp voice/hush_voice/*.py "$stage/hush_voice/"
 
 compile() {
+    local binary=$1
+    shift
     if [[ ${package:-} ]]; then
         for arch in arm64 x86_64; do
-            scripts/quiet swiftc -target "$arch-apple-macosx15.0" -parse-as-library "$1" -o "$work/$arch"
+            scripts/quiet swiftc -target "$arch-apple-macosx15.0" -parse-as-library "$@" -o "$work/$arch"
         done
-        lipo -create "$work/arm64" "$work/x86_64" -output "$stage/bin/$2"
-        codesign --force --sign - "$stage/bin/$2"
+        lipo -create "$work/arm64" "$work/x86_64" -output "$stage/bin/$binary"
+        codesign --force --sign - "$stage/bin/$binary"
     else
-        scripts/quiet swiftc -parse-as-library "$1" -o "$stage/bin/$2"
+        scripts/quiet swiftc -parse-as-library "$@" -o "$stage/bin/$binary"
     fi
 }
 
@@ -30,9 +32,9 @@ else
     target=$(scripts/quiet sh -c 'echo "$CARGO_TARGET_DIR"')
     cp "$target/debug/hush" "$stage/bin/hush"
 fi
-compile mac/HushVoice.swift HushVoice
-compile mac/LocalPlanner.swift local-planner
-compile mac/Conversation.swift local-reply
+compile HushVoice mac/HushVoice.swift mac/VoiceOverlay.swift
+compile local-planner mac/LocalPlanner.swift
+compile local-reply mac/Conversation.swift
 
 if [[ $package ]]; then
     for binary in "$stage"/bin/*; do
