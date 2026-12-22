@@ -110,9 +110,6 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
         remaining: &mut usize,
     ) -> HashMap<Ref, String> {
         let mut expanded = HashMap::new();
-        if *remaining == 0 {
-            return expanded;
-        }
         let mut clipped = lines
             .iter()
             .filter(|line| {
@@ -123,17 +120,23 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
         if clipped.peek().is_none() {
             return expanded;
         }
-        let full = self.readable_lines(options);
+        let full = (*remaining > 0).then(|| self.readable_lines(options));
         for line in clipped {
-            if let Some(long) = full.get(&line.r)
-                && (long.head != line.head || long.tail != line.tail)
-            {
-                let text = long.render();
+            if let Some(long) = full.as_ref().and_then(|all| all.get(&line.r)) {
+                if long.head == line.head && long.tail == line.tail {
+                    continue;
+                }
+                let text = format!("{}{}\n", long.head, long.tail);
                 if text.len() <= *remaining {
                     *remaining -= text.len();
                     expanded.insert(line.r, text);
+                    continue;
                 }
             }
+            expanded.insert(
+                line.r,
+                format!("{}{} [reading limit]\n", line.head, line.tail),
+            );
         }
         expanded
     }

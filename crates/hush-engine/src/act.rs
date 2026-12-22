@@ -783,7 +783,9 @@ impl<P: Platform> Engine<P> {
                     if let Some(long) = reading.get(&line.r) {
                         replaced.push_str(long);
                     } else {
-                        replaced.push_str(&line.render());
+                        // Refs and coordinates belong to a past view. An
+                        // agent could take them for the current click target.
+                        let _ = writeln!(replaced, "{}{}", line.head, line.tail);
                     }
                 }
                 if gone.len() > STEP_LINES {
@@ -792,6 +794,7 @@ impl<P: Platform> Engine<P> {
             }
         }
         if !replaced.is_empty() {
+            out.push_str("# Previous views (no longer active)\n");
             out.push_str(&replaced);
             out.push_str("# at the end:\n");
         }

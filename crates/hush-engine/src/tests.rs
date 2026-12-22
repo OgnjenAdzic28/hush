@@ -694,6 +694,11 @@ fn a_batch_reads_the_end_of_a_document_before_navigating_away() {
         .act("Editor", None, &steps(&["key down", "key up"]))
         .unwrap();
     assert_eq!(report.matches("read to the end").count(), 1, "{report}");
+    let past = report.split_once("# at the end:").unwrap().0;
+    assert!(
+        past.lines().any(|l| l.starts_with("text \"A long document")),
+        "{past}"
+    );
 }
 
 #[test]
@@ -709,6 +714,8 @@ fn a_value_a_later_step_replaces_is_still_reported() {
         .expect(&report);
     let end = report.find("# at the end:").expect(&report);
     assert!(step_one < end, "{report}");
+    assert!(!report[..end].contains("t1 field"), "{report}");
+    assert!(report[end..].contains("t1 field"), "{report}");
     assert!(report[step_one..end].contains("\"ab\""), "{report}");
     assert!(report[end..].contains("\"abcd\""), "{report}");
 }
