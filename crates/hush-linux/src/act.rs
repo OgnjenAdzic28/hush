@@ -58,6 +58,10 @@ pub(crate) async fn perform(
         Op::Type { text, into } => match type_text(bus, window, into, text).await? {
             Typed::Done => Ok(()),
             Typed::NoTarget => Err(Error::Unsupported(NO_TARGET.into())),
+            Typed::Selection => Err(Error::Unsupported(
+                "can't replace selected text on your display. Use set to replace the whole field"
+                    .into(),
+            )),
             Typed::Ignored { .. } => Err(Error::Failed(IGNORED.into())),
         },
         Op::Menu(path) => menu(bus, window, path).await,
@@ -138,7 +142,9 @@ pub(crate) enum Typed {
     Done,
     /// No ref given, and nothing editable has focus.
     NoTarget,
-    /// Direct insertion was unsafe or ignored by the app. A focused
+    /// Keyboard input must replace the active selection.
+    Selection,
+    /// Direct insertion was ignored by the app. A focused
     /// field can still receive keystrokes on the private display.
     Ignored {
         focused: bool,
@@ -175,7 +181,7 @@ pub(crate) async fn type_text(
         // InsertText leaves the selected range intact. Let the editor
         // replace it via keyboard input on Hush's private display only.
         if selections.is_ok_and(|n| n > 0) {
-            return Ok(Typed::Ignored { focused });
+            return Ok(Typed::Selection);
         }
         caret.ok().flatten()
     } else {

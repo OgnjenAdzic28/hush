@@ -267,7 +267,7 @@ impl Platform for LinuxPlatform {
             Op::Type { text, into } if in_lane => {
                 match block_on(act::type_text(&bus, &element, into, text))? {
                     Typed::Done => Ok(()),
-                    Typed::NoTarget | Typed::Ignored { focused: true } => {
+                    Typed::NoTarget | Typed::Selection | Typed::Ignored { focused: true } => {
                         self.send(window, |input| input.text(text))
                     }
                     Typed::Ignored { focused: false } => {
