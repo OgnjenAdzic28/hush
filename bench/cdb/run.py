@@ -8,6 +8,7 @@ pass and changes only what would disturb a person at the machine:
 - Same: the bench's BenchLab app, task briefs, seeds, checkers, system prompt, background
   paragraph (minus the simulated window's title), `claude -p` flags, 360 s and 45 turns.
 - A gpt-* model uses a signed-in Codex app server (Python 3.11+ and codex on PATH).
+  The Hush Voice connection pins Codex to low reasoning effort. Claude uses its CLI default.
   Codex can make many calls in a single turn. This arm caps tool calls, including resource
   discovery, at the task turn limit. Its counts are not directly comparable to Claude turns.
   The optional arm uses the same task, prompt, timer and evaluator as Claude. Missing cost
@@ -643,6 +644,7 @@ def trial(args, task: str, run_index: int, bench: Path, out: Path) -> dict | Non
         "run": run_index,
         "seed": seed,
         "model": args.model,
+        "reasoning_effort": "low" if args.model.startswith("gpt-") else "CLI default",
         "turn_unit": "tool calls" if args.model.startswith("gpt-") else "Claude turns",
         **scored,
         # While the agent works, as Bench v2 scores it (its apps open in sight, before the
