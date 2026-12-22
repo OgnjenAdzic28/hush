@@ -3,7 +3,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use super::{Read, Seen, SeenTable};
+use super::{Disclosure, Read, Seen, SeenTable};
 use crate::glyphs::Atlas;
 use crate::model::{Rect, Role};
 use crate::pixels::{self, Gray, Span};
@@ -232,7 +232,10 @@ pub fn elements(read: &Read) -> Vec<Element> {
             id: label.id(),
             role: Role::Seen,
             name: label.text.clone(),
-            value: None,
+            value: read.disclosures.get(&label.id()).map(|arrow| match arrow {
+                Disclosure::Collapsed => "collapsed tree row".into(),
+                Disclosure::Expanded => "expanded tree row".into(),
+            }),
             frame: label.frame,
             parent: None,
             checked: None,
@@ -306,6 +309,7 @@ mod tests {
         };
         let read = Read {
             boxes: vec![],
+            disclosures: Default::default(),
             labels: vec![],
             tables: vec![SeenTable {
                 frame: Rect {
