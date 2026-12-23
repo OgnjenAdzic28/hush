@@ -195,10 +195,6 @@ function Windows({ clock, notes, mail }: { clock: Clock; notes: Status; mail: St
   )
 }
 
-const enter = cubicBezier(0.22, 1, 0.36, 1)
-const exit = cubicBezier(0.64, 0, 0.78, 0)
-const glide = cubicBezier(0.65, 0, 0.35, 1)
-
 const firstTask = scenes[0].start + speechLength
 const resume = scenes[3].start + speechLength
 
@@ -215,12 +211,16 @@ function spinSpeed(t: number) {
   return from + (90 - from) * smooth(age / 0.34) - 75 * smooth((age - speechLength) / 0.7)
 }
 
-function Word({ clock, start, end, word }: { clock: Clock; start: number; end: number; word: string }) {
-  const progress = useTransform(clock, [start, start + 0.56, end - 0.48, end], [-1, 0, 0, 1], { ease: [enter, enter, exit] })
-  const opacity = useTransform(progress, v => 1 - Math.abs(v))
-  const y = useTransform(progress, [-1, 0, 1], ['0.5em', '0em', '-0.7em'])
-  const filter = useTransform(progress, v => v === 0 ? 'none' : `blur(${Math.abs(v) * (v < 0 ? 0.3 : 0.4)}em)`)
-  return <motion.span className="inline-block" style={{ opacity, y, filter }}>{word}</motion.span>
+function Word({ clock, start, word }: { clock: Clock; start: number; word: string }) {
+  // A fractional track grows to the word's own width, including its leading space.
+  const progress = useTransform(clock, [start, start + 0.16], [0, 1], { ease: easeOut })
+  const columns = useTransform(progress, value => `${value}fr`)
+  const opacity = useTransform(progress, [0.45, 1], [0, 1])
+  return (
+    <motion.span className="inline-grid" style={{ gridTemplateColumns: columns, opacity }}>
+      <span className="min-w-0 whitespace-pre">{word}</span>
+    </motion.span>
+  )
 }
 
 function Overlay({ clock, turn, scene, finished, reduce }: {
@@ -236,17 +236,15 @@ function Overlay({ clock, turn, scene, finished, reduce }: {
   const working = useTransform(() => transition(firstTask) - resting.get() - transition(notesDone))
   const light = useTransform(() => transition(0) - transition(mailDone) + transition(scenes[3].start) - transition(notesDone))
   const blink = useTransform(() => Math.sin(transition(firstTask) * Math.PI) ** 6)
-  const width = useTransform(clock, [start, start + 0.72, end - 0.3, end], ['73%', '86%', '86%', '73%'], { ease: glide })
+  const opacity = useTransform(clock, [start, start + 0.15, end - 0.16, end], [0, 1, 1, 0])
   return (
     <div className="absolute inset-x-0 top-[2.4cqw]">
       <VoiceIndicator turn={turn} light={light} working={working} resting={resting} blink={blink} />
-      <motion.div style={{ width: reduce ? '86%' : width }}
-        className="mx-auto mt-[2.4cqw] flex h-[8.8cqw] items-center justify-center overflow-hidden rounded-[4cqw] bg-black text-[3.85cqw] tracking-[-.015em] text-white shadow-lg">
-        <span key={text} className="flex shrink-0 gap-[.95cqw] whitespace-nowrap">
-          {reduce ? text : words.map((word, i) => (
-            <Word key={i} clock={clock} start={start + i * 0.085} end={end - (words.length - 1 - i) * 0.024} word={word} />
-          ))}
-        </span>
+      <motion.div style={{ opacity: reduce ? 1 : opacity }}
+        className="mx-auto mt-[2.4cqw] flex w-fit max-w-[96%] flex-wrap justify-center rounded-[4cqw] bg-black px-[.7em] py-[.36em] text-[3.85cqw] leading-[1.18] tracking-[-.015em] text-white shadow-lg">
+        {reduce || finished ? text : words.map((word, i) => (
+          <Word key={`${scene}-${i}`} clock={clock} start={start + i * speechLength / words.length} word={i ? ' ' + word : word} />
+        ))}
       </motion.div>
     </div>
   )
