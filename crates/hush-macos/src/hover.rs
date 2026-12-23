@@ -1,10 +1,14 @@
 //! AppKit registers the view for mouse moves on entry to its window's
 //! structural tracking region. The view's own tracking number won't do.
+mod store;
+
+use dispatch2::{DispatchQueue, DispatchQueueGlobalPriority, GlobalQueueIdentifier};
 use std::cell::Cell;
+use std::fs::File;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use hush_core::AppInfo;
 
@@ -45,39 +49,78 @@ fn measure() -> Option<Marker> {
     })
 }
 
-struct Launch {
+const LIMIT: Duration = Duration::from_secs(10);
+
+pub(crate) struct Launch {
+    _lock: File,
     path: PathBuf,
     start: Instant,
+    sampled: SystemTime,
     before: Marker,
 }
 
 // Engine::open lists windows on the launching request's thread. Concurrent
 // opens must never consume each other's measurements.
+type Claim = Arc<Mutex<Option<Launch>>>;
 thread_local! {
-    static OPEN: Cell<Option<Launch>> = const {Cell::new(None)};
+    static OPEN: Cell<Option<Claim>> = const { Cell::new(None) };
 }
-static REGIONS: Mutex<Vec<(i32, u32, u64)>> = Mutex::new(Vec::new());
 
 fn path(app: &AppInfo) -> Option<PathBuf> {
     std::fs::canonicalize(app.path.as_ref()?).ok()
 }
 
-pub(crate) fn starting(app: &AppInfo) {
+pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
     OPEN.set(None);
-    if !crate::serves_main_thread() || private::macos_major() != 27 {
-        return;
+    if private::macos_major() != 27 {
+        return None;
     }
+    let path = path(app)?;
+    let lock = store::launch_lock(LIMIT)?;
     // A new display creates its own windows. Wait for it before sampling.
-    if let Some(path) = path(app)
-        && lane::bounds().is_ok()
-        && let Some(before) = baseline()
-    {
-        OPEN.set(Some(Launch {
-            path,
-            start: Instant::now(),
-            before,
-        }));
+    // A one-shot CLI observes the launch without setting up a display.
+    if crate::serves_main_thread() {
+        lane::bounds().ok()?;
     }
+    let before = baseline()?;
+    Some(Launch {
+        _lock: lock,
+        path,
+        start: Instant::now(),
+        sampled: SystemTime::now(),
+        before,
+    })
+}
+
+impl Launch {
+    // An app may never create a window. Release the lock at the deadline
+    // even if the request thread is kept alive for another command.
+    pub(crate) fn await_window(self) {
+        let Ok(deadline) = LIMIT.saturating_sub(self.start.elapsed()).try_into() else {
+            return;
+        };
+        let claim = Arc::new(Mutex::new(Some(self)));
+        let weak = Arc::downgrade(&claim);
+        let queue = DispatchQueue::global_queue(GlobalQueueIdentifier::Priority(
+            DispatchQueueGlobalPriority::Default,
+        ));
+        if queue
+            .after(deadline, move || {
+                if let Some(pending) = weak.upgrade()
+                    && let Ok(mut guard) = pending.lock()
+                {
+                    guard.take();
+                }
+            })
+            .is_ok()
+        {
+            OPEN.set(Some(claim));
+        }
+    }
+}
+
+fn claim_launch() -> Option<Launch> {
+    OPEN.take()?.lock().ok()?.take()
 }
 
 // A fresh WindowServer connection reserves this many IDs on first use.
@@ -125,12 +168,12 @@ fn first_region(before: Marker, window: u32, after: Marker) -> Option<u64> {
 }
 
 pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
-    let Some(launch) = OPEN.take() else { return };
+    let Some(launch) = claim_launch() else { return };
     let Some(window) = single.and_then(|id| u32::try_from(id).ok()) else {
         return;
     };
     if pid <= 0
-        || launch.start.elapsed() > Duration::from_secs(10)
+        || launch.start.elapsed() > LIMIT
         || path(app).as_ref() != Some(&launch.path)
         || launch.before.window.checked_add(1) != Some(window)
     {
@@ -138,30 +181,25 @@ pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
     }
     if let Some(after) = measure()
         && let Some(region) = first_region(launch.before, window, after)
-        && workspace::is_agents(pid)
-        && let Ok(mut known) = REGIONS.lock()
+        && (!crate::serves_main_thread() || workspace::is_agents(pid))
+        && !app.frontmost
+        && private::front_pid().is_some_and(|front| front != pid)
     {
-        known.retain(|&(owner, _, _)| owner != pid);
-        known.push((pid, window, region));
+        store::remember(pid, window, region, launch.sampled);
     }
 }
 
 pub(crate) fn forget(pid: i32) {
-    if let Ok(mut known) = REGIONS.lock() {
-        known.retain(|&(owner, _, _)| owner != pid);
-    }
+    store::forget(pid);
 }
 
 pub(crate) fn region(pid: i32, window: u32) -> Option<u64> {
-    if !workspace::is_agents(pid) {
+    // Sharing an observed route never transfers ownership of the app. The
+    // sender checks the current front process and held buttons again.
+    if private::macos_major() != 27 || private::front_pid().is_none_or(|front| front == pid) {
         return None;
     }
-    REGIONS
-        .lock()
-        .ok()?
-        .iter()
-        .find(|&&(p, w, _)| p == pid && w == window)
-        .map(|entry| entry.2)
+    store::region(pid, window)
 }
 
 #[cfg(test)]

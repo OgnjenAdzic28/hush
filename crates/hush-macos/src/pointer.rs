@@ -208,26 +208,15 @@ pub(crate) fn prime(target: &Target, source: Option<&CGEventSource>) -> Result<(
     Ok(())
 }
 
-pub(crate) fn enter_hover(
-    target: &Target,
-    at: (f64, f64),
-    region: u64,
-) -> Result<Option<private::HoverExit>> {
-    if private::front_pid().is_none_or(|pid| pid == target.pid)
-        || [
+fn can_cross(target: &Target) -> bool {
+    private::front_pid().is_some_and(|pid| pid != target.pid)
+        && ![
             CGMouseButton::Left,
             CGMouseButton::Right,
             CGMouseButton::Center,
         ]
         .into_iter()
         .any(|button| CGEventSource::button_state(CGEventSourceStateID::HIDSystemState, button))
-    {
-        return Ok(None);
-    }
-    private::enter_hover(target.pid, region, screen(target, at), |event| {
-        stamp(target, event, at)
-    })
-    .map(Some)
 }
 
 /// One pointer event of a timeline at a window point.
@@ -237,6 +226,7 @@ pub(crate) fn post_motion(
     motion: Motion,
     button: Button,
     at: (f64, f64),
+    hover: Option<u64>,
 ) -> Result<()> {
     let (button_number, mouse_button) = match button {
         Button::Left => (0, CGMouseButton::Left),
@@ -266,6 +256,13 @@ pub(crate) fn post_motion(
         let event = CGEvent::new_mouse_event(source, kind, screen(target, at), mouse_button)
             .ok_or_else(|| Error::Failed("couldn't create a hover event".into()))?;
         stamp(target, &event, at)?;
+        if let Some(tag) = hover
+            && can_cross(target)
+        {
+            return private::post_hover(target.pid, tag, screen(target, at), &event, |e| {
+                stamp(target, e, at)
+            });
+        }
         return private::post_to_pid(target.pid, &event);
     }
     post(
