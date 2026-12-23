@@ -20,9 +20,17 @@ struct Marker {
 }
 
 fn measure() -> Option<Marker> {
+    sample(None)
+}
+
+fn sample(wait_for: Option<u32>) -> Option<Marker> {
     // Each measurement needs a connection with no prior tracking regions.
-    let mut child = Command::new(lane::program()?)
-        .arg("hover-marker")
+    let mut command = Command::new(lane::program()?);
+    command.arg("hover-marker");
+    if let Some(id) = wait_for {
+        command.arg(id.to_string());
+    }
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -63,6 +71,7 @@ pub(crate) struct Launch {
     sampled: SystemTime,
     before: Marker,
     middle: Option<Marker>,
+    closing: Option<Marker>,
 }
 
 // Engine::open lists windows on the launching request's thread. Concurrent
@@ -108,6 +117,7 @@ pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
         sampled: SystemTime::now(),
         before,
         middle: None,
+        closing: None,
     })
 }
 
@@ -117,6 +127,15 @@ impl Launch {
         // Sample here too so we need a quiet interval only around the
         // window, not throughout launch and Accessibility discovery.
         self.middle = measure();
+        // When no window appeared yet, start the closing helper now.
+        // Waiting until after AX inspection left time for another app to
+        // reserve a block of tracking IDs and invalidate both samples.
+        if let Some(middle) = &self.middle
+            && self.before.window.checked_add(1) == Some(middle.window)
+            && let Some(next) = middle.window.checked_add(1)
+        {
+            self.closing = sample(Some(next));
+        }
         OPEN.set(Some(self));
     }
 }
@@ -202,7 +221,7 @@ pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
             middle,
             window,
             |id| crate::server::owner(id).is_some_and(|other| other > 0 && other != pid),
-            measure,
+            || launch.closing.or_else(measure),
         )
         && (!crate::serves_main_thread() || workspace::is_agents(pid))
         && !app.frontmost
