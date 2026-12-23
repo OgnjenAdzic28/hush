@@ -62,6 +62,7 @@ pub(crate) struct Launch {
     start: Instant,
     sampled: SystemTime,
     before: Marker,
+    middle: Option<Marker>,
 }
 
 // Engine::open lists windows on the launching request's thread. Concurrent
@@ -106,11 +107,16 @@ pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
         start: Instant::now(),
         sampled: SystemTime::now(),
         before,
+        middle: None,
     })
 }
 
 impl Launch {
-    pub(crate) fn await_window(self) {
+    pub(crate) fn await_window(mut self) {
+        // Launch Services can return either side of the first window.
+        // Sample here too so we need a quiet interval only around the
+        // window, not throughout launch and Accessibility discovery.
+        self.middle = measure();
         OPEN.set(Some(self));
     }
 }
@@ -159,20 +165,45 @@ fn first_region(before: Marker, window: u32, after: Marker) -> Option<u64> {
     before.region.checked_add(BLOCK)
 }
 
+fn around_window(
+    before: Marker,
+    middle: Marker,
+    window: u32,
+    other_app: impl Fn(u32) -> bool,
+    after: impl FnOnce() -> Option<Marker>,
+) -> Option<u64> {
+    if middle.window > window {
+        return first_region(before, window, middle);
+    }
+    // Rebase only when no earlier window could belong to the target and
+    // no other connection took a block. Bound lookups on a busy desktop.
+    let first = before.window.checked_add(1)?;
+    if middle.window.checked_add(1)? != window
+        || middle.window.checked_sub(first)? > 8
+        || !(BLOCK..2 * BLOCK).contains(&middle.region.checked_sub(before.region)?)
+        || !(first..middle.window).all(other_app)
+    {
+        return None;
+    }
+    first_region(middle, window, after()?)
+}
+
 pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
     let Some(launch) = OPEN.take() else { return };
     let Some(window) = single.and_then(|id| u32::try_from(id).ok()) else {
         return;
     };
-    if pid <= 0
-        || launch.start.elapsed() > LIMIT
-        || path(app).as_ref() != Some(&launch.path)
-        || launch.before.window.checked_add(1) != Some(window)
-    {
+    if pid <= 0 || launch.start.elapsed() > LIMIT || path(app).as_ref() != Some(&launch.path) {
         return;
     }
-    if let Some(after) = measure()
-        && let Some(region) = first_region(launch.before, window, after)
+    if let Some(middle) = launch.middle
+        && let Some(region) = around_window(
+            launch.before,
+            middle,
+            window,
+            |id| crate::server::owner(id).is_some_and(|other| other > 0 && other != pid),
+            measure,
+        )
         && (!crate::serves_main_thread() || workspace::is_agents(pid))
         && !app.frontmost
         && private::front_pid().is_some_and(|front| front != pid)
@@ -200,6 +231,50 @@ mod tests {
 
     fn marker(window: u32, region: u64) -> Marker {
         Marker { window, region }
+    }
+
+    #[test]
+    fn measure_the_interval_containing_the_window() {
+        let early = around_window(
+            marker(4, 100),
+            marker(6, 2101),
+            5,
+            |_| panic!("unexpected lookup"),
+            || panic!("already measured"),
+        );
+        assert_eq!(early, Some(1100));
+        let late = around_window(
+            marker(4, 100),
+            marker(5, 1114),
+            6,
+            |_| panic!("adjacent"),
+            || Some(marker(7, 3115)),
+        );
+        assert_eq!(late, Some(2114));
+    }
+
+    #[test]
+    fn only_skip_confirmed_foreign_windows_before_the_new_marker() {
+        let check = |middle, other| {
+            around_window(marker(7, 100), marker(10, middle), 11, other, || {
+                Some(marker(12, middle + 2001))
+            })
+        };
+        let foreign: fn(u32) -> bool = |id| (8..=9).contains(&id);
+        assert_eq!(check(1100, foreign), Some(2100));
+        assert_eq!(check(1100, |id| id == 8), None);
+        assert_eq!(check(2100, foreign), None);
+        assert_eq!(check(1099, foreign), None);
+        assert_eq!(
+            around_window(
+                marker(7, 100),
+                marker(8, 1100),
+                10,
+                |_| true,
+                || Some(marker(11, 3101))
+            ),
+            None
+        );
     }
 
     #[test]

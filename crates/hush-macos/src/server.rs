@@ -53,6 +53,24 @@ pub(crate) fn windows(which: Which) -> Vec<ServerWindow> {
     list(which, |layer| layer == 0.0)
 }
 
+/// Query one ID, including panels outside the normal window layer.
+pub(crate) fn owner(id: u32) -> Option<i32> {
+    let list = CGWindowListCopyWindowInfo(CGWindowListOption::OptionIncludingWindow, id)?;
+    // SAFETY: CGWindowListCopyWindowInfo returns dictionaries with CFString keys.
+    let list: CFRetained<CFArray<CFDictionary<CFString, CFType>>> =
+        unsafe { CFRetained::cast_unchecked(list) };
+    let window = list.iter().next()?;
+    // SAFETY: these keys are CoreGraphics constants.
+    let (number, pid) = unsafe { (kCGWindowNumber, kCGWindowOwnerPID) };
+    if window.get(number).and_then(|n| cf::number(&n))? != f64::from(id) {
+        return None;
+    }
+    window
+        .get(pid)
+        .and_then(|n| cf::number(&n))
+        .map(|n| n as i32)
+}
+
 /// The app whose window is frontmost at `(x, y)` (global, top-left origin),
 /// counting the Dock's (layer 20) along with normal windows.
 pub(crate) fn owner_at(x: f64, y: f64) -> Option<i32> {
