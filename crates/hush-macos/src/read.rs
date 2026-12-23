@@ -207,7 +207,12 @@ fn tree(
         let buttons = nodes
             .iter()
             .enumerate()
-            .filter(|(i, n)| *i != index && n.role == Role::Button)
+            .filter(|(i, n)| {
+                *i != index
+                    && n.role == Role::Button
+                    && !n.states.has(States::OFFSCREEN)
+                    && (n.states.has(States::SCROLLED) || !n.frame.is_some_and(|f| f.is_empty()))
+            })
             .map(|(_, n)| n.name.as_str());
         if let Some(label) = window_label(&nodes[index].name, buttons) {
             nodes[index].name = label;
@@ -246,7 +251,12 @@ fn name<'a>(role: Role, get: &impl Fn(A) -> Option<&'a CFType>, subrole: Option<
 fn window_label<'a>(label: &str, mut others: impl Iterator<Item = &'a str>) -> Option<String> {
     let lower = label.to_lowercase();
     others
-        .any(|other| other.to_lowercase().split_whitespace().any(|w| w == lower))
+        .any(|other| {
+            other
+                .to_lowercase()
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|w| w == lower)
+        })
         .then(|| format!("{label} window"))
 }
 
@@ -341,6 +351,7 @@ mod tests {
     fn close_needs_a_choice_when_a_preview_and_the_window_can_both_close() {
         let title = name(Role::Button, &|_| None, Some("AXCloseButton"));
         assert_eq!(window_label(&title, ["Save", "Cancel"].into_iter()), None);
+        assert!(window_label(&title, ["Close…"].into_iter()).is_some());
         let title = window_label(&title, ["Close preview"].into_iter()).unwrap();
         assert_eq!(title, "close window");
         let lines = ["Close preview", &title].map(|label| Line {
