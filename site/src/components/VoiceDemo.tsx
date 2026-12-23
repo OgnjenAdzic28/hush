@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cubicBezier, motion, useInView, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
+import { VoiceIndicator } from './VoiceIndicator'
 import { ARROW } from './desk/kit'
 import { easeOut as curve } from './ui'
 
@@ -10,6 +11,7 @@ const scenes = [
   { start: 6.6, label: 'Pause task one', phrase: 'Let’s pause the first task for a sec.', notes: 'Paused', mail: 'Reading' },
   { start: 10, label: 'Resume task one', phrase: 'Okay, finish checking my notes.', notes: 'Reading', mail: 'Done' },
 ] as const
+const speechLength = 1.35
 const duration = 16
 const mailDone = 8.6
 const notesDone = 12.8
@@ -24,13 +26,14 @@ function useDemoClock() {
   const reduce = !!useReducedMotion()
   const [paused, setPaused] = useState(false)
   const clock = useMotionValue(reduce ? duration : 0)
+  const turn = useMotionValue(0)
   const [scene, setScene] = useState(reduce ? scenes.length - 1 : 0)
   const [command, setCommand] = useState(reduce ? scenes.length - 1 : -1)
   const [finished, setFinished] = useState(reduce)
   const [mailFound, setMailFound] = useState(reduce)
   useMotionValueEvent(clock, 'change', t => {
     const next = scenes.findLastIndex(s => s.start <= t)
-    const spoken = scenes.findLastIndex(s => s.start + 1.35 <= t)
+    const spoken = scenes.findLastIndex(s => s.start + speechLength <= t)
     if (next !== scene) setScene(next)
     if (spoken !== command) setCommand(spoken)
     if ((t >= notesDone) !== finished) setFinished(t >= notesDone)
@@ -41,18 +44,28 @@ function useDemoClock() {
     if (reduce) { clock.set(duration); return }
     if (!visible || paused) return
     let last = performance.now()
+    const resetTime = () => { last = performance.now() }
+    document.addEventListener('visibilitychange', resetTime)
     let frame: number
     const tick = (now: number) => {
-      const elapsed = Math.max(0, Math.min(now - last, 80))
+      const elapsed = Math.max(0, now - last)
       last = now
-      if (!document.hidden) clock.set((clock.get() + elapsed / 1000) % duration)
+      if (!document.hidden) {
+        const t = (clock.get() + elapsed / 1000) % duration
+        clock.set(t)
+        // Accumulate rotation across loops without spinning backwards on seek.
+        turn.set(turn.get() + spinSpeed(t) * elapsed / 1000)
+      }
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [clock, visible, paused, reduce])
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', resetTime)
+    }
+  }, [clock, turn, visible, paused, reduce])
 
-  return { stage, clock, scene, command, finished, mailFound, paused, setPaused, reduce }
+  return { stage, clock, turn, scene, command, finished, mailFound, paused, setPaused, reduce }
 }
 
 function AppIcon({ notes }: { notes: boolean }) {
@@ -186,15 +199,20 @@ const enter = cubicBezier(0.22, 1, 0.36, 1)
 const exit = cubicBezier(0.64, 0, 0.78, 0)
 const glide = cubicBezier(0.65, 0, 0.35, 1)
 
-function Bar({ clock, start, index }: { clock: Clock; start: number; index: number }) {
-  const scaleY = useTransform(clock, t => {
-    const s = t - start
-    const speech = Math.max(0, Math.min(1, s * 5, (2.1 - s) * 3))
-    const taper = 1 - Math.abs(index - 6) / 8
-    const level = 0.45 + 0.23 * Math.sin(13 * s + index) + 0.16 * Math.cos(19 * s - index)
-    return 0.12 + taper * (0.23 + speech * (level - 0.1))
-  })
-  return <motion.i className="h-[4.9cqw] w-[.54cqw] rounded-full bg-[#bcf8ac]" style={{ scaleY }} />
+const firstTask = scenes[0].start + speechLength
+const resume = scenes[3].start + speechLength
+
+function smooth(t: number) {
+  const x = Math.max(0, Math.min(1, t))
+  return x * x * (3 - 2 * x)
+}
+
+function spinSpeed(t: number) {
+  const start = scenes[scenes.findLastIndex(scene => scene.start <= t)].start
+  if (t >= mailDone && t < scenes[3].start) return 0
+  const from = start === scenes[3].start ? 0 : 15
+  const age = t - start
+  return from + (90 - from) * smooth(age / 0.34) - 75 * smooth((age - speechLength) / 0.7)
 }
 
 function Word({ clock, start, end, word }: { clock: Clock; start: number; end: number; word: string }) {
@@ -205,26 +223,26 @@ function Word({ clock, start, end, word }: { clock: Clock; start: number; end: n
   return <motion.span className="inline-block" style={{ opacity, y, filter }}>{word}</motion.span>
 }
 
-function VoicePill({ clock, scene, finished, reduce }: { clock: Clock; scene: number; finished: boolean; reduce: boolean }) {
+function Overlay({ clock, turn, scene, finished, reduce }: {
+  clock: Clock; turn: Clock; scene: number; finished: boolean; reduce: boolean
+}) {
   const start = finished ? notesDone : scenes[scene].start
   const end = finished ? duration : scenes[scene + 1]?.start ?? notesDone
-  const text = finished ? 'Design review · 3:00 PM · Room 4' : scenes[scene].phrase
+  const text = finished ? 'Design review at 3 PM in Room 4.' : scenes[scene].phrase
   const words = text.split(' ')
-  // Widen the shell independently so the lettering never stretches with it.
-  const width = useTransform(clock, [start, start + 0.72, end - 0.3, end], ['80%', '90%', '90%', '80%'], { ease: glide })
+  // Mail keeps working when Notes pauses. The overlay rests only once Mail finishes.
+  const transition = (time: number) => smooth((clock.get() - time) / 0.3)
+  const resting = useTransform(() => transition(mailDone) - transition(resume))
+  const working = useTransform(() => transition(firstTask) - resting.get() - transition(notesDone))
+  const light = useTransform(() => transition(0) - transition(mailDone) + transition(scenes[3].start) - transition(notesDone))
+  const blink = useTransform(() => Math.sin(transition(firstTask) * Math.PI) ** 6)
+  const width = useTransform(clock, [start, start + 0.72, end - 0.3, end], ['73%', '86%', '86%', '73%'], { ease: glide })
   return (
-    <div className="absolute inset-x-0 bottom-[4.8cqw] flex justify-center">
-      <motion.div
-        style={{ width: reduce ? '90%' : width }}
-        className="flex h-[10.6cqw] items-center gap-[3cqw] pl-[5.25cqw] overflow-hidden rounded-full bg-linear-to-b from-[#292927] to-dark text-[3.5cqw] font-medium tracking-[-.02em] text-white shadow-[inset_0_1px_1px_#fff3,0_0_0_1px_#0003,0_1cqw_2.5cqw_-1cqw_#0006]"
-      >
-        <span className="flex w-[12cqw] shrink-0 items-center justify-center gap-[.4cqw]">
-          {finished ? (
-            <svg viewBox="0 0 20 20" className="size-[4.6cqw] fill-none stroke-[#bcf8ac] stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="m2 10 5 5L18 4" /></svg>
-          ) : Array.from({ length: 13 }, (_, i) => <Bar key={i} index={i} start={start} clock={clock} />)}
-        </span>
-        <span className="h-[4.2cqw] w-px shrink-0 bg-white/20" />
-        <span key={text} className="flex shrink-0 gap-[.85cqw] whitespace-nowrap">
+    <div className="absolute inset-x-0 top-[2.4cqw]">
+      <VoiceIndicator turn={turn} light={light} working={working} resting={resting} blink={blink} />
+      <motion.div style={{ width: reduce ? '86%' : width }}
+        className="mx-auto mt-[2.4cqw] flex h-[8.8cqw] items-center justify-center overflow-hidden rounded-[4cqw] bg-black text-[3.85cqw] tracking-[-.015em] text-white shadow-lg">
+        <span key={text} className="flex shrink-0 gap-[.95cqw] whitespace-nowrap">
           {reduce ? text : words.map((word, i) => (
             <Word key={i} clock={clock} start={start + i * 0.085} end={end - (words.length - 1 - i) * 0.024} word={word} />
           ))}
@@ -247,7 +265,7 @@ function Segment({ clock, index, onClick }: { clock: Clock; index: number; onCli
 }
 
 export function VoiceDemo() {
-  const { stage, clock, scene, command, finished, mailFound, paused, setPaused, reduce } = useDemoClock()
+  const { stage, clock, turn, scene, command, finished, mailFound, paused, setPaused, reduce } = useDemoClock()
   const { phrase } = scenes[scene]
   const { notes, mail } = scenes[command] ?? { notes: 'Idle', mail: 'Idle' }
   const notesStatus = finished ? 'Done' : notes
@@ -260,10 +278,12 @@ export function VoiceDemo() {
   const button = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-[background-color,transform] hover:bg-ink/5 active:scale-95'
   return (
     <div ref={stage} role="group" aria-label="Hush Voice demo" className="desk max-sm:-mx-3">
-      <div className="relative h-[83cqw] overflow-hidden rounded-[22px] bg-wall text-desk-fg" aria-hidden>
+      <div className="relative h-[100cqw] overflow-hidden rounded-[22px] bg-wall text-desk-fg" aria-hidden>
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--color-ink)_8%,transparent)_1px,transparent_0)] bg-[size:18px_18px]" />
-        <Windows clock={clock} notes={notesStatus} mail={mailStatus} />
-        <VoicePill clock={clock} scene={scene} finished={finished} reduce={reduce} />
+        <div className="absolute inset-x-0 top-[32cqw]">
+          <Windows clock={clock} notes={notesStatus} mail={mailStatus} />
+        </div>
+        <Overlay clock={clock} turn={turn} scene={scene} finished={finished} reduce={reduce} />
       </div>
       <span className="sr-only" aria-live={paused || reduce ? 'polite' : 'off'}>
         {finished ? 'Design review at 3 PM in Room 4.' : phrase} Notes: {notesStatus}. Mail: {mailStatus}.
