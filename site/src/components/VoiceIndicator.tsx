@@ -45,7 +45,8 @@ type IndicatorProps = { turn: Value; light: Value; working: Value; resting: Valu
 
 export function VoiceIndicator({ turn, light, working, resting, blink }: IndicatorProps) {
   const id = useId()
-  const eye = useTransform(() => 0.55 + 1.75 * (1 - resting.get()) * (1 - blink.get()))
+  // Motion writes ry as a CSS length. WebKit ignores a unitless value.
+  const eye = useTransform(() => `${0.55 + 1.75 * (1 - resting.get()) * (1 - blink.get())}px`)
   const listening = useTransform(() => 1 - working.get() - resting.get())
   const width = useTransform(() => 89 - working.get() * 5 - resting.get() * 11)
   const inset = useTransform(width, w => (110 - w) / 2)
