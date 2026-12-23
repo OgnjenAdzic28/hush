@@ -69,3 +69,20 @@ for 100 ms per call from where the last call stopped; only titled windows are se
 window server also lists untitled helper surfaces, such as Electron's 500x500 placeholders, which
 cost every call a full scan); and an app's windows are read when it activates, while they are on
 the user's Space, so they stay reachable after the user moves on.
+
+## Background Chromium pages
+
+I checked a disposable Electron 43 window while a second app was full screen
+on another Space. With the default rendering policy the click arrived but
+the frame count froze and the list never scrolled. Capturing the window
+did not restart it. With background drawing enabled the page processed
+both actions on the original desktop. The list scrolled 120 points.
+
+Hush requests continued drawing for new instances and launches with a
+nonempty `--user-data-dir=PATH`. This can use more power. Existing processes
+and ordinary launches keep their settings. A page in an existing process
+can still stall. Hush leaves it on its original Space.
+
+With permission to switch desktops, run `scripts/live live_spaces`. The
+test uses a temporary profile, checks the page log and samples the active
+Space and window list until it exits full screen.

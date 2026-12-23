@@ -756,28 +756,37 @@ fn on_server(window: &WindowInfo, which: crate::server::Which) -> bool {
         .any(|w| u64::from(w.id) == window.id)
 }
 
-// A covered Electron 43 page received a wheel event but only scrolled
-// when uncovered. Keep drawing in explicitly requested new instances.
-// Making this the default for ordinary launches could waste power.
-fn web_switches(opening: &Opening) -> impl Iterator<Item = &'static str> + '_ {
-    const TREE: &str = "--force-renderer-accessibility";
-    const DRAW: &str = "--disable-backgrounding-occluded-windows";
-    [TREE, DRAW].into_iter().filter(|&flag| {
-        (flag != DRAW || opening.new_instance)
-            && !opening
-                .args
-                .iter()
-                .take_while(|arg| *arg != "--")
-                .any(|arg| arg.split('=').next() == Some(flag))
-    })
-}
+mod web;
+use web::web_switches;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn only_explicit_new_web_instances_keep_drawing_when_covered() {
+    fn drawing_switch_respects_the_profile_and_argument_boundary() {
+        let mut opening = Opening::default();
+        let draws = |opening: &Opening| {
+            web_switches(opening).any(|s| s == "--disable-backgrounding-occluded-windows")
+        };
+        for args in [
+            vec!["--user-data-dir="],
+            vec!["--", "--user-data-dir=/tmp/profile"],
+            vec!["--user-data-directory=other"],
+        ] {
+            opening.args = args.into_iter().map(String::from).collect();
+            assert!(!draws(&opening));
+        }
+        opening.args = vec!["--user-data-dir=/tmp/temp profile".into()];
+        assert!(draws(&opening));
+        opening
+            .args
+            .push("--disable-backgrounding-occluded-windows".into());
+        assert!(!draws(&opening));
+    }
+
+    #[test]
+    fn ordinary_launches_keep_the_power_default() {
         let mut opening = Opening::default();
         assert_eq!(
             web_switches(&opening).collect::<Vec<_>>(),
