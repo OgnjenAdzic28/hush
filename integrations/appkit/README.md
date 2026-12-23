@@ -1,18 +1,24 @@
 # Background hover in an AppKit view
 
-On macOS 27, the Hush daemon and MCP server can deliver a single hover
-to a covered AppKit view without changes to the app. Use the same running
-server to open the app and send the hover. I tested this on macOS 27.2.
+On macOS 27, open the app with `hush open`. You can then hover over its
+first window from another session, a fresh daemon or a one-shot command.
+The app needs no changes. I tested this on macOS 27.2.
 
-Hush measures tracking IDs around launch using invisible windows of
-its own. It infers the first window's tracking region from the order in
-which macOS assigns IDs. This depends on undocumented behavior. Hush sends
-an enter, one move and an exit to the target process. AppKit decides which
-views receive them.
+Hush creates invisible windows of its own before and after launch to
+measure how macOS assigns tracking IDs. Concurrent Hush launches take
+turns measuring so they don't mix up their results. This depends on
+undocumented behavior. Hush sends an enter, one move and an exit to the
+target process. AppKit decides which views receive them.
 
-Already running apps, additional windows and launches where Hush cannot
-isolate the first window keep the usual mouse move. The window can receive
-that move even when its view gets no callback.
+A private temporary file holds up to 64 measurements. Each is valid only
+for the same process, start time and window. Hush skips the extra events
+for foreground apps. When Hush missed the launch, the measurements are
+ambiguous or the window is new, Hush sends the ordinary mouse move. The
+window can receive that move even when the view gets no callback.
+
+Run `scripts/live live_native_hover` with permission for three disposable
+apps. It checks simultaneous opens and later connections from a different
+process, including moves outside the view.
 
 ## Optional helper for app authors
 

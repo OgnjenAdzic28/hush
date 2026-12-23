@@ -124,6 +124,8 @@ fn users_switched_to(pid: i32) {
         users.push(pid);
     }
     drop(users);
+    // Another host may have recorded the launch.
+    crate::hover::forget(pid);
     crate::lane::user_switched_to(pid);
 }
 

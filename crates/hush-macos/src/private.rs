@@ -197,25 +197,16 @@ pub(crate) fn hover_marker() -> Option<(u32, u64)> {
     }
 }
 
-/// An AppKit structural crossing must be paired even if the timeline fails.
-pub(crate) struct HoverExit {
-    pid: i32,
-    event: CFRetained<CGEvent>,
-}
-
-impl Drop for HoverExit {
-    fn drop(&mut self) {
-        crate::keys::mark(&self.event);
-        CGEvent::post_to_pid(self.pid, Some(&self.event));
-    }
-}
-
-pub(crate) fn enter_hover(
+/// AppKit can drop the listener on its next run loop iteration. Finish all
+/// fallible preparation first, then post the entire crossing in order via
+/// one process-local delivery path, including the single ordinary move.
+pub(crate) fn post_hover(
     pid: i32,
     region: u64,
     point: CGPoint,
+    movement: &CGEvent,
     stamp: impl Fn(&CGEvent) -> Result<()>,
-) -> Result<HoverExit> {
+) -> Result<()> {
     const TRACKING_NUMBER: CGEventField = CGEventField(61);
     let crossing = |kind| -> Result<CFRetained<CGEvent>> {
         let event =
@@ -227,15 +218,15 @@ pub(crate) fn enter_hover(
         Ok(event)
     };
     let enter = crossing(8)?;
-    let exit = HoverExit {
-        pid,
-        event: crossing(9)?,
-    };
-    // AppKit can drop the listener at the next run loop iteration.
-    // Post right before the timeline sends its single mouseMoved.
-    crate::keys::mark(&enter);
-    CGEvent::post_to_pid(pid, Some(&enter));
-    Ok(exit)
+    let exit = crossing(9)?;
+    let events: [&CGEvent; 3] = [&enter, movement, &exit];
+    for event in events {
+        crate::keys::mark(event);
+    }
+    for event in events {
+        CGEvent::post_to_pid(pid, Some(event));
+    }
+    Ok(())
 }
 
 /// Posts `event` to `pid` through SkyLight, which (unlike the public call)

@@ -592,12 +592,15 @@ impl Platform for MacPlatform {
         // it is hidden once it has launched instead (see `workspace`). An app
         // that is already running (perhaps the user's, opening a file) isn't
         // the agent's.
-        let running = crate::apps::running().into_iter().any(|other| {
-            other.pid.is_some()
-                && ((app.path.is_some() && other.path == app.path)
-                    || (app.id.is_some() && other.id == app.id)
-                    || (app.path.is_none() && app.id.is_none() && other.name == app.name))
-        });
+        let is_running = || {
+            crate::apps::running().into_iter().any(|other| {
+                other.pid.is_some()
+                    && ((app.path.is_some() && other.path == app.path)
+                        || (app.id.is_some() && other.id == app.id)
+                        || (app.path.is_none() && app.id.is_none() && other.name == app.name))
+            })
+        };
+        let running = is_running();
         let starting = opening.new_instance || !running;
         if opening.new_instance {
             open.arg("-n");
@@ -623,12 +626,18 @@ impl Platform for MacPlatform {
             }
             open.args(&opening.args);
         }
-        if starting {
+        let mut launch = if !chromium && !running {
+            crate::hover::starting(app)
+        } else {
+            None
+        };
+        // Another client (or the user) may have opened the same app while
+        // we waited to measure it. Do not claim that process or a future one.
+        if starting && !chromium && !opening.new_instance && is_running() {
+            launch = None;
+        } else if starting && crate::serves_main_thread() {
             crate::workspace::expect_agents(app);
             crate::lane::prepare();
-            if !chromium && !running {
-                crate::hover::starting(app);
-            }
         }
         let failed = |why: &dyn std::fmt::Display| {
             Error::Failed(format!("couldn't start {}: {why}", app.name))
@@ -649,7 +658,12 @@ impl Platform for MacPlatform {
             let _ = sender.send(child.wait_with_output());
         });
         match receiver.recv_timeout(OPEN_LIMIT) {
-            Ok(Ok(output)) if output.status.success() => Ok(()),
+            Ok(Ok(output)) if output.status.success() => {
+                if let Some(launch) = launch {
+                    launch.await_window();
+                }
+                Ok(())
+            }
             Ok(Ok(output)) => Err(failed(&String::from_utf8_lossy(&output.stderr).trim())),
             Ok(Err(e)) => Err(failed(&e)),
             Err(_) => {
