@@ -88,6 +88,7 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
         let Some(app) = running_app(note) else { return };
         let pid = app.processIdentifier();
         guard(&AGENTS).retain(|&p| p != pid);
+        crate::hover::forget(pid);
         crate::lane::app_quit(pid);
     });
     // SAFETY: the names are AppKit's constants, no object filter is given,

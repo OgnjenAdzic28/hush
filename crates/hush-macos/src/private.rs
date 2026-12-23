@@ -12,7 +12,8 @@ use std::sync::{Arc, OnceLock};
 
 use hush_core::{Error, Result};
 use objc2_application_services::{AXError, AXUIElement};
-use objc2_core_graphics::CGEvent;
+use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
+use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton};
 
 use crate::ax::Element;
 
@@ -156,6 +157,85 @@ fn unavailable() -> Error {
     Error::Unsupported(
         "this macOS version lacks the window server calls background input needs".into(),
     )
+}
+
+/// Measure a structural region on the helper's own never-ordered window.
+/// Run in a fresh process so the connection hasn't allocated tracking IDs yet.
+pub(crate) fn hover_marker() -> Option<(u32, u64)> {
+    if macos_major() != 27 {
+        return None;
+    }
+    type NewWindow = unsafe extern "C" fn(u32, u32, f32, f32, CfRef, *mut u32) -> i32;
+    type NewRegion = unsafe extern "C" fn(*const CGRect, *mut CfRef) -> i32;
+    type Track = unsafe extern "C" fn(u32, u32, u32, CfRef, u8) -> u64;
+    // SAFETY: signatures verified in a standalone macOS 27.2 calibration.
+    // Resolve both destructors before allocating either object. The region
+    // stays live until the window and its tracking registration are released.
+    unsafe {
+        let connection: unsafe extern "C" fn() -> u32 = function(SKYLIGHT, c"SLSMainConnectionID")?;
+        let new_region: NewRegion = function(SKYLIGHT, c"CGSNewRegionWithRect")?;
+        let new_window: NewWindow = function(SKYLIGHT, c"SLSNewWindow")?;
+        let track: Track = function(SKYLIGHT, c"SLSAddTrackingRegion")?;
+        let release_window: unsafe extern "C" fn(u32, u32) -> i32 =
+            function(SKYLIGHT, c"SLSReleaseWindow")?;
+        let release_region: unsafe extern "C" fn(CfRef) = function(SKYLIGHT, c"CGSReleaseRegion")?;
+        let conn = connection();
+        let bounds = CGRect::new(CGPoint::new(0., 0.), CGSize::new(1., 1.));
+        let mut shape = std::ptr::null_mut();
+        if conn == 0 || new_region(&bounds, &mut shape) != 0 || shape.is_null() {
+            return None;
+        }
+        let mut window = 0;
+        let marker = if new_window(conn, 2, 0., 0., shape, &mut window) == 0 && window != 0 {
+            let region = track(conn, window, 0, shape, 0);
+            (release_window(conn, window) == 0 && region != 0).then_some((window, region))
+        } else {
+            None
+        };
+        release_region(shape);
+        marker
+    }
+}
+
+/// An AppKit structural crossing must be paired even if the timeline fails.
+pub(crate) struct HoverExit {
+    pid: i32,
+    event: CFRetained<CGEvent>,
+}
+
+impl Drop for HoverExit {
+    fn drop(&mut self) {
+        crate::keys::mark(&self.event);
+        CGEvent::post_to_pid(self.pid, Some(&self.event));
+    }
+}
+
+pub(crate) fn enter_hover(
+    pid: i32,
+    region: u64,
+    point: CGPoint,
+    stamp: impl Fn(&CGEvent) -> Result<()>,
+) -> Result<HoverExit> {
+    const TRACKING_NUMBER: CGEventField = CGEventField(61);
+    let crossing = |kind| -> Result<CFRetained<CGEvent>> {
+        let event =
+            CGEvent::new_mouse_event(None, CGEventType::MouseMoved, point, CGMouseButton::Left)
+                .ok_or_else(|| Error::Failed("couldn't create a tracking event".into()))?;
+        CGEvent::set_type(Some(&event), CGEventType(kind));
+        CGEvent::set_integer_value_field(Some(&event), TRACKING_NUMBER, region as i64);
+        stamp(&event)?;
+        Ok(event)
+    };
+    let enter = crossing(8)?;
+    let exit = HoverExit {
+        pid,
+        event: crossing(9)?,
+    };
+    // AppKit can drop the listener at the next run loop iteration.
+    // Post right before the timeline sends its single mouseMoved.
+    crate::keys::mark(&enter);
+    CGEvent::post_to_pid(pid, Some(&enter));
+    Ok(exit)
 }
 
 /// Posts `event` to `pid` through SkyLight, which (unlike the public call)

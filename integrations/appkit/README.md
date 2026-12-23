@@ -1,8 +1,23 @@
 # Background hover in an AppKit view
 
-I found that a covered AppKit window can receive a Hush mouse move while
-its view gets no callback. If you maintain the app, add [HushHover.swift](HushHover.swift)
-to its target and call it from your window subclass.
+On macOS 27, the Hush daemon and MCP server can deliver a single hover
+to a covered AppKit view without changes to the app. Use the same running
+server to open the app and send the hover. I tested this on macOS 27.2.
+
+Hush measures tracking IDs around launch using invisible windows of
+its own. It infers the first window's tracking region from the order in
+which macOS assigns IDs. This depends on undocumented behavior. Hush sends
+an enter, one move and an exit to the target process. AppKit decides which
+views receive them.
+
+Already running apps, additional windows and launches where Hush cannot
+isolate the first window keep the usual mouse move. The window can receive
+that move even when its view gets no callback.
+
+## Optional helper for app authors
+
+For those cases you can add [HushHover.swift](HushHover.swift) to the app
+and call it from your window subclass.
 
 ```swift
 override func sendEvent(_ event: NSEvent) {

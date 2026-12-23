@@ -16,6 +16,8 @@ mod cf;
 #[cfg(target_os = "macos")]
 mod cursor_art;
 #[cfg(target_os = "macos")]
+mod hover;
+#[cfg(target_os = "macos")]
 mod keys;
 #[cfg(target_os = "macos")]
 mod lane;
@@ -120,4 +122,10 @@ static SERVES_MAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 #[cfg(target_os = "macos")]
 pub(crate) fn serves_main_thread() -> bool {
     SERVES_MAIN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub fn hover_marker() -> Option<(u32, u64)> {
+    private::hover_marker()
 }

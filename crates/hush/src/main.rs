@@ -80,6 +80,14 @@ fn main() -> ExitCode {
             }
         };
     }
+    #[cfg(target_os = "macos")]
+    if args[0] == "hover-marker" {
+        let Some((window, tag)) = hush_macos::hover_marker() else {
+            return ExitCode::FAILURE;
+        };
+        println!("{window} {tag}");
+        return ExitCode::SUCCESS;
+    }
     // Not in the usage: Hush starts it to hold the lane display (see
     // `hush-macos/src/lane/helper.rs`).
     #[cfg(target_os = "macos")]
