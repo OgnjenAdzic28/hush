@@ -4,6 +4,18 @@ let root = Bundle.main.bundleURL.deletingLastPathComponent()
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 
+if FileManager.default.fileExists(atPath: root.appendingPathComponent("windowless").path) {
+    Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+        if FileManager.default.fileExists(atPath: root.appendingPathComponent("stop").path) {
+            app.terminate(nil)
+        }
+    }
+    Timer.scheduledTimer(withTimeInterval: 55, repeats: false) { _ in app.terminate(nil) }
+    try! "\(getpid())".write(to: root.appendingPathComponent("state"), atomically: true, encoding: .utf8)
+    app.run()
+    exit(0)
+}
+
 final class Pad: NSView {
     var hits: [Int] = []
     override func mouseMoved(with event: NSEvent) {

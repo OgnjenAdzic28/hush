@@ -142,9 +142,25 @@ fn overlapping_opens_and_reconnecting_to_running_apps() {
     );
     wait(|| root.join("hush.sock").exists());
     check(&root, &existing, Some("existing"), "3 false [144, 191]");
+    // The app without a window keeps polling for ten seconds. It must
+    // leave enough time for both other clients to open their windows.
+    let idle = bundle(&root, 3);
+    let folder = idle.parent().unwrap();
+    fs::write(folder.join("windowless"), "").unwrap();
     std::thread::scope(|s| {
-        s.spawn(|| run(client(&root, Some("a")).arg("open").arg(&a)));
-        s.spawn(|| run(client(&root, Some("b")).arg("open").arg(&b)));
+        s.spawn(|| run(client(&root, None).arg("open").arg(&idle)));
+        wait(|| folder.join("state").exists());
+        let started = Instant::now();
+        std::thread::scope(|s| {
+            s.spawn(|| run(client(&root, Some("a")).arg("open").arg(&a)));
+            s.spawn(|| run(client(&root, Some("b")).arg("open").arg(&b)));
+        });
+        let elapsed = started.elapsed();
+        eprintln!("concurrent opens took {elapsed:?}");
+        assert!(
+            elapsed < Duration::from_secs(8),
+            "concurrent opens took {elapsed:?}"
+        );
     });
     for app in [&a, &b] {
         check(&root, app, Some("another"), "3 false [144, 191]");

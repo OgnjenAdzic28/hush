@@ -6,9 +6,12 @@ The app needs no changes. I tested this on macOS 27.2.
 
 Hush creates invisible windows of its own before and after launch to
 measure how macOS assigns tracking IDs. Concurrent Hush launches take
-turns measuring so they don't mix up their results. This depends on
-undocumented behavior. Hush sends an enter, one move and an exit to the
-target process. AppKit decides which views receive them.
+turns measuring so they don't mix up their results. Hush reserves two
+seconds for a launch and waits up to three seconds to start measuring.
+It continues to check slow starters for ten seconds, rejecting measurements
+that overlap other allocations. This depends on undocumented behavior.
+Hush sends an enter, one move and an exit to the target process. AppKit
+decides which views receive them.
 
 A private temporary file holds up to 64 measurements. Each is valid only
 for the same process, start time and window. Hush skips the extra events
@@ -16,9 +19,9 @@ for foreground apps. When Hush missed the launch, the measurements are
 ambiguous or the window is new, Hush sends the ordinary mouse move. The
 window can receive that move even when the view gets no callback.
 
-Run `scripts/live live_native_hover` with permission for three disposable
-apps. It checks simultaneous opens and later connections from a different
-process, including moves outside the view.
+Run `scripts/live live_native_hover` with permission for four disposable
+apps, including one that creates no window. It checks simultaneous opens,
+later connections from a different process and moves outside the view.
 
 ## Optional helper for app authors
 
