@@ -82,7 +82,10 @@ fn main() -> ExitCode {
     }
     #[cfg(target_os = "macos")]
     if args[0] == "hover-marker" {
-        let Some((window, tag)) = hush_macos::hover_marker() else {
+        let Ok(window_id) = args.get(1).map(|id| id.parse()).transpose() else {
+            return ExitCode::FAILURE;
+        };
+        let Some((window, tag)) = hush_macos::hover_marker(window_id) else {
             return ExitCode::FAILURE;
         };
         println!("{window} {tag}");
