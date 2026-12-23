@@ -375,10 +375,7 @@ fn keep_out_of_sight(pid: i32) {
     let mut asked: Option<Instant> = None;
     let mut hid: Option<Instant> = None;
     // Until the user switches to it: then it's theirs, and shown where they are.
-    while started.elapsed() < FIRST_WINDOW
-        && !app.isTerminated()
-        && crate::workspace::is_agents(pid)
-    {
+    while started.elapsed() < FIRST_WINDOW && !app.isTerminated() && may_park(pid) {
         // Any Hush process's lane: a window there is out of the user's sight.
         let lane = display::existing().map(display::frame);
         let shown: Vec<bool> = server::windows(Which::OnScreen)
@@ -449,7 +446,7 @@ pub(crate) fn agents_windows_opened(pid: i32) {
 pub(crate) fn keep_agents_in(pid: i32, frames: &[Rect]) {
     // Before anything that takes the lane's lock: this runs on every
     // listing, and most are of the user's own apps.
-    if !crate::workspace::is_agents(pid) || lock(&HANDED).contains(&pid) {
+    if !may_park(pid) {
         return;
     }
     let bounds = in_use();
@@ -497,18 +494,30 @@ fn strays(pid: i32) -> Vec<u32> {
         .collect()
 }
 
-/// A step just ran on `pid`: for a moment after it, a window the app opens
-/// on the user's screen is moved to the lane as soon as it shows. Listing
-/// the app's windows brings one in too (`keep_agents_in`), but only when
-/// the next call lists them: the Open dialog showed for 0.2 s that way.
-pub(crate) fn watch_after_step(pid: i32) {
-    if !crate::workspace::is_agents(pid) || lock(&HANDED).contains(&pid) {
-        return;
+/// A dialog may appear before a call returns or a little after it. Arm the
+/// watcher before sending input, then renew it even if a later event failed.
+pub(crate) fn watch_dialogs<T>(pid: i32, send: impl FnOnce() -> T) -> T {
+    if !may_park(pid) {
+        return send();
     }
+    // Calls for this app hold its acting lock. Keep watching throughout
+    // playback, including gaps between events longer than AFTER_STEP.
+    struct Sending(i32);
+    impl Drop for Sending {
+        fn drop(&mut self) {
+            if let Some(deadline) = lock(&WATCHED).get_mut(&self.0) {
+                *deadline = Some(Instant::now() + AFTER_STEP);
+            }
+        }
+    }
+    watch(pid);
+    let _sending = Sending(pid);
+    send()
+}
+
+fn watch(pid: i32) {
     // One watcher for an app; a step during its watch makes it last longer.
-    let running = lock(&WATCHED)
-        .insert(pid, Instant::now() + AFTER_STEP)
-        .is_some();
+    let running = lock(&WATCHED).insert(pid, None).is_some();
     if running {
         return;
     }
@@ -516,18 +525,32 @@ pub(crate) fn watch_after_step(pid: i32) {
         // A window that can't be moved isn't asked again and again.
         let mut refused: Vec<u32> = Vec::new();
         loop {
+            if !may_park(pid) {
+                lock(&WATCHED).remove(&pid);
+                return;
+            }
             let out: Vec<u32> = strays(pid)
                 .into_iter()
                 .filter(|id| !refused.contains(id))
                 .collect();
             if !out.is_empty() {
-                take_agents(pid, &Element::application(pid).elements("AXWindows"));
-                refused.extend(strays(pid));
+                let windows = Element::application(pid).elements("AXWindows");
+                // park moves the first window of a visible app. Give each
+                // dialog its own attempt, even when two opened together.
+                let listed = windows
+                    .iter()
+                    .filter_map(|w| Some((private::window_id(w)?, w)));
+                for (id, window) in move_candidates(out, listed) {
+                    take_agents(pid, std::slice::from_ref(window));
+                    if strays(pid).contains(&id) {
+                        refused.push(id);
+                    }
+                }
             }
             let mut watched = lock(&WATCHED);
             if watched
                 .get(&pid)
-                .is_none_or(|until| Instant::now() >= *until)
+                .is_none_or(|deadline| deadline.is_some_and(|until| Instant::now() >= until))
             {
                 watched.remove(&pid);
                 return;
@@ -540,13 +563,46 @@ pub(crate) fn watch_after_step(pid: i32) {
     });
 }
 
-/// Apps being watched after a step, by pid, and until when.
-static WATCHED: Mutex<std::collections::BTreeMap<i32, Instant>> =
+// WindowServer can show a dialog before AXWindows lists it. A dialog
+// missing from this poll must still be eligible when Accessibility catches up.
+fn move_candidates<T>(
+    shown: Vec<u32>,
+    listed: impl Iterator<Item = (u32, T)>,
+) -> impl Iterator<Item = (u32, T)> {
+    listed.filter(move |(id, _)| shown.contains(id))
+}
+
+#[test]
+fn a_dialog_keeps_its_chance_to_move_until_accessibility_lists_it() {
+    let listed = [(1, "first"), (3, "third"), (4, "new")];
+    let attempts: Vec<_> = move_candidates(vec![1, 2, 3], listed.into_iter()).collect();
+    assert_eq!(attempts, [(1, "first"), (3, "third")]);
+    let next = [(2, "second"), (4, "new")];
+    assert_eq!(
+        move_candidates(vec![2, 4], next.into_iter()).collect::<Vec<_>>(),
+        next
+    );
+}
+
+/// None while sending input, then a deadline for late dialogs.
+static WATCHED: Mutex<std::collections::BTreeMap<i32, Option<Instant>>> =
     Mutex::new(std::collections::BTreeMap::new());
 
 /// Apps with a window an agent handed to the user (`ask`), by pid.
 static HANDED: Mutex<std::collections::BTreeSet<i32>> =
     Mutex::new(std::collections::BTreeSet::new());
+
+/// Only a successful explicit lane request ends a handover. An automatic
+/// move queued before the handover must never reclaim the app.
+pub(crate) fn resume_after_lane(pid: i32) {
+    if crate::workspace::is_agents(pid) {
+        lock(&HANDED).remove(&pid);
+    }
+}
+
+fn may_park(pid: i32) -> bool {
+    crate::workspace::is_agents(pid) && !lock(&HANDED).contains(&pid)
+}
 
 /// Apps whose stray windows are being brought in (see `keep_agents_in`).
 static KEEPING: Mutex<std::collections::BTreeSet<i32>> =
@@ -565,6 +621,10 @@ fn take_agents(pid: i32, windows: &[Element]) {
     // itself start one, and one hiding the app while another shows it in the
     // lane kept its window flickering on the user's screen.
     let _taking = lock(&TAKING);
+    // Ownership may have changed while waiting for Accessibility or the lock.
+    if !may_park(pid) {
+        return;
+    }
     let outside: Vec<&Element> = windows
         .iter()
         .filter(|window| !in_use().is_some_and(|bounds| inside(window, bounds)))
@@ -686,6 +746,7 @@ pub(crate) fn uncover(pid: i32, window: &Element, id: u32) {
 /// agent's apps until the host ended, and macOS doesn't answer Hot Corners
 /// while a virtual display is attached (#206).
 pub(crate) fn app_quit(pid: i32) {
+    lock(&HANDED).remove(&pid);
     let bounds = {
         let Ok(mut lane) = state() else { return };
         let Some(lane) = lane.as_mut() else { return };

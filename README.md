@@ -106,6 +106,16 @@ Steps: `click REF|X,Y`, `double REF`, `right REF`, `set REF VALUE`, `type [REF] 
 `scroll REF up|down|left|right [N]`, `show REF`, `drag REF|X,Y to REF|X,Y`,
 `wait gone REF | REF | text "T" | change [REF] | 500ms [within 10s]`, `keep NAME REF`, `ask [until COND]`, `lane`, `unlane`.
 
+On macOS some Chromium canvases ignore a background drag because the page sees no held button.
+For an isolated single-page Chromium or Electron app that already exposes a DevTools browser
+socket, give its loopback URL to a dedicated Hush process. For example, with the URL in
+`BROWSER_WS` and the app's process ID in `PID`, run
+`HUSH_NO_DAEMON=1 HUSH_CHROMIUM_WS="$BROWSER_WS" hush act "$PID" 'drag 100,420 to 300,430'`.
+Use the browser endpoint (`ws://127.0.0.1:PORT/devtools/browser/ID`) only with a trusted,
+disposable profile. Keep the URL private. Hush never enables debugging for you.
+The connected route checks the process, requires one document window and one web area, and
+stops if a drag leaves the page. Without the connection Hush sends native events as before.
+
 `ask` hands the window to the user for the part only they can do (a sign-in, a captcha, a
 payment) and waits until they're done: until they've switched to the app and away again, or until
 its condition holds (`ask until gone sheet "Sign In" within 5m`). A window the agent moved to the
