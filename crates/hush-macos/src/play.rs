@@ -7,6 +7,8 @@
 //! instead of whenever the scheduler wakes a sleeping thread (often 1 to 5
 //! ms late on macOS). Synthetic focus is taken once for the whole timeline.
 
+mod drag;
+
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -54,6 +56,9 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
     }
 
     let chromium = apps::is_chromium(target.app);
+    if chromium && let Some(played) = drag::play(target, events)? {
+        return Ok(played);
+    }
     let focus = (!target.app.frontmost && needs_focus(events, chromium))
         .then(|| SyntheticFocus::begin(pointer.pid, pointer.window))
         .transpose()?;
