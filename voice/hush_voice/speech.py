@@ -147,11 +147,13 @@ class Speech:
 class Stream:
     """One decoder. A newer draft replaces an older one, never a finished turn."""
 
-    def __init__(self, speech, callback, emit, floor=0.009, *, preview=None):
+    def __init__(self, speech, callback, emit, floor=0.009, *, preview=None, activity=False):
         self.gate = Gate(floor)
         self.speech, self.callback, self.emit = speech, callback, emit
         self.live = isinstance(speech, Decoder)
         self.preview = preview
+        self.activity = activity
+        self.speaking = False
         self.proposed = False
         self.pending = ""
         self.ready = asyncio.Event()
@@ -172,7 +174,13 @@ class Stream:
             self.preview("")
             self.proposed = False
 
+    def set_speaking(self, active):
+        if self.activity and self.speaking != active:
+            self.speaking = active
+            self.emit({"speaking": active})
+
     def clear(self):
+        self.set_speaking(False)
         self.withdraw()
         self.turn += 1
         self.draft = None
@@ -202,6 +210,9 @@ class Stream:
                 self.emit({"error": "Transcription busy. Repeat the last command."})
             self.clear()
         elif gate.frames and gate.loud >= 4:
+            # Use the existing four-block speech threshold. Bridge short gaps
+            # between words without waiting for a decoder or a final transcript.
+            self.set_speaking(gate.quiet < 9)
             if self.live and gate.loud == 4 and not gate.quiet:
                 # Start loading during speech, before we need the first draft.
                 self.ready.set()
@@ -271,11 +282,11 @@ class Stream:
                 self.ready.clear()
 
 
-async def listen(speech, callback, emit, floor, preview=None):
+async def listen(speech, callback, emit, floor, preview=None, *, activity=False):
     import sounddevice as sd
 
     loop = asyncio.get_running_loop()
-    stream = Stream(speech, callback, emit, floor, preview=preview)
+    stream = Stream(speech, callback, emit, floor, preview=preview, activity=activity)
 
     def capture(data, frames, timing, status):
         loop.call_soon_threadsafe(stream.push, data[:, 0].copy(), bool(status))

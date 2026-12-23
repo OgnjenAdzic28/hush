@@ -55,6 +55,8 @@ def options():
     parser.add_argument("--buttons", action="store_true",
                         help="Propose exact single-app button clicks locally, with review")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--activity", action="store_true",
+                        help="Include speech start and stop events in JSON dictation")
     audio = parser.add_mutually_exclusive_group()
     audio.add_argument("--listen", action="store_true")
     audio.add_argument("--wav")
@@ -184,7 +186,8 @@ async def serve(args):
             listeners.append(
                 asyncio.create_task(
                     listen(speech, lambda t: submit(t, True), emit, args.floor,
-                           preview if runner.buttons or (args.dictate and args.buttons) else None)
+                           preview if runner.buttons or (args.dictate and args.buttons) else None,
+                           activity=args.json and args.dictate and args.activity)
                 )
             )
         done, _ = await asyncio.wait(listeners, return_when=asyncio.FIRST_COMPLETED)

@@ -8,6 +8,26 @@ import SwiftUI
     let input = VoiceStatus.current
     let idle = VoiceStatus(phase: .listening)
     let working = VoiceStatus(phase: .working)
+    let speaking = VoiceStatus(phase: .listening, speaking: true)
+    var spin = VoiceSpin()
+    spin.update(idle, at: 0)
+    precondition(spin.sample(at: 2).angle - spin.sample(at: 1).angle == 15)
+    spin.update(speaking, at: 2)
+    for i in 1...100 {
+      let t = 2 + Double(i) / 100
+      let frame = spin.sample(at: t)
+      let velocity = (spin.sample(at: t + 0.0001).angle - spin.sample(at: t - 0.0001).angle) / 0.0002
+      precondition(abs(frame.speed - velocity) < 0.001)
+    }
+    precondition(abs(spin.sample(at: 4).angle - spin.sample(at: 3).angle - 90) < 0.001)
+    spin.update(idle, at: 4)
+    let interrupted = spin.sample(at: 4.2)
+    spin.update(speaking, at: 4.2)
+    precondition(spin.sample(at: 4.2) == interrupted)
+    spin.update(working, at: 5)
+    precondition(spin.sample(at: 6).speed == 15)
+    spin.update(VoiceStatus(phase: .paused), at: 6)
+    precondition(!spin.moving && spin.sample(at: 6).angle == spin.sample(at: 8).angle)
     precondition(input(false, false, [], "", "", false) == nil)
     precondition(input(true, false, [], "", "", false)?.phase == .starting)
     precondition(input(false, true, [], "", "", false) == idle)
@@ -45,10 +65,17 @@ import SwiftUI
     precondition(drafts == ["", "open", "open Notes"])
     precondition(desk.overlay.status?.slowConnection == false)
     precondition(desk.overlay.status?.speaking == true)
+    // Speech detection can lead the first draft and finish before a stale one clears.
+    for active in [false, true, false] {
+      let data = try JSONEncoder().encode(["speaking": active])
+      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: "Hush")
+      precondition(desk.overlay.status?.speaking == active && desk.draft == "open Notes")
+    }
     let button = desk.overlay.stop
     precondition(button.bounds.width >= 16 && button.bounds.height >= 16)
     precondition(button.sendAction(button.action, to: button.target))
     precondition(!desk.listening && desk.overlay.status == nil)
+    precondition(desk.overlay.speechActivity == nil)
     precondition(!app.windows.contains(where: { $0.isVisible }))
     guard CommandLine.arguments.count == 2 else { return }
     let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)

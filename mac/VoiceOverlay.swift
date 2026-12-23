@@ -100,10 +100,61 @@ private struct HushCursor: Shape {
   }
 }
 
+// Integrate speed from the last change, so even a short interruption keeps
+// both the angle and the velocity continuous. Angles are in degrees.
+struct VoiceSpin {
+  private(set) var angle: Double
+  private var start = 0.0
+  private var speed = 0.0
+  private var target = 0.0
+  private var duration = 0.0
+
+  init(angle: Double = 0) { self.angle = angle }
+
+  func sample(at now: Double) -> (angle: Double, speed: Double) {
+    let time = max(0, now - start)
+    let t = duration > 0 ? min(1, time / duration) : 1
+    let ramp = duration * t
+    // Integral of the smoothstep velocity curve through this point in the ramp.
+    let distance = speed * ramp + (target - speed) * ramp * t * t * (1 - t / 2)
+    return (angle + distance + target * (time - ramp),
+            speed + (target - speed) * t * t * (3 - 2 * t))
+  }
+
+  mutating func update(_ status: VoiceStatus, at now: Double) {
+    let rate = status.speaking ? 90.0 : status.phase == .paused ? 0.0 : 15.0
+    guard target != rate else { return }
+    let current = sample(at: now)
+    angle = current.angle.truncatingRemainder(dividingBy: 360)
+    speed = current.speed
+    start = now
+    duration = rate == 0 ? 0 : rate > speed ? 0.34 : 0.70
+    target = rate
+  }
+
+  var moving: Bool { target != 0 }
+}
+
+// Only the glass needs display ticks. The cursor, controls and transcripts
+// stay outside this timeline, and a still frame has no schedule.
+private struct RotateGlass: ViewModifier {
+  let spin: VoiceSpin
+
+  func body(content: Content) -> some View {
+    if spin.moving {
+      TimelineView(.animation) { _ in
+        content.rotationEffect(.degrees(spin.sample(at: CACurrentMediaTime()).angle))
+      }
+    } else {
+      content.rotationEffect(.degrees(spin.angle))
+    }
+  }
+}
+
 private struct VoiceMark: View {
   @Environment(\.colorScheme) private var appearance
   let light: Double
-  let turn: Double
+  let spin: VoiceSpin
   let openness: CGFloat
 
   var body: some View {
@@ -135,7 +186,7 @@ private struct VoiceMark: View {
                        lineWidth: 1.6).clipShape(bloom)
         }
         .overlay { bloom.stroke(.black.opacity(pale ? 0.13 : 0.42), lineWidth: 0.6) }
-        .rotationEffect(.degrees(turn + light * 4))
+        .modifier(RotateGlass(spin: spin))
         .shadow(color: .black.opacity(0.13), radius: 12, y: 3)
       HushCursor(openness: openness)
         .fill(Color(red: 0.07, green: 0.10, blue: 0.18), style: FillStyle(eoFill: true))
@@ -149,6 +200,7 @@ struct VoiceArtwork: View {
   let from: VoiceStatus
   let to: VoiceStatus
   let elapsed: TimeInterval
+  var spin = VoiceSpin()
   static let size = CGSize(width: 509, height: 306)
   static let pillY: CGFloat = 95
 
@@ -201,7 +253,7 @@ struct VoiceArtwork: View {
       }.position(x: Self.size.width / 2, y: Self.pillY)
     }
     .overlay(alignment: .top) {
-      VoiceMark(light: light, turn: movement * 5 * (to.bright ? 1 : -1),
+      VoiceMark(light: light, spin: spin,
                 openness: (1 - resting) * (1 - blink))
         .scaleEffect(1 + 0.035 * movement).offset(y: 32.5)
     }
@@ -227,18 +279,19 @@ struct VoiceArtwork: View {
 
 private struct Transition: View {
   let old, new: VoiceStatus
+  let spin: VoiceSpin
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let start = Date()
   var body: some View {
     let animate = old.phase != new.phase || old.bright != new.bright ||
       old.caption.isEmpty != new.caption.isEmpty || old.slowConnection != new.slowConnection
     if reduceMotion || !animate {
-      VoiceArtwork(from: new, to: new, elapsed: 1)
+      VoiceArtwork(from: new, to: new, elapsed: 1, spin: reduceMotion ? VoiceSpin() : spin)
     } else {
-      // A finite schedule leaves no timer ticking while the microphone waits.
+      // Limit label, color and blink transitions to their first 300 ms.
       let frames = (0...19).map { start.addingTimeInterval(Double($0) / 60) }
       TimelineView(.explicit(frames)) { tick in
-        VoiceArtwork(from: old, to: new, elapsed: tick.date.timeIntervalSince(start))
+        VoiceArtwork(from: old, to: new, elapsed: tick.date.timeIntervalSince(start), spin: spin)
       }
     }
   }
@@ -247,6 +300,8 @@ private struct Transition: View {
 @MainActor
 final class VoiceOverlay {
   private(set) var status: VoiceStatus?
+  var speechActivity: Bool?
+  private var spin = VoiceSpin()
   private var display: NSHostingView<Transition>?
   private var dismiss: Task<Void, Never>?
   private var reply = ""
@@ -311,6 +366,8 @@ final class VoiceOverlay {
     artwork.contentView = nil
     display = nil
     status = nil
+    spin = VoiceSpin()
+    speechActivity = nil
     mute = nil
     resetCaption()
   }
@@ -350,13 +407,15 @@ final class VoiceOverlay {
     guard mute != nil else { return }
     if !desk.draft.isEmpty || !desk.captions && !reply.isEmpty { resetCaption() }
     let text = desk.captions ? (desk.draft.isEmpty ? reply : String(desk.draft.prefix(320))) : ""
-    guard let next = VoiceStatus.current(loading: desk.micBusy, listening: desk.listening,
+    guard var next = VoiceStatus.current(loading: desk.micBusy, listening: desk.listening,
           jobs: desk.jobs, draft: desk.draft, caption: text, slowConnection: slow) else {
       hide()
       return
     }
+    if let speechActivity { next.speaking = speechActivity }
     guard next != status else { return }
-    let transition = Transition(old: status ?? next, new: next)
+    spin.update(next, at: CACurrentMediaTime())
+    let transition = Transition(old: status ?? next, new: next, spin: spin)
     if let display {
       display.rootView = transition
     } else {
