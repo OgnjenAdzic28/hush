@@ -14,7 +14,7 @@ struct Job: Decodable, Identifiable {
 struct Update: Decodable {
   let jobs: [Job]?
   let error, transcript, saved, partial, proposal: String?
-  let ready, listening: Bool?
+  let ready, listening, speaking: Bool?
 }
 
 final class Channel {
@@ -227,6 +227,11 @@ final class Desk: ObservableObject {
     info = "Microphone off. Press Talk to interrupt or ask another question."
   }
   func receiveSpeech(_ update: Update, requireWake: Bool, phrase: String) {
+    if let speaking = update.speaking {
+      overlay.speechActivity = speaking
+      overlay.refresh(self)
+      return
+    }
     if update.proposal == "" {
       send("/withdraw")
       return
@@ -268,7 +273,7 @@ final class Desk: ObservableObject {
     info = "Loading local speech recognition…"
     do {
       mic = try Channel(
-        "python", ["-m", "hush_voice", "--json", "--listen", "--dictate", "--model", "base.en"]
+        "python", ["-m", "hush_voice", "--json", "--listen", "--dictate", "--activity", "--model", "base.en"]
           + (early ? ["--buttons"] : []),
         onLine: { [weak self] text in
           guard let self, self.epoch == token else { return }

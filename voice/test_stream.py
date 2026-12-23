@@ -44,6 +44,22 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asyncio.wait_for(self.results.get(), 2), "draft")
         self.decoder.transcribe.assert_called_once()
 
+    async def test_activity_tracks_audio_before_decoding_and_clears_on_overflow(self):
+        self.stream.activity = True
+        self.feed(0, 5000)
+        self.feed(1, 25)
+        self.feed(3, 0)
+        self.assertTrue(self.events.empty())
+        self.feed(1, 8)
+        self.assertEqual(self.events.get_nowait(), {"speaking": True})
+        self.feed(4, 9)
+        self.assertEqual(self.events.get_nowait(), {"speaking": False})
+        self.feed(4, 0)
+        self.assertEqual(self.events.get_nowait(), {"speaking": True})
+        self.stream.push(None, broken=True)
+        self.assertEqual(self.events.get_nowait(), {"speaking": False})
+        self.decoder.transcribe.assert_not_called()
+
     async def test_broken_turn_cannot_leak_to_next_turn(self):
         await self.preview()
         self.stream.push(None, broken=True)
