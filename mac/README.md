@@ -60,7 +60,10 @@ It depends on this Mac's runtime, CLI paths and model cache.
    Local reads mode. Type “read Notes” and confirm Hush can reach the window.
    macOS may require Accessibility and Screen Recording for the host.
 3. Press Talk to allow the microphone. Say “Hush, read Notes” and
-   “Hush, read Mail”. Each starts a separate job. You can turn off **Require
+   “Hush, read Mail”. Each starts a separate job. The glass around the cursor
+   spins slowly while listening and speeds up when the Mac detects speech.
+   Use the stop button to mute. Turn on Reduce Motion in macOS to keep
+   the indicator still. You can turn off **Require
    a wake word** in Settings until the app quits. Any recognized speech can
    then reach your planner while Talk is on. A live draft stays on the Mac.
    Say “hold on” or “actually, use December” with your chosen prefix to

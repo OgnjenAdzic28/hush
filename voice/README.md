@@ -194,7 +194,12 @@ To see words and replies below the indicator, turn on **Show transcripts
 and task replies on screen**. This is off by default. While listening,
 this can show private text from any task that finishes, including work
 you started by typing. Replies clear after eight seconds. Mute to hide
-the overlay. Reduce Motion disables the transition.
+the overlay. Reduce Motion keeps the frame still.
+
+The frame turns once every 24 seconds at rest and once every 4 seconds
+during speech. It responds to the local audio level before words appear,
+so sustained background noise can also speed it up. Only the Mac overlay
+uses these activity events. They never start a task or reach the planner.
 
 To test the controls and render sample frames without a microphone,
 a running agent or an on-screen window, run from the repository root.
