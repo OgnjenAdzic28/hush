@@ -2,15 +2,13 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Child, Command};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
-struct Fixture(Child, PathBuf);
+struct Fixture(PathBuf);
 impl Drop for Fixture {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-        let _ = fs::remove_dir_all(&self.1);
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -20,6 +18,7 @@ fn moves_reach_only_the_opted_in_area() {
     let root =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("hover-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
+    let _fixture = Fixture(root.clone());
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let contents = root.join("HoverFixture.app/Contents");
     fs::create_dir_all(contents.join("MacOS")).unwrap();
@@ -46,8 +45,24 @@ fn moves_reach_only_the_opted_in_area() {
             .unwrap()
             .success()
     );
-    let child = Command::new(binary).arg(&state).spawn().unwrap();
-    let fixture = Fixture(child, root);
+    // Launch Services can keep a regular app inactive. A direct child can take focus on launch.
+    let bundle = contents.parent().unwrap();
+    assert!(
+        Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(bundle)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let started = Command::new(env!("CARGO_BIN_EXE_hush"))
+        .env("HUSH_NO_DAEMON", "1")
+        .arg("open")
+        .arg(bundle)
+        .arg("--new")
+        .output()
+        .unwrap();
+    assert!(started.status.success(), "{started:?}");
     let expect = |wanted: &str| {
         let deadline = Instant::now() + Duration::from_secs(4);
         loop {
@@ -60,6 +75,7 @@ fn moves_reach_only_the_opted_in_area() {
         }
     };
     expect("ready");
+    let pid = fs::read_to_string(root.join("pid")).unwrap();
     for (step, wanted) in [
         ("hover 80,195", "1 1 0 false false"),
         ("hover 310,195", "2 1 0 false false"),
@@ -67,7 +83,7 @@ fn moves_reach_only_the_opted_in_area() {
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_hush"))
             .env("HUSH_NO_DAEMON", "1")
-            .args(["act", &fixture.0.id().to_string(), step])
+            .args(["act", &pid, step])
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
