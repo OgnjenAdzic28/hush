@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::fs::File;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use hush_core::AppInfo;
@@ -49,10 +49,15 @@ fn measure() -> Option<Marker> {
     })
 }
 
+// Keep watching slow starters, but never reserve the whole window discovery
+// timeout for one client. A second launch may invalidate a late measurement,
+// in which case first_region rejects the interleaved allocations.
 const LIMIT: Duration = Duration::from_secs(10);
+const RESERVATION: Duration = Duration::from_secs(2);
+const CONTENTION: Duration = Duration::from_secs(3);
 
 pub(crate) struct Launch {
-    _lock: File,
+    _lock: Arc<File>,
     path: PathBuf,
     start: Instant,
     sampled: SystemTime,
@@ -61,9 +66,8 @@ pub(crate) struct Launch {
 
 // Engine::open lists windows on the launching request's thread. Concurrent
 // opens must never consume each other's measurements.
-type Claim = Arc<Mutex<Option<Launch>>>;
 thread_local! {
-    static OPEN: Cell<Option<Claim>> = const { Cell::new(None) };
+    static OPEN: Cell<Option<Launch>> = const { Cell::new(None) };
 }
 
 fn path(app: &AppInfo) -> Option<PathBuf> {
@@ -76,7 +80,20 @@ pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
         return None;
     }
     let path = path(app)?;
-    let lock = store::launch_lock(LIMIT)?;
+    let lock = Arc::new(store::launch_lock(CONTENTION)?);
+    let weak = Arc::downgrade(&lock);
+    let queue = DispatchQueue::global_queue(GlobalQueueIdentifier::Priority(
+        DispatchQueueGlobalPriority::Default,
+    ));
+    // Start the lease before display setup and Launch Services. Closing the
+    // file releases it earlier on every error path and on a normal launch.
+    queue
+        .after(RESERVATION.try_into().ok()?, move || {
+            if let Some(file) = weak.upgrade() {
+                let _ = file.unlock();
+            }
+        })
+        .ok()?;
     // A new display creates its own windows. Wait for it before sampling.
     // A one-shot CLI observes the launch without setting up a display.
     if crate::serves_main_thread() {
@@ -93,34 +110,9 @@ pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
 }
 
 impl Launch {
-    // An app may never create a window. Release the lock at the deadline
-    // even if the request thread is kept alive for another command.
     pub(crate) fn await_window(self) {
-        let Ok(deadline) = LIMIT.saturating_sub(self.start.elapsed()).try_into() else {
-            return;
-        };
-        let claim = Arc::new(Mutex::new(Some(self)));
-        let weak = Arc::downgrade(&claim);
-        let queue = DispatchQueue::global_queue(GlobalQueueIdentifier::Priority(
-            DispatchQueueGlobalPriority::Default,
-        ));
-        if queue
-            .after(deadline, move || {
-                if let Some(pending) = weak.upgrade()
-                    && let Ok(mut guard) = pending.lock()
-                {
-                    guard.take();
-                }
-            })
-            .is_ok()
-        {
-            OPEN.set(Some(claim));
-        }
+        OPEN.set(Some(self));
     }
-}
-
-fn claim_launch() -> Option<Launch> {
-    OPEN.take()?.lock().ok()?.take()
 }
 
 // A fresh WindowServer connection reserves this many IDs on first use.
@@ -168,7 +160,7 @@ fn first_region(before: Marker, window: u32, after: Marker) -> Option<u64> {
 }
 
 pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
-    let Some(launch) = claim_launch() else { return };
+    let Some(launch) = OPEN.take() else { return };
     let Some(window) = single.and_then(|id| u32::try_from(id).ok()) else {
         return;
     };

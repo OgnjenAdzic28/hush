@@ -208,6 +208,19 @@ pub(crate) fn prime(target: &Target, source: Option<&CGEventSource>) -> Result<(
     Ok(())
 }
 
+// On an idle window AppKit can insert a stale exit between the structural
+// enter and the move. A process-only null event gives the app the timeline's
+// existing lead-in to refresh tracking without adding a move or a click.
+pub(crate) fn prepare_hover(target: &Target) -> Result<()> {
+    if can_cross(target)
+        && let Some(wake) = CGEvent::new(None)
+    {
+        CGEvent::set_location(Some(&wake), CGPoint::new(0., 0.));
+        private::post_to_pid(target.pid, &wake)?;
+    }
+    Ok(())
+}
+
 fn can_cross(target: &Target) -> bool {
     private::front_pid().is_some_and(|pid| pid != target.pid)
         && ![

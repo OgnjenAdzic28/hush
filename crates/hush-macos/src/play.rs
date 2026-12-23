@@ -100,6 +100,9 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
         } else {
             None
         };
+        if hover.is_some() {
+            pointer::prepare_hover(&pointer)?;
+        }
         thread::scope(|scope| {
             thread::Builder::new()
                 .name("hush-timeline".into())
