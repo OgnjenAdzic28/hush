@@ -25,7 +25,8 @@ final class HoverWindow: NSWindow {
     }
 }
 
-let stateFile = URL(fileURLWithPath: CommandLine.arguments[1])
+let root = Bundle.main.bundleURL.deletingLastPathComponent()
+let stateFile = root.appendingPathComponent("state")
 @main
 enum Main {
     @MainActor static func main() {
@@ -43,7 +44,16 @@ enum Main {
         win.acceptsMouseMovedEvents = true
         win.orderBack(nil)
         Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { _ in NSApp.terminate(nil) }
-        try! "ready".write(to: stateFile, atomically: true, encoding: .utf8)
+        // The Rust guard removes this directory on success and on failure.
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            if !FileManager.default.fileExists(atPath: root.path) { NSApp.terminate(nil) }
+        }
+        // Launch can change activation and key status before the first turn of the run loop.
+        DispatchQueue.main.async {
+            try! String(getpid()).write(to: root.appendingPathComponent("pid"), atomically: true, encoding: .utf8)
+            let state = app.isActive || win.isKeyWindow ? "active at startup" : "ready"
+            try! state.write(to: stateFile, atomically: true, encoding: .utf8)
+        }
         app.run()
     }
 }
