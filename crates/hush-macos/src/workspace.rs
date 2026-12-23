@@ -69,11 +69,8 @@ pub(crate) fn observe(launched: impl Fn(i32) + Send + Sync + 'static) {
             if user_switched_here(pid) {
                 guard(&AGENTS).retain(|&p| p != pid);
                 users_switched_to(pid);
-            } else if crate::private::front_pid() == Some(pid) {
-                // Unless the app's own Accessibility event gave it back already
-                // (`agents_app_activated`): a second round would hand the keys
-                // to the user's earlier apps again, 20 to 80 ms later.
-                give_back();
+            } else {
+                give_back(pid);
             }
             return;
         }
@@ -214,7 +211,7 @@ fn same_path(a: &str, b: &str) -> bool {
 /// time it opened a dialog (GTK activates its app to show one).
 pub(crate) fn agents_app_activated(pid: i32) {
     if is_agents(pid) && !user_switched_here(pid) {
-        give_back();
+        give_back(pid);
     }
 }
 
@@ -227,7 +224,13 @@ pub(crate) fn agents_app_activated(pid: i32) {
 /// user switched between Aside and Discord). So the user's earlier apps are
 /// made active first, oldest first and without bringing their windows
 /// forward, which puts them back ahead of it. About 2 ms each.
-fn give_back() {
+fn give_back(target: i32) {
+    // Synthetic focus can raise an Accessibility activation notification
+    // without changing the real front app. A delayed workspace notification
+    // can also arrive after the observer has already restored the front.
+    if crate::private::front_pid() != Some(target) {
+        return;
+    }
     let Some(front) = *guard(&USER_FRONT) else {
         return;
     };
