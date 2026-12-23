@@ -28,7 +28,7 @@ pub(crate) fn use_program(path: PathBuf) {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(path);
 }
 
-pub(super) fn program() -> Option<PathBuf> {
+pub(crate) fn program() -> Option<PathBuf> {
     PROGRAM
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

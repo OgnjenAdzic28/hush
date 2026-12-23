@@ -208,6 +208,28 @@ pub(crate) fn prime(target: &Target, source: Option<&CGEventSource>) -> Result<(
     Ok(())
 }
 
+pub(crate) fn enter_hover(
+    target: &Target,
+    at: (f64, f64),
+    region: u64,
+) -> Result<Option<private::HoverExit>> {
+    if private::front_pid().is_none_or(|pid| pid == target.pid)
+        || [
+            CGMouseButton::Left,
+            CGMouseButton::Right,
+            CGMouseButton::Center,
+        ]
+        .into_iter()
+        .any(|button| CGEventSource::button_state(CGEventSourceStateID::HIDSystemState, button))
+    {
+        return Ok(None);
+    }
+    private::enter_hover(target.pid, region, screen(target, at), |event| {
+        stamp(target, event, at)
+    })
+    .map(Some)
+}
+
 /// One pointer event of a timeline at a window point.
 pub(crate) fn post_motion(
     target: &Target,

@@ -86,10 +86,24 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
             let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
             pointer::prime(&pointer, source.as_deref())?;
         }
+        let hover = if !target.app.frontmost
+            && !chromium
+            && let [
+                Timed {
+                    input: Input::PointerMove { .. },
+                    at,
+                },
+            ] = events
+            && at.is_zero()
+        {
+            crate::hover::region(pointer.pid, pointer.window)
+        } else {
+            None
+        };
         thread::scope(|scope| {
             thread::Builder::new()
                 .name("hush-timeline".into())
-                .spawn_scoped(scope, || schedule(&pointer, events))
+                .spawn_scoped(scope, || schedule(&pointer, events, hover))
                 .map_err(|e| Error::Failed(format!("couldn't start the timeline thread: {e}")))?
                 .join()
                 .map_err(|_| Error::Failed("the timeline thread panicked".into()))?
@@ -102,7 +116,7 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
     result
 }
 
-fn schedule(pointer: &pointer::Target, events: &[Timed]) -> Result<Played> {
+fn schedule(pointer: &pointer::Target, events: &[Timed], hover: Option<u64>) -> Result<Played> {
     real_time();
     let keys_source = CGEventSource::new(CGEventSourceStateID::Private);
     let pointer_source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
@@ -131,6 +145,11 @@ fn schedule(pointer: &pointer::Target, events: &[Timed]) -> Result<Played> {
             }
             Input::PointerMove { x, y } => {
                 let motion = Motion::Move { held };
+                let _guard = if let Some(tag) = hover {
+                    pointer::enter_hover(pointer, (x, y), tag)?
+                } else {
+                    None
+                };
                 let button = held.unwrap_or(hush_core::Button::Left);
                 let source = pointer_source.as_deref();
                 pointer::post_motion(pointer, source, motion, button, (x, y))?;

@@ -442,6 +442,11 @@ impl Platform for MacPlatform {
             off_space.retain(|(owner, _), _| *owner != pid);
             off_space.extend(known);
         }
+        match listed.as_slice() {
+            [] => {}
+            [(window, _)] => crate::hover::opened(app, pid, Some(window.id)),
+            _ => crate::hover::opened(app, pid, None),
+        }
         let frames: Vec<Rect> = listed
             .iter()
             .filter(|(info, _)| !info.minimized)
@@ -621,6 +626,9 @@ impl Platform for MacPlatform {
         if starting {
             crate::workspace::expect_agents(app);
             crate::lane::prepare();
+            if !chromium && !running {
+                crate::hover::starting(app);
+            }
         }
         let failed = |why: &dyn std::fmt::Display| {
             Error::Failed(format!("couldn't start {}: {why}", app.name))
