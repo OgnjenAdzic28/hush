@@ -72,6 +72,7 @@ pub(crate) struct Launch {
     before: Marker,
     middle: Option<Marker>,
     closing: Option<Marker>,
+    early: Option<Marker>,
 }
 
 // Engine::open lists windows on the launching request's thread. Concurrent
@@ -118,6 +119,7 @@ pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
         before,
         middle: None,
         closing: None,
+        early: None,
     })
 }
 
@@ -135,6 +137,13 @@ impl Launch {
             && let Some(next) = middle.window.checked_add(1)
         {
             self.closing = sample(Some(next));
+            // Catch registration before menu setup and AX discovery can
+            // introduce unrelated allocations into the interval.
+            if let Some(close) = &self.closing
+                && awaiting_registration(middle, next, close)
+            {
+                self.early = measure();
+            }
         }
         OPEN.set(Some(self));
     }
@@ -196,6 +205,7 @@ fn around_window(
     window: u32,
     same_app: impl Fn(u32) -> Option<bool>,
     closing: Option<Marker>,
+    early: Option<Marker>,
     after: impl FnOnce() -> Option<Marker>,
 ) -> Option<u64> {
     if before.window == 0 || before.region == 0 {
@@ -223,9 +233,27 @@ fn around_window(
     if !awaiting_registration(&start, window, &close) {
         return first_region(start, window, close);
     }
-    // WindowServer assigns the window number before AppKit orders the
-    // window. If the adjacent markers saw only our own allocation, take
-    // the last sample here, once Accessibility can see the window.
+    // A slow app can still be setting up its unordered window at the
+    // immediate sample. Advance the baseline only across our own marker,
+    // with no intervening windows or allocations.
+    let close = if let Some(early) = early {
+        if early.window <= close.window {
+            return None;
+        }
+        if let Some(region) = registration(close.region, early.region) {
+            return Some(region);
+        }
+        if early.window != close.window.checked_add(1)?
+            || early.region != close.region.checked_add(BLOCK)?
+        {
+            return None;
+        }
+        early
+    } else {
+        close
+    };
+    // Accessibility can now see the window. Check any windows created
+    // during that longer interval before attributing a registration.
     let last = after()?;
     let first = close.window.checked_add(1)?;
     if last.window.checked_sub(first)? > 8
@@ -255,6 +283,7 @@ pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
                     .map(|p| p == pid)
             },
             launch.closing,
+            launch.early,
             measure,
         )
         && (!crate::serves_main_thread() || workspace::is_agents(pid))
@@ -294,6 +323,7 @@ mod tests {
             5,
             |_| panic!("unexpected lookup"),
             None,
+            None,
             || panic!("already measured"),
         );
         assert_eq!(early, Some(1100));
@@ -302,6 +332,7 @@ mod tests {
             marker(5, 1114),
             6,
             |_| panic!("adjacent"),
+            None,
             None,
             || Some(marker(7, 3115)),
         );
@@ -317,6 +348,7 @@ mod tests {
                 6,
                 |_| Some(true),
                 Some(marker(window, region)),
+                None,
                 || Some(marker(last, end)),
             )
         };
@@ -331,6 +363,44 @@ mod tests {
     }
 
     #[test]
+    fn immediate_registration_survives_later_menu_setup() {
+        let region = around_window(
+            marker(4, 100),
+            marker(5, 1100),
+            6,
+            |_| Some(true),
+            Some(marker(7, 2100)),
+            Some(marker(9, 4101)),
+            || panic!("already observed registration"),
+        );
+        assert_eq!(region, Some(3100));
+    }
+
+    #[test]
+    fn a_delayed_registration_requires_a_quiet_immediate_sample() {
+        let check = |early, last, owner| {
+            around_window(
+                marker(4, 100),
+                marker(5, 1100),
+                6,
+                |_| owner,
+                Some(marker(7, 2100)),
+                Some(early),
+                || last,
+            )
+        };
+        assert_eq!(
+            check(marker(8, 3100), Some(marker(9, 5101)), None),
+            Some(4100)
+        );
+        assert_eq!(check(marker(9, 3100), Some(marker(10, 5101)), None), None);
+        assert_eq!(check(marker(8, 3101), Some(marker(9, 5102)), None), None);
+        assert_eq!(check(marker(8, 5100), Some(marker(9, 7101)), None), None);
+        assert_eq!(check(marker(8, 3100), Some(marker(10, 5101)), None), None);
+        assert_eq!(check(marker(8, 3100), Some(marker(9, 6101)), None), None);
+    }
+
+    #[test]
     fn the_first_sample_after_launch_can_already_bracket_an_unordered_window() {
         let check = |owner, last, end| {
             around_window(
@@ -338,6 +408,7 @@ mod tests {
                 marker(6, 1100),
                 5,
                 |_| owner,
+                None,
                 None,
                 || Some(marker(last, end)),
             )
@@ -359,6 +430,7 @@ mod tests {
                 11,
                 |id| Some(!other(id)),
                 None,
+                None,
                 || Some(marker(12, middle + 2001)),
             )
         };
@@ -373,6 +445,7 @@ mod tests {
                 marker(8, 1100),
                 10,
                 |_| Some(false),
+                None,
                 None,
                 || Some(marker(11, 3101)),
             ),
