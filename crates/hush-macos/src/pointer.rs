@@ -217,6 +217,13 @@ pub(crate) fn prepare_hover(target: &Target) -> Result<()> {
     {
         CGEvent::set_location(Some(&wake), CGPoint::new(0., 0.));
         private::post_to_pid(target.pid, &wake)?;
+
+        // Posting is asynchronous. Give AppKit a chance to service pending
+        // tracking updates before the lead-in. This is a best-effort round
+        // trip, scoped to this app, never a prerequisite for pointer input.
+        let app = crate::ax::Element::application(target.pid);
+        app.set_timeout(0.02);
+        let _ = app.value("AXRole");
     }
     Ok(())
 }
