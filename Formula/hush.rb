@@ -1,12 +1,12 @@
 class Hush < Formula
   desc "Let AI agents use desktop apps in the background"
   homepage "https://hushdesktop.pages.dev/"
-  version "0.9.0"
+  version "0.9.1"
   license "MIT"
 
   on_macos do
     url "https://github.com/OgnjenAdzic28/hush/releases/download/v#{version}/hush-macos.tar.gz"
-    sha256 "14acf1100d9ef55eb8017bc5da8d39236cc19626582b443286e8a79ab8e96e0a"
+    sha256 "b1d514fa7619e10cc23ab5cf029207d013665f2120417c3d7829e710223e3dfb"
 
     depends_on macos: :sequoia
   end
@@ -14,11 +14,11 @@ class Hush < Formula
   on_linux do
     on_arm do
       url "https://github.com/OgnjenAdzic28/hush/releases/download/v#{version}/hush-linux-aarch64.tar.gz"
-      sha256 "f557719655001410142a55cec677da0076052ffbcd51d82a4ff3911796856748"
+      sha256 "f540772b3063156215f03de2db7218b173a88895b16aac7098bd0a49eca87d67"
     end
     on_intel do
       url "https://github.com/OgnjenAdzic28/hush/releases/download/v#{version}/hush-linux-x86_64.tar.gz"
-      sha256 "75eaca658f8d44e8450d77457c7699d154726009b6095c9c42c5d3a0c6eb23bc"
+      sha256 "92330512f0b0612e36eede52d51a988cacfb5878e5989c04cd86f805a1084386"
     end
   end
 

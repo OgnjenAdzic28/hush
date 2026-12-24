@@ -8,11 +8,11 @@
     "source": "github"
   },
   "websiteUrl": "https://hushdesktop.pages.dev/",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "packages": [{
     "registryType": "mcpb",
-    "identifier": "https://github.com/OgnjenAdzic28/hush/releases/download/v0.9.0/hush-macos.mcpb",
-    "fileSha256": "704d7e7c565cdc8c139fbe05a9272e54c5f45854a0dbcd9775c780bb3727b93f",
+    "identifier": "https://github.com/OgnjenAdzic28/hush/releases/download/v0.9.1/hush-macos.mcpb",
+    "fileSha256": "f95652d0bc71c3a0d6fe1bd26942922a10b2d56e735ddb4639fb85a60b264c0d",
     "transport": { "type": "stdio" }
   }]
 }

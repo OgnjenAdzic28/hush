@@ -106,6 +106,12 @@ Steps: `click REF|X,Y`, `double REF`, `right REF`, `set REF VALUE`, `type [REF] 
 `scroll REF up|down|left|right [N]`, `show REF`, `drag REF|X,Y to REF|X,Y`,
 `wait gone REF | REF | text "T" | change [REF] | 500ms [within 10s]`, `keep NAME REF`, `ask [until COND]`, `lane`, `unlane`.
 
+Use `hover REF` to reveal details without clicking. On Linux, a desktop control that
+only offers help text returns that text and stops the batch. On Mac, some windows
+opened before Hush need a tracking ID that Hush could not record. If a hover
+is unverified, check the result before acting on it. For a new task, starting
+the app with `hush open` can help. See [#671](https://github.com/OgnjenAdzic28/hush/issues/671).
+
 On macOS some Chromium canvases ignore a background drag because the page sees no held button.
 For an isolated single-page Chromium or Electron app that already exposes a DevTools browser
 socket, give its loopback URL to a dedicated Hush process. For example, with the URL in
@@ -138,7 +144,7 @@ millisecond off schedule at the median.
 
 **Claude Desktop on Mac** (macOS 15 or later)
 
-[Download the extension](https://github.com/OgnjenAdzic28/hush/releases/download/v0.9.0/hush-macos.mcpb),
+[Download the extension](https://github.com/OgnjenAdzic28/hush/releases/download/v0.9.1/hush-macos.mcpb),
 open it in Claude Desktop and confirm the installation. The extension includes
 the MCP server. It can read and control your apps, so review the tools and
 grant permissions only to a host you trust. The [official MCP Registry listing](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.OgnjenAdzic28%2Fhush/versions/latest)
