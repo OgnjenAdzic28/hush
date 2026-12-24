@@ -213,39 +213,16 @@ pub(crate) fn hover_marker(wait_for: Option<u32>) -> Option<(u32, u64)> {
     }
 }
 
-/// Always balance a synthetic entry, including when the AX query fails.
-pub(crate) struct HoverExit {
-    pid: i32,
-    event: CFRetained<CGEvent>,
-}
-
-impl HoverExit {
-    pub(crate) fn finish(self) {
-        // Give AppKit a turn to drain the move before posting its exit.
-        // The AX reply is not an acknowledgement of event delivery.
-        let app = Element::application(self.pid);
-        // SAFETY: this is a fresh application element, scoped to one read.
-        if unsafe { app.raw().set_messaging_timeout(0.02) } == AXError::Success {
-            let _ = app.value("AXRole");
-        }
-    }
-}
-
-impl Drop for HoverExit {
-    fn drop(&mut self) {
-        CGEvent::post_to_pid(self.pid, Some(&self.event));
-    }
-}
-
-/// Prepare both crossing events before entering. The caller finishes the
-/// crossing after recording the time of the single ordinary move.
+/// AppKit can drop the listener on its next run loop iteration. Finish all
+/// fallible preparation first, then post the entire crossing in order via
+/// one process-local delivery path, including the single ordinary move.
 pub(crate) fn post_hover(
     pid: i32,
     region: u64,
     point: CGPoint,
     movement: &CGEvent,
     stamp: impl Fn(&CGEvent) -> Result<()>,
-) -> Result<HoverExit> {
+) -> Result<()> {
     const TRACKING_NUMBER: CGEventField = CGEventField(61);
     let crossing = |kind| -> Result<CFRetained<CGEvent>> {
         let event =
@@ -270,10 +247,10 @@ pub(crate) fn post_hover(
     for event in events {
         crate::keys::mark(event);
     }
-    CGEvent::post_to_pid(pid, Some(&enter));
-    let exit = HoverExit { pid, event: exit };
-    CGEvent::post_to_pid(pid, Some(movement));
-    Ok(exit)
+    for event in events {
+        CGEvent::post_to_pid(pid, Some(event));
+    }
+    Ok(())
 }
 
 /// Posts `event` to `pid` through SkyLight, which (unlike the public call)
