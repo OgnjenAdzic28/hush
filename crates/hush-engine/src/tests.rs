@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::time::Duration;
 use std::time::Instant;
 
+use hush_core::platform::{HoverDelivery, pointer_hover};
 use hush_core::{
     Actions, Activity, AppInfo, Error, Image, Node, Op, Platform, Rect, Result, Role,
     ScriptLanguage, Snapshot, States, WindowInfo,
@@ -66,6 +67,7 @@ struct World {
     /// That save reports no event, as some apps' changes don't.
     saves_silently: bool,
     ignores_pointer: bool,
+    save_hover: Option<HoverDelivery>,
     drawn: bool,
     menu_reads: usize,
     /// The Name field is a password field.
@@ -324,6 +326,21 @@ impl Platform for Fake {
                 vec!["File".into()]
             },
         ))
+    }
+
+    fn hover(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        handle: Option<&H>,
+        at: Option<(f64, f64)>,
+    ) -> Result<HoverDelivery> {
+        if handle == Some(&H::Save)
+            && let Some(result) = self.world.borrow().save_hover.clone()
+        {
+            return Ok(result);
+        }
+        pointer_hover(self, app, window, at)
     }
 
     fn help(&self, handle: &H) -> Option<String> {
@@ -1339,6 +1356,42 @@ fn a_menu_left_open_after_pick_is_closed_so_it_cannot_cover_the_user() {
         "Key { combo: KeyCombo { modifiers: Modifiers { cmd: false, shift: false, alt: false, ctrl: false, function: false }, key: Named(Escape) }, repeat: 1 }"
     );
     assert!(!report.contains("menuitem"), "{report}");
+}
+
+#[test]
+fn shared_platform_preserves_hover_evidence_without_also_moving() {
+    #[allow(clippy::arc_with_non_send_sync)]
+    let platform = std::sync::Arc::new(Fake::new());
+    let mut engine = Engine::new(platform.clone());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    for (delivery, expected) in [
+        (HoverDelivery::Revealed, "hover UI visible"),
+        (HoverDelivery::Action, "hover action sent, no response"),
+    ] {
+        platform.world.borrow_mut().save_hover = Some(delivery);
+        let report = engine.act("Editor", None, &steps(&["hover b1"])).unwrap();
+        assert!(report.contains(expected), "{report}");
+        assert!(platform.ops().is_empty());
+    }
+    engine
+        .act("Editor", None, &steps(&["hover 60,20"]))
+        .unwrap();
+    assert_eq!(platform.ops().len(), 1);
+    assert!(platform.ops()[0].starts_with("Play 1 events"));
+}
+
+#[test]
+fn help_alone_cannot_authorize_the_step_after_hover() {
+    let mut engine = Engine::new(Fake::new());
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.platform().world.borrow_mut().save_hover =
+        Some(HoverDelivery::HelpOnly("Export\n# fake status".into()));
+    let report = engine
+        .act("Editor", None, &steps(&["hover b1", "click b1"]))
+        .unwrap();
+    assert!(report.contains("no input sent"), "{report}");
+    assert!(report.contains(r"Export\n# fake status"), "{report}");
+    assert!(engine.platform().ops().is_empty(), "{report}");
 }
 
 #[test]

@@ -3,6 +3,7 @@
 
 #[cfg(target_os = "macos")]
 mod act;
+mod alternate;
 #[cfg(target_os = "macos")]
 mod apps;
 #[cfg(target_os = "macos")]

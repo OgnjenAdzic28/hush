@@ -6,6 +6,7 @@
 //! can't reach the user; for apps on the user's display they fail closed.
 
 use futures_util::future::join_all;
+use hush_core::platform::HoverDelivery;
 use hush_core::{Error, Op, Result};
 
 use crate::bus::{Bus, Element};
@@ -113,6 +114,75 @@ async fn act(bus: &Bus, element: &Element, wanted: &[&str]) -> Result<()> {
         .ok_or_else(|| Error::Unsupported("this element has no actions".into()))?;
     let index = i32::try_from(index).unwrap_or(0);
     refused(bus.do_action(element, index).await.map_err(refuse)?, "act")
+}
+
+/// Unlike a press, hover must never fall back to action zero, which is
+/// usually a click. Match the complete action name before taking its index.
+fn hover_index(names: &[String]) -> Option<i32> {
+    names
+        .iter()
+        .position(|name| {
+            matches!(
+                name.trim()
+                    .to_ascii_lowercase()
+                    .replace(['-', '_'], " ")
+                    .as_str(),
+                "hover" | "show tooltip" | "showtooltip" | "show tool tip"
+            )
+        })
+        .and_then(|index| i32::try_from(index).ok())
+}
+
+/// AT-SPI paths belong to a bus connection, and a control can move to a
+/// different window on that connection after the agent observed it.
+pub(crate) async fn hover(
+    bus: &Bus,
+    pid: Option<u32>,
+    window: &Element,
+    target: &Element,
+) -> Result<HoverDelivery> {
+    let stale = || Error::Stale("hover target changed; observe the window again".into());
+    if target.bus != window.bus || Some(bus.pid(&window.bus).await.map_err(refuse)?) != pid {
+        return Err(stale());
+    }
+    let mut current = target.clone();
+    // Bound the walk even if a toolkit returns cyclic parent links.
+    for _ in 0..64 {
+        if current == *window {
+            break;
+        }
+        current = bus.parent(&current).await.map_err(refuse)?;
+        if current.bus != window.bus {
+            return Err(stale());
+        }
+    }
+    if current != *window {
+        return Err(stale());
+    }
+
+    let (role, states) = futures_util::join!(bus.role(target), bus.states(target));
+    let states = states.map_err(refuse)?;
+    if role.map_err(refuse)? == role::PASSWORD_TEXT
+        || !(states.has(state::SHOWING) || states.has(state::VISIBLE))
+    {
+        return Err(stale());
+    }
+    let index = match bus.actions(target).await.map_err(refuse) {
+        Ok(names) => hover_index(&names),
+        Err(Error::Unsupported(_)) => None,
+        Err(e) => return Err(e),
+    };
+    if let Some(index) = index {
+        refused(bus.do_action(target, index).await.map_err(refuse)?, "hover")?;
+        return Ok(HoverDelivery::Action);
+    }
+    let help = bus.description(target).await.map_err(refuse)?;
+    if help.trim().is_empty() {
+        return Err(Error::Unsupported(
+            "this desktop control exposes neither hover nor help".into(),
+        ));
+    }
+    Ok(HoverDelivery::HelpOnly(help))
 }
 
 async fn set_value(bus: &Bus, element: &Element, value: &str) -> Result<()> {
@@ -299,4 +369,25 @@ fn simple(title: &str) -> String {
         .trim_end_matches("...")
         .trim()
         .to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hover_index;
+
+    #[test]
+    fn hover_must_not_press_or_open_a_menu() {
+        let other = [
+            "click",
+            "activate",
+            "show menu",
+            "toggle hover",
+            "hide tooltip",
+        ];
+        assert_eq!(hover_index(&other.map(String::from)), None);
+        assert_eq!(hover_index(&[]), None);
+        for name in ["hover", "ShowTooltip", "show_tooltip", "show-tool-tip"] {
+            assert_eq!(hover_index(&["press".into(), name.into()]), Some(1));
+        }
+    }
 }

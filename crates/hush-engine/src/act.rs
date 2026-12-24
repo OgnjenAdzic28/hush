@@ -13,6 +13,16 @@ use hush_core::{
 };
 
 use hush_core::cursor::Gesture;
+use hush_core::platform::{HoverDelivery, pointer_hover};
+
+fn hover_tip(help: &str) -> String {
+    let mut chars = help.trim().chars();
+    let mut tip: String = chars.by_ref().take(240).collect();
+    if chars.next().is_some() {
+        tip.push('…');
+    }
+    tip
+}
 
 use crate::mirror::Mirror;
 use crate::route::route;
@@ -934,47 +944,55 @@ impl<P: Platform> Engine<P> {
                 if *dirty {
                     self.refresh(app, window, dirty)?;
                 }
-                let mirror = self.mirror(app, window);
-                let (x, y) = crate::route::point(target, &|r| {
-                    mirror
-                        .node(r)
-                        .ok_or_else(|| Error::Stale(format!("missing {r}")))
-                })?;
+                let (control, at) = match target {
+                    hush_core::Target::Point(x, y) => (None, Some((*x, *y))),
+                    hush_core::Target::Ref(r) => {
+                        let node = self
+                            .mirror(app, window)
+                            .node(*r)
+                            .ok_or_else(|| Error::Stale(format!("missing {r}")))?;
+                        let control = (node.role != Role::SecureField
+                            && !self.platform.read_by_sight(&node.handle))
+                        .then(|| (*r, node.handle.clone()));
+                        (control, node.frame.map(|frame| frame.center()))
+                    }
+                };
                 let pending = wait::begin(
                     &self.platform,
                     app,
                     self.paces.entry(app.pid.unwrap_or(0)).or_default(),
                 );
-                self.platform.play(
-                    app,
-                    window,
-                    &[hush_core::Timed {
-                        at: Duration::ZERO,
-                        input: hush_core::Input::PointerMove { x, y },
-                    }],
-                )?;
+                let delivery = match &control {
+                    Some((_, handle)) => self.platform.hover(app, window, Some(handle), at),
+                    None if matches!(target, hush_core::Target::Point(..)) => {
+                        self.platform.hover(app, window, None, at)
+                    }
+                    None => pointer_hover(&self.platform, app, window, at),
+                }?;
                 let outcome = pending.finish(
                     &self.platform,
                     app,
                     self.paces.entry(app.pid.unwrap_or(0)).or_default(),
                 );
                 *dirty = true;
-                let mut report = gesture_report("hover", outcome);
-                // The OS can expose a tooltip without drawing it. Only use
-                // the requested element, never guess from overlapping frames.
-                if let hush_core::Target::Ref(r) = target
-                    && let Some(node) = self.mirror(app, window).node(*r)
-                    && node.role != Role::SecureField
-                    && let Some(help) = self.platform.help(&node.handle)
+                let mut report = match delivery {
+                    HoverDelivery::Pointer => gesture_report("hover", outcome),
+                    HoverDelivery::Action => gesture_report("hover action", outcome),
+                    HoverDelivery::Revealed => "hover UI visible".into(),
+                    HoverDelivery::HelpOnly(help) => {
+                        return Err(Error::Unsupported(format!(
+                            "hover unavailable, no input sent · help {:?}",
+                            hover_tip(&help)
+                        )));
+                    }
+                };
+                if let Some((r, handle)) = control
+                    && let Some(node) = self.mirror(app, window).node(r)
+                    && let Some(help) = self.platform.help(&handle)
                     && !help.trim().is_empty()
                     && help.trim() != node.name.trim()
                 {
-                    let mut chars = help.trim().chars();
-                    let mut tip: String = chars.by_ref().take(240).collect();
-                    if chars.next().is_some() {
-                        tip.push('…');
-                    }
-                    let _ = write!(report, " · {r} help {tip:?}");
+                    let _ = write!(report, " · {r} help {:?}", hover_tip(&help));
                 }
                 Ok(Some(report))
             }

@@ -8,13 +8,10 @@
 //! cells and sheet tabs on the lane, cross-check Accessibility's hit
 //! with the target window and element bounds before using its ref.
 
-use std::ptr::{self, NonNull};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use hush_core::{Error, Key, KeyCombo, Modifiers, NamedKey, Rect, Result};
-use objc2_application_services::AXError;
-use objc2_core_foundation::{CFArray, CFRetained, CFType};
 
 use crate::act::{self, Target};
 use crate::ax::Element;
@@ -35,17 +32,7 @@ pub(crate) fn hit(target: &Target<'_>, app: &Element, x: f64, y: f64) -> Option<
         .find(|r| r.x == 0.0 && r.y == 0.0)?;
     let window = target.window.frame;
     let (left, query_y) = query_point(window, lane, main.h, x, y)?;
-    let mut out = ptr::null();
-    // SAFETY: the application is live and out is a writable result pointer.
-    let status = unsafe {
-        app.raw()
-            .copy_element_at_position(left as f32, query_y as f32, NonNull::from(&mut out))
-    };
-    if status != AXError::Success {
-        return None;
-    }
-    // SAFETY: a successful copy transfers one owned reference.
-    let hit = Element::from_raw(unsafe { CFRetained::from_raw(NonNull::new(out.cast_mut())?) });
+    let hit = app.at_point(left, query_y)?;
     if hit.element("AXWindow").as_ref() != Some(target.window_element) {
         return None;
     }
@@ -88,7 +75,7 @@ pub(crate) fn no_click_by_position(target: &Target<'_>) -> Error {
 /// Whether `element` is one of a spreadsheet's sheet tabs, which take no
 /// press: `click` on its ref goes through [`show_sheet`] instead.
 pub(crate) fn is_sheet_tab(element: &Element) -> bool {
-    element.string("AXSubrole").as_deref() == Some("AXTabButton") && !has_action(element, "AXPress")
+    element.string("AXSubrole").as_deref() == Some("AXTabButton") && !element.has_action("AXPress")
 }
 
 /// Shows the sheet of `tab` by walking there with the next-sheet and
@@ -147,20 +134,6 @@ fn selected(tab: &Element) -> bool {
         .ok()
         .and_then(|value| cf::boolean(&value))
         .unwrap_or(false)
-}
-
-fn has_action(element: &Element, action: &str) -> bool {
-    let mut out: *const CFArray = ptr::null();
-    // SAFETY: `out` is a valid out-pointer; on success it holds a +1 reference.
-    let status = unsafe { element.raw().copy_action_names(NonNull::from(&mut out)) };
-    let Some(array) = NonNull::new(out.cast_mut()).filter(|_| status == AXError::Success) else {
-        return false;
-    };
-    // SAFETY: the copy rule gave us ownership; the array holds CFStrings.
-    let names: CFRetained<CFArray<CFType>> = unsafe { CFRetained::from_raw(array.cast()) };
-    names
-        .iter()
-        .any(|name| cf::string(&name).as_deref() == Some(action))
 }
 
 /// Why typing `text` now would destroy a formula, if it would: the sheet's

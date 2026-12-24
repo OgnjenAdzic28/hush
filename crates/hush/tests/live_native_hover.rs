@@ -167,3 +167,34 @@ fn overlapping_opens_and_reconnecting_to_running_apps() {
         check(&root, app, None, "6 false [144, 191, 144, 191]");
     }
 }
+
+#[test]
+#[ignore = "launches a disposable AppKit app before Hush"]
+fn already_open_control_reveals_ui_without_moving_or_pressing() {
+    let root = PathBuf::from(format!("/tmp/hush-alternate-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+    let _desktop = Desktop {
+        root: root.clone(),
+        daemon: None,
+    };
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    run(Command::new(repo.join("scripts/quiet"))
+        .arg("swiftc")
+        .arg(repo.join("crates/hush/tests/AlternateHover.swift"))
+        .arg("-o")
+        .arg(root.join("Pad")));
+    let app = bundle(&root, 4);
+    run(Command::new(root.join("Pad")).arg(&app));
+    let state = app.parent().unwrap().join("state");
+    wait(|| state.is_file());
+    let initial = fs::read_to_string(&state).unwrap();
+    let pid = initial.split_whitespace().next().unwrap();
+    assert_eq!(initial, format!("{pid} 0 false false"));
+    let output = client(&root, None)
+        .args(["act", pid, "hover 144,280"])
+        .output()
+        .unwrap();
+    let report = String::from_utf8_lossy(&output.stdout);
+    assert!(report.contains("hover UI visible"), "{output:?} {report}");
+    wait(|| fs::read_to_string(&state).unwrap() == format!("{pid} 1 true false"));
+}

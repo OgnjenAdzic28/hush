@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use hush_core::platform::{HoverDelivery, pointer_hover};
 use hush_core::{
     Activity, AppInfo, Error, Image, Op, Platform, Played, Rect, Result, ScriptLanguage, Snapshot,
     Timed, WindowInfo,
@@ -277,6 +278,30 @@ impl Platform for LinuxPlatform {
             }
             op => block_on(act::perform(&bus, &element, in_lane, op)),
         }
+    }
+
+    fn help(&self, handle: &Element) -> Option<String> {
+        let bus = self.bus().ok()?;
+        block_on(bus.description(handle)).ok()
+    }
+
+    fn hover(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        handle: Option<&Element>,
+        at: Option<(f64, f64)>,
+    ) -> Result<HoverDelivery> {
+        if self.in_lane(app.pid) {
+            return pointer_hover(self, app, window, at);
+        }
+
+        let target = handle.ok_or_else(|| {
+            Error::Unsupported("hover on your desktop needs a control ref".into())
+        })?;
+        let window = self.window_element(app, window)?;
+        let bus = self.bus()?;
+        block_on(act::hover(&bus, app.pid, &window, target))
     }
 
     fn play(&self, app: &AppInfo, window: &WindowInfo, events: &[Timed]) -> Result<Played> {
