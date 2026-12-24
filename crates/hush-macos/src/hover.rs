@@ -72,7 +72,6 @@ pub(crate) struct Launch {
     before: Marker,
     middle: Option<Marker>,
     closing: Option<Marker>,
-    late: Option<Marker>,
 }
 
 // Engine::open lists windows on the launching request's thread. Concurrent
@@ -119,7 +118,6 @@ pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
         before,
         middle: None,
         closing: None,
-        late: None,
     })
 }
 
@@ -137,14 +135,6 @@ impl Launch {
             && let Some(next) = middle.window.checked_add(1)
         {
             self.closing = sample(Some(next));
-            // WindowServer can assign a window number before AppKit sets
-            // up tracking. Only take another sample if the first one shows
-            // exactly our own allocation and the expected window.
-            if let Some(close) = &self.closing
-                && awaiting_registration(middle, next, close)
-            {
-                self.late = measure();
-            }
         }
         OPEN.set(Some(self));
     }
@@ -204,31 +194,46 @@ fn around_window(
     before: Marker,
     middle: Marker,
     window: u32,
-    other_app: impl Fn(u32) -> bool,
+    same_app: impl Fn(u32) -> Option<bool>,
+    closing: Option<Marker>,
     after: impl FnOnce() -> Option<Marker>,
-    late: Option<Marker>,
 ) -> Option<u64> {
-    if middle.window > window {
-        return first_region(before, window, middle);
+    if before.window == 0 || before.region == 0 {
+        return None;
     }
-    // Rebase only when no earlier window could belong to the target and
-    // no other connection took a block. Bound lookups on a busy desktop.
-    let first = before.window.checked_add(1)?;
-    if middle.window.checked_add(1)? != window
-        || middle.window.checked_sub(first)? > 8
-        || !(BLOCK..2 * BLOCK).contains(&middle.region.checked_sub(before.region)?)
-        || !(first..middle.window).all(other_app)
+    let (start, close) = if middle.window > window {
+        (before, middle)
+    } else {
+        // Rebase only when no earlier window could belong to the target and
+        // no other connection took a block. Bound lookups on a busy desktop.
+        let first = before.window.checked_add(1)?;
+        if middle.window.checked_add(1)? != window
+            || middle.window.checked_sub(first)? > 8
+            || !(BLOCK..2 * BLOCK).contains(&middle.region.checked_sub(before.region)?)
+            || !(first..middle.window).all(|id| same_app(id) == Some(false))
+        {
+            return None;
+        }
+        let Some(close) = closing else {
+            return first_region(middle, window, after()?);
+        };
+        (middle, close)
+    };
+
+    if !awaiting_registration(&start, window, &close) {
+        return first_region(start, window, close);
+    }
+    // WindowServer assigns the window number before AppKit orders the
+    // window. If the adjacent markers saw only our own allocation, take
+    // the last sample here, once Accessibility can see the window.
+    let last = after()?;
+    let first = close.window.checked_add(1)?;
+    if last.window.checked_sub(first)? > 8
+        || !(first..last.window).all(|id| same_app(id) == Some(true))
     {
         return None;
     }
-    let close = after()?;
-    if let Some(last) = late {
-        if !awaiting_registration(&middle, window, &close) || last.window <= close.window {
-            return None;
-        }
-        return registration(close.region, last.region);
-    }
-    first_region(middle, window, close)
+    registration(close.region, last.region)
 }
 
 pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
@@ -244,9 +249,13 @@ pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
             launch.before,
             middle,
             window,
-            |id| crate::server::owner(id).is_some_and(|other| other > 0 && other != pid),
-            || launch.closing.or_else(measure),
-            launch.late,
+            |id| {
+                crate::server::owner(id)
+                    .filter(|p| *p > 0)
+                    .map(|p| p == pid)
+            },
+            launch.closing,
+            measure,
         )
         && (!crate::serves_main_thread() || workspace::is_agents(pid))
         && !app.frontmost
@@ -284,8 +293,8 @@ mod tests {
             marker(6, 2101),
             5,
             |_| panic!("unexpected lookup"),
-            || panic!("already measured"),
             None,
+            || panic!("already measured"),
         );
         assert_eq!(early, Some(1100));
         let late = around_window(
@@ -293,8 +302,8 @@ mod tests {
             marker(5, 1114),
             6,
             |_| panic!("adjacent"),
-            || Some(marker(7, 3115)),
             None,
+            || Some(marker(7, 3115)),
         );
         assert_eq!(late, Some(2114));
     }
@@ -306,9 +315,9 @@ mod tests {
                 marker(4, 100),
                 marker(5, 1100),
                 6,
-                |_| false,
-                || Some(marker(window, region)),
-                Some(marker(last, end)),
+                |_| Some(true),
+                Some(marker(window, region)),
+                || Some(marker(last, end)),
             )
         };
         assert_eq!(check(7, 2100, 8, 4100), Some(3100));
@@ -322,15 +331,35 @@ mod tests {
     }
 
     #[test]
+    fn the_first_sample_after_launch_can_already_bracket_an_unordered_window() {
+        let check = |owner, last, end| {
+            around_window(
+                marker(4, 100),
+                marker(6, 1100),
+                5,
+                |_| owner,
+                None,
+                || Some(marker(last, end)),
+            )
+        };
+        assert_eq!(check(None, 7, 3100), Some(2100));
+        assert_eq!(check(Some(true), 8, 3101), Some(2100));
+        assert_eq!(check(None, 8, 3101), None);
+        assert_eq!(check(Some(false), 8, 3101), None);
+        assert_eq!(check(None, 7, 2100), None);
+        assert_eq!(check(None, 7, 4100), None);
+    }
+
+    #[test]
     fn only_skip_confirmed_foreign_windows_before_the_new_marker() {
-        let check = |middle, other| {
+        let check = |middle, other: fn(u32) -> bool| {
             around_window(
                 marker(7, 100),
                 marker(10, middle),
                 11,
-                other,
-                || Some(marker(12, middle + 2001)),
+                |id| Some(!other(id)),
                 None,
+                || Some(marker(12, middle + 2001)),
             )
         };
         let foreign: fn(u32) -> bool = |id| (8..=9).contains(&id);
@@ -343,9 +372,9 @@ mod tests {
                 marker(7, 100),
                 marker(8, 1100),
                 10,
-                |_| true,
+                |_| Some(false),
+                None,
                 || Some(marker(11, 3101)),
-                None
             ),
             None
         );
