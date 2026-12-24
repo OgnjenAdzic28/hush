@@ -161,7 +161,7 @@ fn unavailable() -> Error {
 
 /// Measure a structural region on the helper's own never-ordered window.
 /// Run in a fresh process so the connection hasn't allocated tracking IDs yet.
-pub(crate) fn hover_marker() -> Option<(u32, u64)> {
+pub(crate) fn hover_marker(wait_for: Option<u32>) -> Option<(u32, u64)> {
     if macos_major() != 27 {
         return None;
     }
@@ -180,9 +180,25 @@ pub(crate) fn hover_marker() -> Option<(u32, u64)> {
             function(SKYLIGHT, c"SLSReleaseWindow")?;
         let release_region: unsafe extern "C" fn(CfRef) = function(SKYLIGHT, c"CGSReleaseRegion")?;
         let conn = connection();
+        if conn == 0 {
+            return None;
+        }
+        // Have the connection ready before watching. The owner exists
+        // before a window appears in the composited window list. If the
+        // deadline expires, leave that window number for the app.
+        if let Some(id) = wait_for {
+            let owner: unsafe extern "C" fn(u32, u32, *mut u32) -> i32 =
+                function(SKYLIGHT, c"SLSGetWindowOwner")?;
+            let mut cid = 0;
+            if !crate::lane::wait(std::time::Duration::from_millis(500), || {
+                owner(conn, id, &mut cid) == 0 && cid != 0
+            }) {
+                return None;
+            }
+        }
         let bounds = CGRect::new(CGPoint::new(0., 0.), CGSize::new(1., 1.));
         let mut shape = std::ptr::null_mut();
-        if conn == 0 || new_region(&bounds, &mut shape) != 0 || shape.is_null() {
+        if new_region(&bounds, &mut shape) != 0 || shape.is_null() {
             return None;
         }
         let mut window = 0;
@@ -219,6 +235,14 @@ pub(crate) fn post_hover(
     };
     let enter = crossing(8)?;
     let exit = crossing(9)?;
+    // AppKit can process an exit while a coalesced move waits in the
+    // queue. This crossing has exactly one move. Keep it between the two
+    // tracking events even when the receiver is waking from idle.
+    let flags = CGEvent::flags(Some(movement));
+    CGEvent::set_flags(
+        Some(movement),
+        flags | objc2_core_graphics::CGEventFlags::MaskNonCoalesced,
+    );
     let events: [&CGEvent; 3] = [&enter, movement, &exit];
     for event in events {
         crate::keys::mark(event);
