@@ -247,7 +247,7 @@ pub(crate) fn post_motion(
     button: Button,
     at: (f64, f64),
     hover: Option<u64>,
-) -> Result<()> {
+) -> Result<Option<private::HoverExit>> {
     let (button_number, mouse_button) = match button {
         Button::Left => (0, CGMouseButton::Left),
         Button::Right => (1, CGMouseButton::Right),
@@ -281,9 +281,11 @@ pub(crate) fn post_motion(
         {
             return private::post_hover(target.pid, tag, screen(target, at), &event, |e| {
                 stamp(target, e, at)
-            });
+            })
+            .map(Some);
         }
-        return private::post_to_pid(target.pid, &event);
+        private::post_to_pid(target.pid, &event)?;
+        return Ok(None);
     }
     post(
         target,
@@ -295,7 +297,8 @@ pub(crate) fn post_motion(
         button_number,
         mouse_button,
         2,
-    )
+    )?;
+    Ok(None)
 }
 
 /// Keeps the synthetic focus until Chromium's renderer has taken the last

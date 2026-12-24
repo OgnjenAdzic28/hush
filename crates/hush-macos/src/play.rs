@@ -120,7 +120,11 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
 }
 
 fn schedule(pointer: &pointer::Target, events: &[Timed], hover: Option<u64>) -> Result<Played> {
-    real_time();
+    // A tracked hover is a single untimed move. Keep the bounded AX
+    // exchange that balances its crossing off real-time threads.
+    if hover.is_none() {
+        real_time();
+    }
     let keys_source = CGEventSource::new(CGEventSourceStateID::Private);
     let pointer_source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     let mut held = None;
@@ -129,6 +133,7 @@ fn schedule(pointer: &pointer::Target, events: &[Timed], hover: Option<u64>) -> 
     for event in events {
         let due = start + event.at;
         wait_until(due);
+        let mut exit = None;
         match event.input {
             Input::KeyDown(combo) => {
                 keys::post_key(pointer.pid, keys_source.as_deref(), combo, true);
@@ -139,21 +144,24 @@ fn schedule(pointer: &pointer::Target, events: &[Timed], hover: Option<u64>) -> 
             Input::PointerDown { x, y, button } => {
                 held = Some(button);
                 let source = pointer_source.as_deref();
-                pointer::post_motion(pointer, source, Motion::Down, button, (x, y), None)?;
+                let _ = pointer::post_motion(pointer, source, Motion::Down, button, (x, y), None)?;
             }
             Input::PointerUp { x, y, button } => {
                 held = None;
                 let source = pointer_source.as_deref();
-                pointer::post_motion(pointer, source, Motion::Up, button, (x, y), None)?;
+                let _ = pointer::post_motion(pointer, source, Motion::Up, button, (x, y), None)?;
             }
             Input::PointerMove { x, y } => {
                 let motion = Motion::Move { held };
                 let button = held.unwrap_or(hush_core::Button::Left);
                 let source = pointer_source.as_deref();
-                pointer::post_motion(pointer, source, motion, button, (x, y), hover)?;
+                exit = pointer::post_motion(pointer, source, motion, button, (x, y), hover)?;
             }
         }
         late.push(Instant::now().saturating_duration_since(due));
+        if let Some(exit) = exit {
+            exit.finish();
+        }
     }
     Ok(Played { late })
 }
