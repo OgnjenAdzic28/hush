@@ -127,14 +127,5 @@ pub(crate) fn serves_main_thread() -> bool {
 #[cfg(target_os = "macos")]
 #[doc(hidden)]
 pub fn hover_marker(wait_for: Option<u32>) -> Option<(u32, u64)> {
-    // On timeout leave the window number available for the app. The
-    // host can take a sample later during Accessibility discovery.
-    if let Some(id) = wait_for
-        && !lane::wait(std::time::Duration::from_millis(500), || {
-            server::owner(id).is_some()
-        })
-    {
-        return None;
-    }
-    private::hover_marker()
+    private::hover_marker(wait_for)
 }

@@ -72,6 +72,7 @@ pub(crate) struct Launch {
     before: Marker,
     middle: Option<Marker>,
     closing: Option<Marker>,
+    late: Option<Marker>,
 }
 
 // Engine::open lists windows on the launching request's thread. Concurrent
@@ -118,6 +119,7 @@ pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
         before,
         middle: None,
         closing: None,
+        late: None,
     })
 }
 
@@ -135,6 +137,14 @@ impl Launch {
             && let Some(next) = middle.window.checked_add(1)
         {
             self.closing = sample(Some(next));
+            // WindowServer can assign a window number before AppKit sets
+            // up tracking. Only take another sample if the first one shows
+            // exactly our own allocation and the expected window.
+            if let Some(close) = &self.closing
+                && awaiting_registration(middle, next, close)
+            {
+                self.late = measure();
+            }
         }
         OPEN.set(Some(self));
     }
@@ -166,22 +176,28 @@ fn baseline() -> Option<Marker> {
     None
 }
 
-fn first_region(before: Marker, window: u32, after: Marker) -> Option<u64> {
-    // Measured on macOS 27.2. Each new connection reserves a block on first
-    // use. Between marker starts there must be exactly two blocks (the
-    // first marker and the app), plus at most one window ordering record.
-    // AppKit may create unordered windows for menus after the first window.
+fn awaiting_registration(before: &Marker, window: u32, close: &Marker) -> bool {
+    before.window.checked_add(1) == Some(window)
+        && window.checked_add(1) == Some(close.window)
+        && close.region.checked_sub(before.region) == Some(BLOCK)
+}
 
-    let delta = after.region.checked_sub(before.region)?;
-    if before.window == 0
-        || before.region == 0
-        || before.window.checked_add(1)? != window
-        || after.window <= window
-        || !(2 * BLOCK..=2 * BLOCK + 1).contains(&delta)
-    {
+// On macOS 27.2 the marker and the app must each have allocated a
+// block. Ordering the window may consume one more ID.
+fn registration(start: u64, end: u64) -> Option<u64> {
+    let delta = end.checked_sub(start)?;
+    if start == 0 || !(2 * BLOCK..=2 * BLOCK + 1).contains(&delta) {
         return None;
     }
-    before.region.checked_add(BLOCK)
+    start.checked_add(BLOCK)
+}
+
+fn first_region(before: Marker, window: u32, after: Marker) -> Option<u64> {
+    // AppKit may create unordered windows for menus after the first window.
+    if before.window == 0 || before.window.checked_add(1)? != window || after.window <= window {
+        return None;
+    }
+    registration(before.region, after.region)
 }
 
 fn around_window(
@@ -190,6 +206,7 @@ fn around_window(
     window: u32,
     other_app: impl Fn(u32) -> bool,
     after: impl FnOnce() -> Option<Marker>,
+    late: Option<Marker>,
 ) -> Option<u64> {
     if middle.window > window {
         return first_region(before, window, middle);
@@ -204,7 +221,14 @@ fn around_window(
     {
         return None;
     }
-    first_region(middle, window, after()?)
+    let close = after()?;
+    if let Some(last) = late {
+        if !awaiting_registration(&middle, window, &close) || last.window <= close.window {
+            return None;
+        }
+        return registration(close.region, last.region);
+    }
+    first_region(middle, window, close)
 }
 
 pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
@@ -222,6 +246,7 @@ pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
             window,
             |id| crate::server::owner(id).is_some_and(|other| other > 0 && other != pid),
             || launch.closing.or_else(measure),
+            launch.late,
         )
         && (!crate::serves_main_thread() || workspace::is_agents(pid))
         && !app.frontmost
@@ -260,6 +285,7 @@ mod tests {
             5,
             |_| panic!("unexpected lookup"),
             || panic!("already measured"),
+            None,
         );
         assert_eq!(early, Some(1100));
         let late = around_window(
@@ -268,16 +294,44 @@ mod tests {
             6,
             |_| panic!("adjacent"),
             || Some(marker(7, 3115)),
+            None,
         );
         assert_eq!(late, Some(2114));
     }
 
     #[test]
+    fn a_window_can_exist_before_appkit_reserves_its_tracking_ids() {
+        let check = |window, region, last, end| {
+            around_window(
+                marker(4, 100),
+                marker(5, 1100),
+                6,
+                |_| false,
+                || Some(marker(window, region)),
+                Some(marker(last, end)),
+            )
+        };
+        assert_eq!(check(7, 2100, 8, 4100), Some(3100));
+        assert_eq!(check(7, 2100, 9, 4101), Some(3100));
+        // An intervening window or an extra allocation in either interval
+        // means the registration cannot be attributed to this window.
+        assert_eq!(check(8, 2100, 9, 4100), None);
+        assert_eq!(check(7, 2101, 8, 4101), None);
+        assert_eq!(check(7, 2100, 8, 5101), None);
+        assert_eq!(check(7, 2100, 7, 4100), None);
+    }
+
+    #[test]
     fn only_skip_confirmed_foreign_windows_before_the_new_marker() {
         let check = |middle, other| {
-            around_window(marker(7, 100), marker(10, middle), 11, other, || {
-                Some(marker(12, middle + 2001))
-            })
+            around_window(
+                marker(7, 100),
+                marker(10, middle),
+                11,
+                other,
+                || Some(marker(12, middle + 2001)),
+                None,
+            )
         };
         let foreign: fn(u32) -> bool = |id| (8..=9).contains(&id);
         assert_eq!(check(1100, foreign), Some(2100));
@@ -290,7 +344,8 @@ mod tests {
                 marker(8, 1100),
                 10,
                 |_| true,
-                || Some(marker(11, 3101))
+                || Some(marker(11, 3101)),
+                None
             ),
             None
         );
