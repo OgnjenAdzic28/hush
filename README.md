@@ -144,7 +144,7 @@ millisecond off schedule at the median.
 
 **Claude Desktop on Mac** (macOS 15 or later)
 
-[Download the extension](https://github.com/OgnjenAdzic28/hush/releases/download/v0.9.1/hush-macos.mcpb),
+[Download the extension](https://github.com/OgnjenAdzic28/hush/releases/download/v0.9.2/hush-macos.mcpb),
 open it in Claude Desktop and confirm the installation. The extension includes
 the MCP server. It can read and control your apps, so review the tools and
 grant permissions only to a host you trust. The [official MCP Registry listing](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.OgnjenAdzic28%2Fhush/versions/latest)
