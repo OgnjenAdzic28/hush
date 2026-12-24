@@ -183,18 +183,27 @@ fn already_open_control_reveals_ui_without_moving_or_pressing() {
         .arg(repo.join("crates/hush/tests/AlternateHover.swift"))
         .arg("-o")
         .arg(root.join("Pad")));
-    let app = bundle(&root, 4);
-    run(Command::new(root.join("Pad")).arg(&app));
-    let state = app.parent().unwrap().join("state");
-    wait(|| state.is_file());
-    let initial = fs::read_to_string(&state).unwrap();
-    let pid = initial.split_whitespace().next().unwrap();
-    assert_eq!(initial, format!("{pid} 0 false false"));
-    let output = client(&root, None)
-        .args(["act", pid, "hover 144,280"])
-        .output()
-        .unwrap();
-    let report = String::from_utf8_lossy(&output.stdout);
-    assert!(report.contains("hover UI visible"), "{output:?} {report}");
-    wait(|| fs::read_to_string(&state).unwrap() == format!("{pid} 1 true false"));
+    for (i, step) in [(4, "hover 144,280"), (5, r#"hover button "Details""#)] {
+        let app = bundle(&root, i);
+        run(Command::new(root.join("Pad")).arg(&app));
+        let state = app.parent().unwrap().join("state");
+        wait(|| state.is_file());
+        let initial = fs::read_to_string(&state).unwrap();
+        let pid = initial.split_whitespace().next().unwrap();
+        assert_eq!(initial, format!("{pid} 0 false false"));
+        // A second hover over the same control must leave it open without
+        // triggering the action a second time.
+        for _ in 0..2 {
+            let output = client(&root, None)
+                .args(["act", pid, step])
+                .output()
+                .unwrap();
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && report.contains("hover UI visible"),
+                "{output:?}"
+            );
+            wait(|| fs::read_to_string(&state).unwrap() == format!("{pid} 1 true false"));
+        }
+    }
 }

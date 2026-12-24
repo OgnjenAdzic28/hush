@@ -391,3 +391,73 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod live_hover {
+    use super::{Bus, Element, HoverDelivery, hover, role, state};
+    use std::sync::{Arc, Mutex};
+    use zbus::zvariant::ObjectPath;
+
+    // Desktop toolkits typically expose only "click". Supply both actions
+    // over the real accessibility bus so a wrong index is observable.
+    struct Control(String);
+    #[zbus::interface(name = "org.a11y.atspi.Accessible")]
+    impl Control {
+        #[zbus(property)]
+        fn parent(&self) -> (String, ObjectPath<'static>) {
+            (self.0.clone(), ObjectPath::try_from("/window").unwrap())
+        }
+        fn get_role(&self) -> u32 {
+            role::PUSH_BUTTON
+        }
+        fn get_state(&self) -> Vec<u32> {
+            vec![(1 << state::SHOWING) | (1 << state::VISIBLE), 0]
+        }
+    }
+
+    struct Actions(Arc<Mutex<Vec<i32>>>);
+    #[zbus::interface(name = "org.a11y.atspi.Action")]
+    impl Actions {
+        fn get_actions(&self) -> Vec<(String, String, String)> {
+            ["press", "show-tooltip"]
+                .into_iter()
+                .map(|name| (name.into(), String::new(), String::new()))
+                .collect()
+        }
+        fn do_action(&self, index: i32) -> bool {
+            self.0.lock().unwrap().push(index);
+            true
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a desktop session with AT-SPI"]
+    fn desktop_hover_sends_only_the_advertised_action_to_the_right_window() {
+        zbus::block_on(async {
+            let bus = Bus::connect().await.unwrap();
+            let app = zbus::connection::Builder::address(bus.address())
+                .unwrap()
+                .build()
+                .await
+                .unwrap();
+            let name = app.unique_name().unwrap().to_string();
+            let element = |path: &str| Element {
+                bus: name.as_str().into(),
+                path: path.into(),
+            };
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let server = app.object_server();
+            server.at("/button", Control(name.clone())).await.unwrap();
+            server.at("/button", Actions(seen.clone())).await.unwrap();
+            let pid = Some(std::process::id());
+            let button = element("/button");
+            assert!(hover(&bus, pid, &element("/other"), &button).await.is_err());
+            assert!(seen.lock().unwrap().is_empty());
+            let result = hover(&bus, pid, &element("/window"), &button)
+                .await
+                .unwrap();
+            assert!(matches!(result, HoverDelivery::Action));
+            assert_eq!(*seen.lock().unwrap(), [1]);
+        });
+    }
+}
