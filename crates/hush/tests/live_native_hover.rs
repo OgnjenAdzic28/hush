@@ -114,7 +114,7 @@ fn check(root: &Path, app: &Path, session: Option<&str>, expected: &str) {
 }
 
 #[test]
-#[ignore = "launches three disposable windows behind the desktop"]
+#[ignore = "launches disposable windows behind the desktop"]
 fn overlapping_opens_and_reconnecting_to_running_apps() {
     // Keep the Unix socket path short even in a deep worktree.
     let root = PathBuf::from(format!("/tmp/hush-native-{}", std::process::id()));
@@ -142,6 +142,10 @@ fn overlapping_opens_and_reconnecting_to_running_apps() {
     );
     wait(|| root.join("hush.sock").exists());
     check(&root, &existing, Some("existing"), "3 false [144, 191]");
+    let slow = bundle(&root, 4);
+    fs::write(slow.parent().unwrap().join("slow-order"), "").unwrap();
+    run(client(&root, Some("slow")).arg("open").arg(&slow));
+    check(&root, &slow, Some("slow"), "3 false [144, 191]");
     // The app without a window keeps polling for ten seconds. It must
     // leave enough time for both other clients to open their windows.
     let idle = bundle(&root, 3);

@@ -16,6 +16,7 @@
 //! recognition; doubling it took FilmCraft from 61 mostly misspelled labels
 //! to 72 mostly right ones.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use hush_core::pixels::{Gray, ink_on_paper};
@@ -32,6 +33,27 @@ use objc2_vision::{
 };
 
 use crate::capture;
+
+// Vision loads its models on first use. Give it a head start while an
+// app opens, without capturing a window or making a real read wait for us.
+static STARTED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn prewarm() {
+    if STARTED.load(Ordering::Relaxed) {
+        return;
+    }
+    let _ = std::thread::Builder::new().spawn(|| {
+        // Another launch or real read may have won the race.
+        if STARTED.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        objc2::rc::autoreleasepool(|_| {
+            if let Ok(blank) = capture::GrayImage::new(&[255; 128 * 64], 128, 64) {
+                let _ = recognize(blank.image(), None);
+            }
+        });
+    });
+}
 
 /// Each window's own reader, holding its last read, which the next read
 /// builds on. One per window, so reading one window never waits on another.
@@ -59,6 +81,7 @@ fn reader_for(window_id: u32) -> Arc<Mutex<Reader>> {
 
 /// What the window's pixels show.
 pub(crate) fn read(window_id: u32, frame: Rect) -> Result<Read> {
+    STARTED.store(true, Ordering::Relaxed);
     let (width, height) = ((frame.w * 2.0) as usize, (frame.h * 2.0) as usize);
     capture::with_picture(window_id, width, height, |_, gray| {
         let picture = Gray::new(width, height, gray)

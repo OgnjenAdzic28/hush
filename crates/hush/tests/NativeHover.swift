@@ -42,6 +42,11 @@ NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .rightM
     }
     return event
 }
+if FileManager.default.fileExists(atPath: root.appendingPathComponent("slow-order").path) {
+    // Simulate building a view hierarchy after NSWindow creation. A 350 ms
+    // delay here caused both inside moves to miss on the 0.9.1 release.
+    Thread.sleep(forTimeInterval: 0.35)
+}
 win.orderBack(nil)
 var last = ""
 Timer.scheduledTimer(withTimeInterval: 0.015, repeats: true) { _ in

@@ -637,6 +637,9 @@ impl Platform for MacPlatform {
         if starting && !chromium && !opening.new_instance && is_running() {
             launch = None;
         } else if starting && crate::serves_main_thread() {
+            if !chromium {
+                crate::vision::prewarm();
+            }
             crate::workspace::expect_agents(app);
             crate::lane::prepare();
         }

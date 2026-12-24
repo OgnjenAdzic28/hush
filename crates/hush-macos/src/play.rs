@@ -101,7 +101,7 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
             None
         };
         if hover.is_some() {
-            pointer::prepare_hover(&pointer)?;
+            pointer::prepare_hover(&pointer);
         }
         thread::scope(|scope| {
             thread::Builder::new()

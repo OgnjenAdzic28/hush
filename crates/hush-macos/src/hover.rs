@@ -72,7 +72,7 @@ pub(crate) struct Launch {
     before: Marker,
     middle: Option<Marker>,
     closing: Option<Marker>,
-    late: Option<Marker>,
+    early: Option<Marker>,
 }
 
 // Engine::open lists windows on the launching request's thread. Concurrent
@@ -119,7 +119,7 @@ pub(crate) fn starting(app: &AppInfo) -> Option<Launch> {
         before,
         middle: None,
         closing: None,
-        late: None,
+        early: None,
     })
 }
 
@@ -137,13 +137,12 @@ impl Launch {
             && let Some(next) = middle.window.checked_add(1)
         {
             self.closing = sample(Some(next));
-            // WindowServer can assign a window number before AppKit sets
-            // up tracking. Only take another sample if the first one shows
-            // exactly our own allocation and the expected window.
+            // Catch registration before menu setup and AX discovery can
+            // introduce unrelated allocations into the interval.
             if let Some(close) = &self.closing
                 && awaiting_registration(middle, next, close)
             {
-                self.late = measure();
+                self.early = measure();
             }
         }
         OPEN.set(Some(self));
@@ -204,31 +203,65 @@ fn around_window(
     before: Marker,
     middle: Marker,
     window: u32,
-    other_app: impl Fn(u32) -> bool,
+    same_app: impl Fn(u32) -> Option<bool>,
+    closing: Option<Marker>,
+    early: Option<Marker>,
     after: impl FnOnce() -> Option<Marker>,
-    late: Option<Marker>,
 ) -> Option<u64> {
-    if middle.window > window {
-        return first_region(before, window, middle);
+    if before.window == 0 || before.region == 0 {
+        return None;
     }
-    // Rebase only when no earlier window could belong to the target and
-    // no other connection took a block. Bound lookups on a busy desktop.
-    let first = before.window.checked_add(1)?;
-    if middle.window.checked_add(1)? != window
-        || middle.window.checked_sub(first)? > 8
-        || !(BLOCK..2 * BLOCK).contains(&middle.region.checked_sub(before.region)?)
-        || !(first..middle.window).all(other_app)
+    let (start, close) = if middle.window > window {
+        (before, middle)
+    } else {
+        // Rebase only when no earlier window could belong to the target and
+        // no other connection took a block. Bound lookups on a busy desktop.
+        let first = before.window.checked_add(1)?;
+        if middle.window.checked_add(1)? != window
+            || middle.window.checked_sub(first)? > 8
+            || !(BLOCK..2 * BLOCK).contains(&middle.region.checked_sub(before.region)?)
+            || !(first..middle.window).all(|id| same_app(id) == Some(false))
+        {
+            return None;
+        }
+        let Some(close) = closing else {
+            return first_region(middle, window, after()?);
+        };
+        (middle, close)
+    };
+
+    if !awaiting_registration(&start, window, &close) {
+        return first_region(start, window, close);
+    }
+    // A slow app can still be setting up its unordered window at the
+    // immediate sample. Advance the baseline only across our own marker,
+    // with no intervening windows or allocations.
+    let close = if let Some(early) = early {
+        if early.window <= close.window {
+            return None;
+        }
+        if let Some(region) = registration(close.region, early.region) {
+            return Some(region);
+        }
+        if early.window != close.window.checked_add(1)?
+            || early.region != close.region.checked_add(BLOCK)?
+        {
+            return None;
+        }
+        early
+    } else {
+        close
+    };
+    // Accessibility can now see the window. Check any windows created
+    // during that longer interval before attributing a registration.
+    let last = after()?;
+    let first = close.window.checked_add(1)?;
+    if last.window.checked_sub(first)? > 8
+        || !(first..last.window).all(|id| same_app(id) == Some(true))
     {
         return None;
     }
-    let close = after()?;
-    if let Some(last) = late {
-        if !awaiting_registration(&middle, window, &close) || last.window <= close.window {
-            return None;
-        }
-        return registration(close.region, last.region);
-    }
-    first_region(middle, window, close)
+    registration(close.region, last.region)
 }
 
 pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
@@ -244,9 +277,14 @@ pub(crate) fn opened(app: &AppInfo, pid: i32, single: Option<u64>) {
             launch.before,
             middle,
             window,
-            |id| crate::server::owner(id).is_some_and(|other| other > 0 && other != pid),
-            || launch.closing.or_else(measure),
-            launch.late,
+            |id| {
+                crate::server::owner(id)
+                    .filter(|p| *p > 0)
+                    .map(|p| p == pid)
+            },
+            launch.closing,
+            launch.early,
+            measure,
         )
         && (!crate::serves_main_thread() || workspace::is_agents(pid))
         && !app.frontmost
@@ -284,8 +322,9 @@ mod tests {
             marker(6, 2101),
             5,
             |_| panic!("unexpected lookup"),
-            || panic!("already measured"),
             None,
+            None,
+            || panic!("already measured"),
         );
         assert_eq!(early, Some(1100));
         let late = around_window(
@@ -293,8 +332,9 @@ mod tests {
             marker(5, 1114),
             6,
             |_| panic!("adjacent"),
-            || Some(marker(7, 3115)),
             None,
+            None,
+            || Some(marker(7, 3115)),
         );
         assert_eq!(late, Some(2114));
     }
@@ -306,9 +346,10 @@ mod tests {
                 marker(4, 100),
                 marker(5, 1100),
                 6,
-                |_| false,
-                || Some(marker(window, region)),
-                Some(marker(last, end)),
+                |_| Some(true),
+                Some(marker(window, region)),
+                None,
+                || Some(marker(last, end)),
             )
         };
         assert_eq!(check(7, 2100, 8, 4100), Some(3100));
@@ -322,15 +363,75 @@ mod tests {
     }
 
     #[test]
+    fn immediate_registration_survives_later_menu_setup() {
+        let region = around_window(
+            marker(4, 100),
+            marker(5, 1100),
+            6,
+            |_| Some(true),
+            Some(marker(7, 2100)),
+            Some(marker(9, 4101)),
+            || panic!("already observed registration"),
+        );
+        assert_eq!(region, Some(3100));
+    }
+
+    #[test]
+    fn a_delayed_registration_requires_a_quiet_immediate_sample() {
+        let check = |early, last, owner| {
+            around_window(
+                marker(4, 100),
+                marker(5, 1100),
+                6,
+                |_| owner,
+                Some(marker(7, 2100)),
+                Some(early),
+                || last,
+            )
+        };
+        assert_eq!(
+            check(marker(8, 3100), Some(marker(9, 5101)), None),
+            Some(4100)
+        );
+        assert_eq!(check(marker(9, 3100), Some(marker(10, 5101)), None), None);
+        assert_eq!(check(marker(8, 3101), Some(marker(9, 5102)), None), None);
+        assert_eq!(check(marker(8, 5100), Some(marker(9, 7101)), None), None);
+        assert_eq!(check(marker(8, 3100), Some(marker(10, 5101)), None), None);
+        assert_eq!(check(marker(8, 3100), Some(marker(9, 6101)), None), None);
+    }
+
+    #[test]
+    fn the_first_sample_after_launch_can_already_bracket_an_unordered_window() {
+        let check = |owner, last, end| {
+            around_window(
+                marker(4, 100),
+                marker(6, 1100),
+                5,
+                |_| owner,
+                None,
+                None,
+                || Some(marker(last, end)),
+            )
+        };
+        assert_eq!(check(None, 7, 3100), Some(2100));
+        assert_eq!(check(Some(true), 8, 3101), Some(2100));
+        assert_eq!(check(None, 8, 3101), None);
+        assert_eq!(check(Some(false), 8, 3101), None);
+        assert_eq!(check(None, 7, 2100), None);
+        assert_eq!(check(None, 7, 4100), None);
+    }
+
+    #[test]
     fn only_skip_confirmed_foreign_windows_before_the_new_marker() {
-        let check = |middle, other| {
+        let check = |middle, other: fn(u32) -> bool| {
             around_window(
                 marker(7, 100),
                 marker(10, middle),
                 11,
-                other,
-                || Some(marker(12, middle + 2001)),
+                |id| Some(!other(id)),
                 None,
+                None,
+                || Some(marker(12, middle + 2001)),
             )
         };
         let foreign: fn(u32) -> bool = |id| (8..=9).contains(&id);
@@ -343,9 +444,10 @@ mod tests {
                 marker(7, 100),
                 marker(8, 1100),
                 10,
-                |_| true,
+                |_| Some(false),
+                None,
+                None,
                 || Some(marker(11, 3101)),
-                None
             ),
             None
         );
