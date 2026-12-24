@@ -17,7 +17,7 @@ const server = { command: 'hush', args: ['mcp'] }
 const cursor = 'cursor://anysphere.cursor-deeplink/mcp/install?name=hush&config=' +
   encodeURIComponent(btoa(JSON.stringify(server)))
 const code = 'vscode:mcp/install?' + encodeURIComponent(JSON.stringify({ name: 'hush', type: 'stdio', ...server }))
-const claude = REPO + '/releases/download/v0.9.1/hush-macos.mcpb'
+const claude = REPO + '/releases/download/v0.9.2/hush-macos.mcpb'
 
 export function Closing() {
   const [method, select] = useState(methods[0])
