@@ -6,7 +6,7 @@ class Hush < Formula
 
   on_macos do
     url "https://github.com/OgnjenAdzic28/hush/releases/download/v#{version}/hush-macos.tar.gz"
-    sha256 "05997ccc7cf1c002f0301ed2f99287023d162c1023e63f021be773a361650a41"
+    sha256 "75713055fef51efb07b98937343f9c4d728c4ee934fff2a5e5dce415ad238bb8"
 
     depends_on macos: :sequoia
   end
