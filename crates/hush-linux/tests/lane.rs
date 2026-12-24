@@ -148,6 +148,10 @@ fn keys_and_pointer_clicks_reach_an_app_on_hushs_display() {
         .and_then(|l| l.split(' ').next())
         .unwrap_or_else(|| panic!("no 7 button in\n{outline}"))
         .to_owned();
+    let hover = engine
+        .act("Calculator", None, &[format!("hover {seven}")])
+        .unwrap();
+    assert!(hover.contains("hover sent"), "{hover}");
     let steps = vec!["key escape".to_owned(), format!("double {seven}")];
     println!("{}", engine.act("Calculator", None, &steps).unwrap());
     let shown = observe_until(&mut engine, "77");

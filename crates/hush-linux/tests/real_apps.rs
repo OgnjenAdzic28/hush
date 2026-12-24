@@ -10,7 +10,10 @@
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use hush_core::{AppInfo, OutlineOptions, Platform, RefTable, Role, View, approx_tokens};
+use hush_core::platform::HoverDelivery;
+use hush_core::{
+    AppInfo, Error, OutlineOptions, Platform, RefTable, Role, States, View, approx_tokens,
+};
 use hush_linux::LinuxPlatform;
 
 /// Kills the app when the test ends, pass or fail.
@@ -33,16 +36,20 @@ fn launch(platform: &LinuxPlatform, command: &str) -> (Launched, AppInfo) {
             .spawn()
             .unwrap_or_else(|e| panic!("can't start {command}: {e}")),
     );
-    let pid = child.0.id();
+    let info = wait_for_app(platform, child.0.id());
+    (child, info)
+}
+
+fn wait_for_app(platform: &LinuxPlatform, pid: u32) -> AppInfo {
     // Waits on an observable condition: the app's window appearing on the
     // accessibility bus. A cold GTK start under Xvfb takes 1 to 3 s in CI.
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let apps = platform.apps(None).unwrap();
         if let Some(app) = apps.into_iter().find(|a| a.pid == Some(pid)) {
-            return (child, app);
+            return app;
         }
-        assert!(Instant::now() < deadline, "{command} never showed a window");
+        assert!(Instant::now() < deadline, "pid {pid} never showed a window");
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -87,6 +94,60 @@ fn reads_a_gtk3_window() {
     assert!(nodes.iter().any(|(r, _)| *r == Role::Button));
     assert!(nodes.iter().any(|(r, _)| r.is_text_input()));
     assert!(nodes.iter().any(|(r, _)| *r == Role::CheckBox));
+}
+
+#[test]
+#[ignore]
+fn desktop_hover_reads_help_without_pressing_the_default_action() {
+    // Load the same GTK runtime as widget-factory. An explicit description
+    // keeps this independent of which controls ship tooltips in each distro.
+    let platform = LinuxPlatform::new();
+    platform.apps(None).unwrap();
+    let script = r#"
+from ctypes import CDLL, c_void_p
+gtk = CDLL("libgtk-3.so.0")
+gtk.gtk_init(None, None)
+gtk.gtk_window_new.restype = c_void_p
+gtk.gtk_check_button_new_with_label.restype = c_void_p
+gtk.gtk_widget_get_accessible.restype = c_void_p
+window = c_void_p(gtk.gtk_window_new(0))
+box = c_void_p(gtk.gtk_check_button_new_with_label(b"Updates"))
+gtk.gtk_container_add(window, box)
+control = c_void_p(gtk.gtk_widget_get_accessible(box))
+gtk.atk_object_set_description(control, b"Receive a weekly summary")
+gtk.gtk_widget_show_all(window)
+gtk.gtk_main()
+"#;
+    let child = Launched(
+        Command::new("python3")
+            .args(["-c", script])
+            .spawn()
+            .unwrap(),
+    );
+    let app = wait_for_app(&platform, child.0.id());
+    let window = platform.windows(&app).unwrap().remove(0);
+    let checkbox = || {
+        platform
+            .read(&app, &window)
+            .unwrap()
+            .nodes
+            .into_iter()
+            .find(|node| node.role == Role::CheckBox)
+            .expect("a checkbox")
+    };
+    let target = checkbox();
+    let at = target.frame.map(|frame| frame.center());
+    assert_eq!(
+        platform
+            .hover(&app, &window, Some(&target.handle), at)
+            .unwrap(),
+        HoverDelivery::HelpOnly("Receive a weekly summary".into())
+    );
+    assert!(matches!(
+        platform.hover(&app, &window, None, at),
+        Err(Error::Unsupported(_))
+    ));
+    assert!(!checkbox().states.has(States::CHECKED));
 }
 
 #[test]

@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use hush_core::platform::{HoverDelivery, pointer_hover};
 use hush_core::timeline::Input;
 use hush_core::{
     Activity, AppInfo, Error, Image, MenuEntry, Op, Opening, Platform, Played, Rect, Result, Role,
@@ -689,6 +690,40 @@ impl Platform for MacPlatform {
 
     fn menus(&self, app: &AppInfo) -> Result<Vec<MenuEntry>> {
         menu::catalog(&Self::app_element(app)?)
+    }
+
+    fn hover(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        handle: Option<&Handle>,
+        at: Option<(f64, f64)>,
+    ) -> Result<HoverDelivery> {
+        if !app.frontmost && !apps::is_chromium(app) && !matches!(handle, Some(Handle::Seen(_))) {
+            let window_element = self.window_element(app, window)?;
+            let target = act::Target {
+                app,
+                window,
+                window_element: &window_element,
+            };
+            let pointer = target.pointer()?;
+            if crate::hover::region(pointer.pid, pointer.window).is_none() || at.is_none() {
+                let acting = self.acting_on(app);
+                let _turn = lock(&acting);
+                crate::pointer::check(&pointer)?;
+                let control = match handle {
+                    Some(Handle::Ax(element)) => Some(element.clone()),
+                    _ => at.and_then(|point| crate::alternate::hit(&target, pointer.pid, point)),
+                };
+                if let Some(element) = control
+                    && let Some(delivery) =
+                        crate::alternate::show(&element, &window_element, &pointer)?
+                {
+                    return Ok(delivery);
+                }
+            }
+        }
+        pointer_hover(self, app, window, at)
     }
 
     fn play(&self, app: &AppInfo, window: &WindowInfo, events: &[Timed]) -> Result<Played> {

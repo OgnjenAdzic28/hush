@@ -6,6 +6,7 @@
 //! can't reach the user; for apps on the user's display they fail closed.
 
 use futures_util::future::join_all;
+use hush_core::platform::HoverDelivery;
 use hush_core::{Error, Op, Result};
 
 use crate::bus::{Bus, Element};
@@ -113,6 +114,75 @@ async fn act(bus: &Bus, element: &Element, wanted: &[&str]) -> Result<()> {
         .ok_or_else(|| Error::Unsupported("this element has no actions".into()))?;
     let index = i32::try_from(index).unwrap_or(0);
     refused(bus.do_action(element, index).await.map_err(refuse)?, "act")
+}
+
+/// Unlike a press, hover must never fall back to action zero, which is
+/// usually a click. Match the complete action name before taking its index.
+fn hover_index(names: &[String]) -> Option<i32> {
+    names
+        .iter()
+        .position(|name| {
+            matches!(
+                name.trim()
+                    .to_ascii_lowercase()
+                    .replace(['-', '_'], " ")
+                    .as_str(),
+                "hover" | "show tooltip" | "showtooltip" | "show tool tip"
+            )
+        })
+        .and_then(|index| i32::try_from(index).ok())
+}
+
+/// AT-SPI paths belong to a bus connection, and a control can move to a
+/// different window on that connection after the agent observed it.
+pub(crate) async fn hover(
+    bus: &Bus,
+    pid: Option<u32>,
+    window: &Element,
+    target: &Element,
+) -> Result<HoverDelivery> {
+    let stale = || Error::Stale("hover target changed; observe the window again".into());
+    if target.bus != window.bus || Some(bus.pid(&window.bus).await.map_err(refuse)?) != pid {
+        return Err(stale());
+    }
+    let mut current = target.clone();
+    // Bound the walk even if a toolkit returns cyclic parent links.
+    for _ in 0..64 {
+        if current == *window {
+            break;
+        }
+        current = bus.parent(&current).await.map_err(refuse)?;
+        if current.bus != window.bus {
+            return Err(stale());
+        }
+    }
+    if current != *window {
+        return Err(stale());
+    }
+
+    let (role, states) = futures_util::join!(bus.role(target), bus.states(target));
+    let states = states.map_err(refuse)?;
+    if role.map_err(refuse)? == role::PASSWORD_TEXT
+        || !(states.has(state::SHOWING) || states.has(state::VISIBLE))
+    {
+        return Err(stale());
+    }
+    let index = match bus.actions(target).await.map_err(refuse) {
+        Ok(names) => hover_index(&names),
+        Err(Error::Unsupported(_)) => None,
+        Err(e) => return Err(e),
+    };
+    if let Some(index) = index {
+        refused(bus.do_action(target, index).await.map_err(refuse)?, "hover")?;
+        return Ok(HoverDelivery::Action);
+    }
+    let help = bus.description(target).await.map_err(refuse)?;
+    if help.trim().is_empty() {
+        return Err(Error::Unsupported(
+            "this desktop control exposes neither hover nor help".into(),
+        ));
+    }
+    Ok(HoverDelivery::HelpOnly(help))
 }
 
 async fn set_value(bus: &Bus, element: &Element, value: &str) -> Result<()> {
@@ -299,4 +369,95 @@ fn simple(title: &str) -> String {
         .trim_end_matches("...")
         .trim()
         .to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hover_index;
+
+    #[test]
+    fn hover_must_not_press_or_open_a_menu() {
+        let other = [
+            "click",
+            "activate",
+            "show menu",
+            "toggle hover",
+            "hide tooltip",
+        ];
+        assert_eq!(hover_index(&other.map(String::from)), None);
+        assert_eq!(hover_index(&[]), None);
+        for name in ["hover", "ShowTooltip", "show_tooltip", "show-tool-tip"] {
+            assert_eq!(hover_index(&["press".into(), name.into()]), Some(1));
+        }
+    }
+}
+
+#[cfg(test)]
+mod live_hover {
+    use super::{Bus, Element, HoverDelivery, hover, role, state};
+    use std::sync::{Arc, Mutex};
+    use zbus::zvariant::ObjectPath;
+
+    // Desktop toolkits typically expose only "click". Supply both actions
+    // over the real accessibility bus so a wrong index is observable.
+    struct Control(String);
+    #[zbus::interface(name = "org.a11y.atspi.Accessible")]
+    impl Control {
+        #[zbus(property)]
+        fn parent(&self) -> (String, ObjectPath<'static>) {
+            (self.0.clone(), ObjectPath::try_from("/window").unwrap())
+        }
+        fn get_role(&self) -> u32 {
+            role::PUSH_BUTTON
+        }
+        fn get_state(&self) -> Vec<u32> {
+            vec![(1 << state::SHOWING) | (1 << state::VISIBLE), 0]
+        }
+    }
+
+    struct Actions(Arc<Mutex<Vec<i32>>>);
+    #[zbus::interface(name = "org.a11y.atspi.Action")]
+    impl Actions {
+        fn get_actions(&self) -> Vec<(String, String, String)> {
+            ["press", "show-tooltip"]
+                .into_iter()
+                .map(|name| (name.into(), String::new(), String::new()))
+                .collect()
+        }
+        fn do_action(&self, index: i32) -> bool {
+            self.0.lock().unwrap().push(index);
+            true
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a desktop session with AT-SPI"]
+    fn desktop_hover_sends_only_the_advertised_action_to_the_right_window() {
+        zbus::block_on(async {
+            let bus = Bus::connect().await.unwrap();
+            let app = zbus::connection::Builder::address(bus.address())
+                .unwrap()
+                .build()
+                .await
+                .unwrap();
+            let name = app.unique_name().unwrap().to_string();
+            let element = |path: &str| Element {
+                bus: name.as_str().into(),
+                path: path.into(),
+            };
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let server = app.object_server();
+            server.at("/button", Control(name.clone())).await.unwrap();
+            server.at("/button", Actions(seen.clone())).await.unwrap();
+            let pid = Some(std::process::id());
+            let button = element("/button");
+            assert!(hover(&bus, pid, &element("/other"), &button).await.is_err());
+            assert!(seen.lock().unwrap().is_empty());
+            let result = hover(&bus, pid, &element("/window"), &button)
+                .await
+                .unwrap();
+            assert!(matches!(result, HoverDelivery::Action));
+            assert_eq!(*seen.lock().unwrap(), [1]);
+        });
+    }
 }

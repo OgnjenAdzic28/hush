@@ -122,6 +122,39 @@ impl Element {
         !matches!(self.value("AXRole"), Err(AXError::CannotComplete))
     }
 
+    pub(crate) fn at_point(&self, left: f64, query_y: f64) -> Option<Element> {
+        let mut out = ptr::null();
+        // SAFETY: the application is live and out is a writable result pointer.
+        let status = unsafe {
+            self.raw().copy_element_at_position(
+                left as f32,
+                query_y as f32,
+                NonNull::from(&mut out),
+            )
+        };
+        if status != AXError::Success {
+            return None;
+        }
+        // SAFETY: a successful copy transfers one owned reference.
+        let hit = Element::from_raw(unsafe { CFRetained::from_raw(NonNull::new(out.cast_mut())?) });
+        Some(hit)
+    }
+
+    pub(crate) fn has_action(&self, action: &str) -> bool {
+        let mut out: *const CFArray = ptr::null();
+        // SAFETY: `out` is a valid out-pointer; on success it holds a +1 reference.
+        let status = unsafe { self.raw().copy_action_names(NonNull::from(&mut out)) };
+        let Some(array) = NonNull::new(out.cast_mut()).filter(|_| status == AXError::Success)
+        else {
+            return false;
+        };
+        // SAFETY: the copy rule gave us ownership; the array holds CFStrings.
+        let names: CFRetained<CFArray<CFType>> = unsafe { CFRetained::from_raw(array.cast()) };
+        names
+            .iter()
+            .any(|name| cf::string(&name).as_deref() == Some(action))
+    }
+
     pub(crate) fn string(&self, attribute: &str) -> Option<String> {
         self.value(attribute).ok().and_then(|v| cf::string(&v))
     }

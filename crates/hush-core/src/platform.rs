@@ -78,6 +78,37 @@ pub struct Opening {
     pub new_instance: bool,
 }
 
+/// Evidence from a single hover. A move or accepted accessibility action
+/// alone does not establish that the view reacted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HoverDelivery {
+    Pointer,
+    Action,
+    Revealed,
+    /// No input was sent. A dependent step must not run.
+    HelpOnly(String),
+}
+
+/// The ordinary one-move path for platforms without a control action.
+pub fn pointer_hover<P: Platform + ?Sized>(
+    platform: &P,
+    app: &AppInfo,
+    window: &WindowInfo,
+    at: Option<(f64, f64)>,
+) -> Result<HoverDelivery> {
+    let (x, y) =
+        at.ok_or_else(|| Error::Unsupported("this control has no hover position".into()))?;
+    platform.play(
+        app,
+        window,
+        &[Timed {
+            at: std::time::Duration::ZERO,
+            input: crate::Input::PointerMove { x, y },
+        }],
+    )?;
+    Ok(HoverDelivery::Pointer)
+}
+
 pub trait Platform {
     /// The platform's reference to one element. Equal handles must mean the
     /// same live element.
@@ -180,6 +211,18 @@ pub trait Platform {
     /// Stops recording `id` and throws its frames away.
     fn record_cancel(&self, _id: u64) {}
 
+    /// Prefer an explicit hover action where native movement is unavailable.
+    /// Only a reference supplies a handle. Coordinates are relative to the window.
+    fn hover(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        _handle: Option<&Self::Handle>,
+        at: Option<(f64, f64)>,
+    ) -> Result<HoverDelivery> {
+        pointer_hover(self, app, window, at)
+    }
+
     /// Help supplied by the control, even when its tooltip isn't visible.
     fn help(&self, _handle: &Self::Handle) -> Option<String> {
         None
@@ -245,6 +288,15 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
     }
     fn open(&self, app: &AppInfo, opening: &Opening) -> Result<()> {
         (**self).open(app, opening)
+    }
+    fn hover(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        handle: Option<&Self::Handle>,
+        at: Option<(f64, f64)>,
+    ) -> Result<HoverDelivery> {
+        (**self).hover(app, window, handle, at)
     }
     fn help(&self, handle: &Self::Handle) -> Option<String> {
         (**self).help(handle)

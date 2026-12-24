@@ -228,7 +228,7 @@ pub(crate) fn prepare_hover(target: &Target) -> Result<()> {
     Ok(())
 }
 
-fn can_cross(target: &Target) -> bool {
+pub(crate) fn can_cross(target: &Target) -> bool {
     private::front_pid().is_some_and(|pid| pid != target.pid)
         && ![
             CGMouseButton::Left,

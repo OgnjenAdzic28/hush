@@ -167,3 +167,43 @@ fn overlapping_opens_and_reconnecting_to_running_apps() {
         check(&root, app, None, "6 false [144, 191, 144, 191]");
     }
 }
+
+#[test]
+#[ignore = "launches a disposable AppKit app before Hush"]
+fn already_open_control_reveals_ui_without_moving_or_pressing() {
+    let root = PathBuf::from(format!("/tmp/hush-alternate-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+    let _desktop = Desktop {
+        root: root.clone(),
+        daemon: None,
+    };
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    run(Command::new(repo.join("scripts/quiet"))
+        .arg("swiftc")
+        .arg(repo.join("crates/hush/tests/AlternateHover.swift"))
+        .arg("-o")
+        .arg(root.join("Pad")));
+    for (i, step) in [(4, "hover 144,280"), (5, r#"hover button "Details""#)] {
+        let app = bundle(&root, i);
+        run(Command::new(root.join("Pad")).arg(&app));
+        let state = app.parent().unwrap().join("state");
+        wait(|| state.is_file());
+        let initial = fs::read_to_string(&state).unwrap();
+        let pid = initial.split_whitespace().next().unwrap();
+        assert_eq!(initial, format!("{pid} 0 false false"));
+        // A second hover over the same control must leave it open without
+        // triggering the action a second time.
+        for _ in 0..2 {
+            let output = client(&root, None)
+                .args(["act", pid, step])
+                .output()
+                .unwrap();
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && report.contains("hover UI visible"),
+                "{output:?}"
+            );
+            wait(|| fs::read_to_string(&state).unwrap() == format!("{pid} 1 true false"));
+        }
+    }
+}
