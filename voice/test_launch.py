@@ -12,6 +12,7 @@ from hush_voice.launch import launch
 class Native:
     def __init__(self):
         self.calls = []
+        self.closed = False
         self.opened = asyncio.Event()
         self.query = ""
         self.day = 4
@@ -33,7 +34,7 @@ class Native:
                 'b3 button "next day"\nb5 button "Delete"')
 
     async def close(self):
-        pass
+        self.closed = True
 
 
 class OpenWhileSpeaking(unittest.IsolatedAsyncioTestCase):
@@ -78,6 +79,25 @@ class OpenWhileSpeaking(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(self.device.opened.wait(), 1)
         self.assertEqual(self.device.calls[0][:2], ("observe", "PaperAirplane"))
         self.assertFalse(self.plans)
+
+    async def test_question_releases_the_connection_used_to_open_the_app(self):
+        sessions = []
+        def connect(_):
+            device = Native()
+            sessions.append(device)
+            return device
+
+        async def answer(data):
+            self.assertEqual(data["source_app"], "Studio")
+            return {"reply": "January 4.", "evidence": "January 4"}
+
+        self.runner.factory, self.runner.conversation = connect, answer
+        self.board.finish_speech("Open Studio and tell me which date is selected.")
+        job = self.board.jobs[1]
+        await job.task
+        await self.runner.close()
+        self.assertEqual(job.state, "done")
+        self.assertTrue(sessions and all(s.closed for s in sessions))
 
     async def test_no_unrequested_launch(self):
         for text in ("Open Stud", "Don't open Studio", "Open Studio Pro", "Open Mail",

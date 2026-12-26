@@ -264,7 +264,7 @@ class Runner:
 
     async def question_window(self, job, app):
         async with self.locks.setdefault(app.casefold(), asyncio.Lock()):
-            session = self.sessions[job.id] = self.factory(job.id)
+            session = self.session(job)
             try:
                 return await self.read(session, app)
             finally:
