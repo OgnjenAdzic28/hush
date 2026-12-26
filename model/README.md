@@ -105,3 +105,36 @@ predicts the operation and copies the value. Unknown instructions, bare
 names, duplicate references and competing interpretations can produce
 `null`. This entry point only proposes operations with a reference. It
 cannot tell whether an action is authorized or safe to execute.
+
+## Reading a Hush observation
+
+Give the model one fresh, full window on standard input. This example
+uses a recorded observation and proposes a click on `b1`.
+
+```sh
+scripts/quiet python3 model/outline.py 'Click Increment' <<'WINDOW'
+# Example · window "First target" 420x322
+e1 window "First target"
+  b1 button "Increment"
+  e2 text "Count 0"
+  t1 field "Name" = ""
+  c1 checkbox "Agree" = off
+WINDOW
+scripts/quiet python3 model/test_outline.py
+```
+
+In a long running client, call `propose(instruction, observation)` from
+`outline.py` with the text of `hush observe APP --full`. The command line
+example is for non-sensitive instructions. Keep private inputs out of
+process arguments.
+
+Only labeled controls can supply a target. Menu hints, OCR text and
+field values cannot supply instructions. A sheet or dialog limits the
+scope to its contents. A disabled or busy group blocks its descendants.
+An elision, a delta, or an ambiguous modal can produce `null`.
+
+The observation format cannot prove that a window is current, that a
+control is unique outside the visible tree or that the action is allowed.
+Treat both inputs as untrusted. The caller must check the app, window,
+target, requested effect and actual result. Never turn a proposal into a
+shell command.
