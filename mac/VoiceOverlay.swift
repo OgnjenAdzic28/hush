@@ -8,6 +8,8 @@ struct VoiceStatus: Equatable {
     case working = "Working"
     case review = "Review"
     case paused = "Paused"
+    case question = "Question"
+    case off = "Off"
 
     var width: CGFloat {
       switch self {
@@ -15,6 +17,8 @@ struct VoiceStatus: Equatable {
       case .working: return 84
       case .starting: return 83
       case .review, .paused: return 78
+      case .question: return 90
+      case .off: return 58
       }
     }
   }
@@ -22,18 +26,26 @@ struct VoiceStatus: Equatable {
   let phase: Phase
   var speaking = false
   var caption = ""
+  /// The caption repeats finished words rather than giving a result.
+  var echo = false
   var slowConnection = false
 
   static func current(loading: Bool, listening: Bool, jobs: [Job], draft: String,
                       caption: String, slowConnection: Bool) -> Self? {
     if loading { return Self(phase: .starting) }
-    guard listening else { return nil }
-    let active = jobs.filter(\.active)
+    // Asking for something else passes over an older question.
+    let active = jobs.filter { $0.active && (!$0.asking || $0.id == jobs.last?.id) }
     let phase: Phase
     if active.contains(where: { $0.state == "review" }) {
       phase = .review
     } else if active.contains(where: { $0.state != "paused" }) {
       phase = .working
+    } else if !listening {
+      // With the mic off, stay only for unfinished work or something to read.
+      if caption.isEmpty && !slowConnection { return nil }
+      phase = .off
+    } else if active.contains(where: \.asking) {
+      phase = .question
     } else {
       phase = active.isEmpty ? .listening : .paused
     }
@@ -201,7 +213,8 @@ struct VoiceArtwork: View {
   let to: VoiceStatus
   let elapsed: TimeInterval
   var spin = VoiceSpin()
-  static let size = CGSize(width: 509, height: 306)
+  static let size = CGSize(width: 509, height: 440)
+  static let captionY: CGFloat = 121
   static let pillY: CGFloat = 95
 
   private var mix: CGFloat {
@@ -221,14 +234,14 @@ struct VoiceArtwork: View {
     Text(phase.rawValue).font(.system(size: 11, weight: .semibold))
       .foregroundStyle(ink).fixedSize()
   }
-  private func caption(_ text: String) -> some View {
+  private func caption(_ text: String, echo: Bool) -> some View {
     Text(text).font(.system(size: 20, weight: .regular)).tracking(-0.21)
-      .lineSpacing(7).foregroundStyle(.white).multilineTextAlignment(.leading)
-      .lineLimit(4).fixedSize(horizontal: false, vertical: true)
+      .lineSpacing(7).foregroundStyle(.white.opacity(echo ? 0.62 : 1)).multilineTextAlignment(.leading)
+      .lineLimit(8).fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, 14).padding(.vertical, 9)
       .background(.black, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
       .shadow(color: .black.opacity(0.11), radius: 7, y: 2)
-      .frame(maxWidth: 357, alignment: .leading)
+      .frame(maxWidth: 357)
   }
   var body: some View {
     let width = from.phase.width + (to.phase.width - from.phase.width) * mix
@@ -270,7 +283,8 @@ struct VoiceArtwork: View {
     .overlay(alignment: .top) {
       if !to.caption.isEmpty {
         let show = from.caption.isEmpty ? mix : 1
-        caption(to.caption).opacity(show).offset(y: 158.5 + 5 * (1 - show))
+        caption(to.caption, echo: to.echo).opacity(show)
+          .offset(y: (to.slowConnection ? 158.5 : Self.captionY) + 5 * (1 - show))
       }
     }
     .frame(width: Self.size.width, height: Self.size.height)
@@ -297,18 +311,64 @@ private struct Transition: View {
   }
 }
 
+/// One proposed step under the pill, in full, with the two possible answers.
+struct ReviewCard: View {
+  let job: Job
+  let waiting: Int
+  let decide: (Bool) -> Void
+
+  private func button(_ title: String, primary: Bool, _ go: Bool) -> some View {
+    Button { decide(go) } label: {
+      Text(title).font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(primary ? .black : .white)
+        .padding(.horizontal, 15).frame(height: 30)
+        .background(.white.opacity(primary ? 1 : 0.16), in: Capsule())
+        .contentShape(Capsule())
+    }.buttonStyle(.plain)
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Text((job.app ?? "Hush") + (waiting > 0 ? " · \(waiting) more after this" : ""))
+        .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+      Text(job.note).font(.system(size: 17)).foregroundStyle(.white).lineSpacing(3)
+        .fixedSize(horizontal: false, vertical: true)
+      HStack(spacing: 8) {
+        Spacer()
+        button("Skip", primary: false, false)
+        button("Do it", primary: true, true)
+      }.padding(.top, 7)
+    }
+    .padding(.leading, 16).padding([.trailing, .bottom], 12).padding(.top, 12)
+    .frame(width: 330)
+    .background(.black, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+  }
+}
+
+// A background app's panel would otherwise use the first click to take focus.
+private final class FirstClickHost: NSHostingView<ReviewCard> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 @MainActor
 final class VoiceOverlay {
   private(set) var status: VoiceStatus?
+  private(set) var reviewing: Job?
   var speechActivity: Bool?
   private var spin = VoiceSpin()
   private var display: NSHostingView<Transition>?
   private var dismiss: Task<Void, Never>?
-  private var reply = ""
+  private var forget: Task<Void, Never>?
+  private var replies = [String]()
+  private var notice = ""
+  private var showHeard = false
   private var slow = false
-  private var mute: (() -> Void)?
+  private weak var desk: Desk?
+  private var visible = false
+  private var waiting = 0
+  private var reviewShown = Date.distantPast
   private lazy var artwork = panel(VoiceArtwork.size)
   private lazy var control = panel(CGSize(width: 20, height: 20))
+  private lazy var card = panel(CGSize(width: 330, height: 100))
   private(set) lazy var stop = NSButton(title: "", target: self, action: #selector(stopListening))
 
   private func panel(_ size: CGSize) -> NSPanel {
@@ -326,28 +386,31 @@ final class VoiceOverlay {
   }
 
   // The artwork passes clicks through to other apps. Only the small stop
-  // target gets a mouse surface, and it never makes Hush the active app.
+  // target and a review take the mouse, and neither makes Hush the active app.
   func show(_ desk: Desk) {
+    visible = true
     prepare(desk)
+    guard status != nil else { return }
     artwork.orderFrontRegardless()
     control.orderFrontRegardless()
   }
 
   func prepare(_ desk: Desk) {
-    mute = { [weak desk] in desk?.mute() }
+    self.desk = desk
     artwork.ignoresMouseEvents = true
     control.backgroundColor = NSColor.white.withAlphaComponent(0.01)
-    stop.setAccessibilityLabel("Mute microphone")
     stop.isBordered = false
     stop.focusRingType = .none
     control.contentView = stop
+    card.setAccessibilityLabel("Hush review")
+    NotificationCenter.default.removeObserver(self)
     NotificationCenter.default.addObserver(
       self, selector: #selector(place), name: NSApplication.didChangeScreenParametersNotification,
       object: nil)
     refresh(desk)
   }
 
-  @objc private func stopListening() { mute?() }
+  @objc private func stopListening() { desk?.stopFromPill() }
 
   @objc private func place() {
     guard let screen = NSScreen.screens.first, let status else { return }
@@ -356,11 +419,13 @@ final class VoiceOverlay {
     artwork.setFrameTopLeftPoint(CGPoint(x: center - VoiceArtwork.size.width / 2, y: top))
     control.setFrameTopLeftPoint(CGPoint(x: center + status.phase.width / 2 - 24.5,
                                          y: top - VoiceArtwork.pillY + 10))
+    card.setFrameTopLeftPoint(CGPoint(x: center - card.frame.width / 2, y: top - VoiceArtwork.captionY))
   }
 
   func hide() {
     guard status != nil else { return }
     NotificationCenter.default.removeObserver(self)
+    present(nil, waiting: 0)
     control.orderOut(nil)
     artwork.orderOut(nil)
     artwork.contentView = nil
@@ -368,63 +433,135 @@ final class VoiceOverlay {
     status = nil
     spin = VoiceSpin()
     speechActivity = nil
-    mute = nil
+    desk = nil
+    visible = false
     resetCaption()
   }
 
   private func resetCaption() {
     dismiss?.cancel()
     dismiss = nil
-    reply = ""
+    replies = []
+    notice = ""
     slow = false
   }
 
-  func updateJobs(_ desk: Desk, previous: [Job]) {
-    guard desk.listening else { return }
-    if let job = desk.jobs.last(where: { current in
-      ["done", "failed"].contains(current.state) && !current.note.isEmpty &&
-      !previous.contains { $0.id == current.id && $0.state == current.state && $0.note == current.note }
-    }) {
-      resetCaption()
-      if job.state == "failed" {
-        slow = job.note.localizedCaseInsensitiveContains("connection timed out")
-      }
-      if desk.captions && !slow { reply = String(job.note.prefix(320)) }
-      if !reply.isEmpty || slow {
-        dismiss = Task { [weak self, weak desk] in
-          // Keep a short answer readable, then clear it even without another turn.
-          try? await Task.sleep(for: .seconds(8))
-          guard !Task.isCancelled, let self, let desk else { return }
-          self.resetCaption()
-          self.refresh(desk)
-        }
-      }
+  /// Keep a result readable, then clear it even without another turn.
+  private func scheduleDismissal(_ desk: Desk) {
+    dismiss?.cancel()
+    let seconds = max(8, Double((replies + [notice]).joined().count) / 14)
+    dismiss = Task { [weak self, weak desk] in
+      try? await Task.sleep(for: .seconds(seconds))
+      guard !Task.isCancelled, let self, let desk else { return }
+      self.resetCaption()
+      self.refresh(desk)
+    }
+  }
+
+  /// Something the user needs to know, shown even with captions off.
+  func notify(_ desk: Desk, _ text: String) {
+    showHeard = false
+    notice = text
+    scheduleDismissal(desk)
+    if self.desk == nil { show(desk) } else { refresh(desk) }
+  }
+
+  /// Leave the request up until its result, or briefly if it starts no task.
+  func keepHeard(_ desk: Desk) {
+    showHeard = true
+    forget?.cancel()
+    forget = Task { [weak self, weak desk] in
+      try? await Task.sleep(for: .seconds(2.5))
+      guard !Task.isCancelled, let self, let desk else { return }
+      self.showHeard = false
+      self.refresh(desk)
     }
     refresh(desk)
   }
 
+  func updateJobs(_ desk: Desk, previous: [Job]) {
+    let finished = desk.jobs.filter { current in
+      ["done", "failed"].contains(current.state) && !current.note.isEmpty &&
+      !previous.contains { $0.id == current.id && $0.state == current.state && $0.note == current.note }
+    }
+    if !finished.isEmpty {
+      notice = ""
+      showHeard = false
+      for job in finished {
+        if job.state == "failed" && job.note.localizedCaseInsensitiveContains("connection timed out") {
+          slow = true
+        } else {
+          // One request can finish several tasks. Show their results together.
+          replies = (replies + [String(job.note.prefix(320))]).suffix(3)
+        }
+      }
+      scheduleDismissal(desk)
+    }
+    refresh(desk)
+  }
+
+  private func caption(_ desk: Desk) -> (text: String, echo: Bool) {
+    if desk.captions && !desk.draft.isEmpty { return (String(desk.draft.prefix(320)), false) }
+    if !notice.isEmpty { return (notice, false) }
+    if desk.captions && !replies.isEmpty { return (replies.joined(separator: "\n"), false) }
+    if let job = desk.jobs.last, job.asking, desk.listening { return (job.note, false) }
+    if desk.captions && !desk.heard.isEmpty && (showHeard || desk.jobs.contains(where: \.working)) {
+      return (String(desk.heard.prefix(320)), true)
+    }
+    return ("", false)
+  }
+
+  // A review belongs to a finished request, so it steps aside during speech.
+  private func present(_ job: Job?, waiting: Int) {
+    if let job {
+      guard job.id != reviewing?.id || job.note != reviewing?.note || waiting != self.waiting else { return }
+      self.waiting = waiting
+      reviewShown = Date()
+      let host = FirstClickHost(rootView: ReviewCard(job: job, waiting: waiting) { [weak self] go in
+        // Ignore a click aimed at whatever was here a moment ago.
+        guard let self, let desk = self.desk, Date().timeIntervalSince(self.reviewShown) > 0.4 else { return }
+        if go { desk.approve(job.id) } else { desk.skip(job.id) }
+      })
+      card.setContentSize(host.fittingSize)
+      card.contentView = host
+      reviewing = job
+      place()
+      if visible { card.orderFrontRegardless() }
+    } else if reviewing != nil {
+      reviewing = nil
+      card.orderOut(nil)
+      card.contentView = nil
+    }
+  }
+
   func refresh(_ desk: Desk) {
-    guard mute != nil else { return }
-    if !desk.draft.isEmpty || !desk.captions && !reply.isEmpty { resetCaption() }
-    let text = desk.captions ? (desk.draft.isEmpty ? reply : String(desk.draft.prefix(320))) : ""
+    guard self.desk != nil else { return }
+    if !desk.draft.isEmpty { resetCaption() }
+    let reviews = desk.jobs.filter { $0.state == "review" }
+    let review = desk.draft.isEmpty ? reviews.first : nil
+    let line = review == nil ? caption(desk) : ("", false)
     guard var next = VoiceStatus.current(loading: desk.micBusy, listening: desk.listening,
-          jobs: desk.jobs, draft: desk.draft, caption: text, slowConnection: slow) else {
+          jobs: desk.jobs, draft: desk.draft, caption: line.0, slowConnection: slow) else {
       hide()
       return
     }
+    next.echo = line.1
     if let speechActivity { next.speaking = speechActivity }
-    guard next != status else { return }
-    spin.update(next, at: CACurrentMediaTime())
-    let transition = Transition(old: status ?? next, new: next, spin: spin)
-    if let display {
-      display.rootView = transition
-    } else {
-      let host = NSHostingView(rootView: transition)
-      host.sizingOptions = []
-      artwork.contentView = host
-      display = host
+    stop.setAccessibilityLabel(desk.talking ? "Mute microphone" : desk.active > 0 ? "Stop tasks" : "Close")
+    if next != status {
+      spin.update(next, at: CACurrentMediaTime())
+      let transition = Transition(old: status ?? next, new: next, spin: spin)
+      if let display {
+        display.rootView = transition
+      } else {
+        let host = NSHostingView(rootView: transition)
+        host.sizingOptions = []
+        artwork.contentView = host
+        display = host
+      }
+      status = next
+      place()
     }
-    status = next
-    place()
+    present(review, waiting: reviews.count - 1)
   }
 }

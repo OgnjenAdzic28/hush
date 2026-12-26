@@ -7,13 +7,16 @@ struct Job: Decodable, Identifiable {
   let goal, state, note: String
   let steps: Int
   let verified: Bool
+  var app: String? = nil
   var active: Bool { !["stopped", "failed", "done"].contains(state) }
-  var color: Color { [.blue, .purple, .teal, .indigo, .orange][(id - 1) % 5] }
+  var working: Bool { ["queued", "working", "stopping"].contains(state) }
+  /// Hush needs an answer. A task the user paused has no note.
+  var asking: Bool { state == "paused" && !note.isEmpty }
 }
 
 struct Update: Decodable {
   let jobs: [Job]?
-  let error, transcript, saved, partial, proposal: String?
+  let error, transcript, partial, proposal: String?
   let ready, listening, speaking: Bool?
 }
 
@@ -22,8 +25,6 @@ final class Channel {
   private let input = Pipe()
   private let output = Pipe()
   private let errors = Pipe()
-  private var reader: Task<Void, Never>?
-  private var failures: Task<Void, Never>?
 
   @MainActor
   init(
@@ -51,22 +52,37 @@ final class Channel {
     vars.removeValue(forKey: "PYTHONPATH")
     process.environment = vars
     try process.run()
-    reader = Task {
-      do {
-        for try await line in output.fileHandleForReading.bytes.lines { onLine(line) }
-      } catch { onLine(error.localizedDescription) }
-      await Task.detached { [process] in process.waitUntilExit() }.value
+    Self.read(errors) { line in if !line.contains("[warning]") { onLine(line) } }
+    Self.read(output, onLine) { [process] in
+      // The pipe closed, so the exit follows without a wait worth noticing.
+      process.waitUntilExit()
       onExit(process.terminationStatus)
     }
-    failures = Task {
-      do {
-        for try await line in errors.fileHandleForReading.bytes.lines
-        where !line.contains("[warning]") {
-          onLine(line)
+  }
+
+  // FileHandle.bytes serializes reads across every pipe in the app, so one
+  // silent stderr would hold back all output until its process exits.
+  static func read(
+    _ pipe: Pipe, _ onLine: @escaping @MainActor (String) -> Void,
+    onEnd: @escaping @MainActor () -> Void = {}
+  ) {
+    var pending = Data()
+    pipe.fileHandleForReading.readabilityHandler = { file in
+      let data = file.availableData
+      pending.append(data)
+      var lines = pending.split(separator: 10, omittingEmptySubsequences: false)
+      pending = data.isEmpty ? Data() : Data(lines.removeLast())
+      let text = lines.filter { !$0.isEmpty }.map { String(decoding: $0, as: UTF8.self) }
+      if data.isEmpty { file.readabilityHandler = nil }
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+          text.forEach(onLine)
+          if data.isEmpty { onEnd() }
         }
-      } catch {}
+      }
     }
   }
+
   func send(_ text: String) {
     if process.isRunning {
       try? input.fileHandleForWriting.write(contentsOf: Data((text + "\n").utf8))
@@ -86,21 +102,22 @@ final class Desk: ObservableObject {
   @Published var jobs: [Job] = [] {
     didSet { overlay.updateJobs(self, previous: oldValue) }
   }
-  @AppStorage("voiceCaptions") var captions = false {
+  @AppStorage("voiceCaptions") var captions = true {
     didSet { overlay.refresh(self) }
   }
-  @Published var line = ""
+  @AppStorage("directEdits") var edits = true
   @Published var info = ""
   @Published var ready = false
   @Published var listening = false
   @Published var draft = "" {
     didSet { overlay.refresh(self) }
   }
+  /// The finished words, shown until their result replaces them.
+  @Published private(set) var heard = ""
   @Published var requireWake = true
   @Published var context = false
   @Published var conversation = false
   private let speaker = AVSpeechSynthesizer()
-  @Published var busy = false
   @Published var micBusy = false
   @Published var connectBusy = false
   @AppStorage("apps") var apps = ""
@@ -130,6 +147,13 @@ final class Desk: ObservableObject {
   private var mic: Channel?
   private var connection: Channel?
   private var epoch = 0
+  private var running: [String] = []
+  private var talkWhenReady = false
+  private var restarting = false
+  private var prepared = false
+  private var problem = ""
+  /// "Hush" on its own keeps listening for the request after a pause.
+  private var attentiveUntil = Date.distantPast
   var allowed: [String] {
     apps.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
       .filter { !$0.isEmpty }
@@ -150,7 +174,7 @@ final class Desk: ObservableObject {
   }
   var explanation: String {
     switch agent {
-    case "Local reads": return "Experimental • Only exact read commands stay local."
+    case "Local reads": return "Reads and simple changes stay on this Mac. Choose an agent to ask questions or do more."
     case "On this Mac":
       return
         "Apple Intelligence • Ask questions or propose clicks and field edits. Each change needs review."
@@ -163,68 +187,93 @@ final class Desk: ObservableObject {
     }
   }
   var active: Int { jobs.filter(\.active).count }
-  func receive(_ text: String) {
-    guard let event = try? JSONDecoder().decode(Update.self, from: Data(text.utf8)) else {
-      info = String(text.prefix(240))
-      return
-    }
-    if let j = event.jobs { jobs = j }
-    if let path = event.saved { info = "Saved " + path }
-    if let e = event.error { info = e }
-    if event.ready == true {
-      ready = true
-      busy = false
-    }
+  var lastAnswer: String? { jobs.last { $0.state == "done" && !$0.note.isEmpty }?.note }
+  var talking: Bool { listening || micBusy }
+  var canTalk: Bool {
+    !allowed.isEmpty && (agent != "Custom" || plannerPath.hasPrefix("/"))
+      && (!requireWake || !wake.isEmpty && !wake.contains(where: \.isWhitespace))
   }
-  func start() {
-    guard runner == nil, !allowed.isEmpty else { return }
-    info = ""
-    jobs = []
-    busy = true
+  private var options: [String] {
     let replies = conversation
       ? ["--conversation", Bundle.main.resourceURL!.appendingPathComponent("bin/local-reply").path]
       : []
     let readWindow = context && allowed.count == 1 && (conversation || agent != "Local reads")
-    let options = allowed.flatMap { ["--allow", $0] }
-      + planner + replies + (readWindow ? ["--context"] : [])
+    return allowed.flatMap { ["--allow", $0] }
+      + planner + replies + (readWindow ? ["--context"] : []) + (edits ? ["--edits"] : [])
+  }
+  func receive(_ text: String) {
+    guard let event = try? JSONDecoder().decode(Update.self, from: Data(text.utf8)) else {
+      problem = String(text.prefix(240))
+      return
+    }
+    if let j = event.jobs { jobs = j }
+    if let e = event.error { overlay.notify(self, e) }
+    if event.ready == true {
+      ready = true
+      if talkWhenReady {
+        talkWhenReady = false
+        listen()
+      }
+    }
+  }
+  private func start() {
+    jobs = []
+    problem = ""
+    running = options
     do {
       runner = try Channel(
-        "python", ["-m", "hush_voice", "--json"] + options,
+        "python", ["-m", "hush_voice", "--json"] + running,
         onLine: { [weak self] text in self?.receive(text) },
-        onExit: { [weak self] status in
-          self?.mute()
-          self?.ready = false
-          self?.busy = false
-          self?.runner = nil
-          if status != 0 && self?.info.isEmpty == true {
-            self?.info = "Task runner exited. Check your setup."
-          }
-        })
+        onExit: { [weak self] status in self?.runnerExited(status) })
     } catch {
-      busy = false
-      info = error.localizedDescription
+      mute()
+      overlay.notify(self, error.localizedDescription)
     }
+  }
+  private func runnerExited(_ status: Int32) {
+    runner = nil
+    ready = false
+    if restarting {
+      restarting = false
+      if talkWhenReady { start() }
+      return
+    }
+    mute()
+    if status != 0 { overlay.notify(self, problem.isEmpty ? "Hush Voice stopped. Try Talk again." : problem) }
   }
   func send(_ text: String) {
     guard ready, !text.contains(where: { $0.isNewline }) else { return }
     runner?.send(text)
   }
+  func approve(_ id: Int) { send("approve \(id)") }
+  func skip(_ id: Int) { send("stop \(id)") }
   func mute() {
-    overlay.hide()
     epoch += 1
-    draft = ""
+    talkWhenReady = false
     if mic != nil { send("/withdraw") }
     mic?.cancelCapture()
-    if mic != nil { info = "Microphone off" }
     mic = nil
     listening = false
     micBusy = false
+    prepared = false
+    attentiveUntil = .distantPast
+    heard = ""
+    draft = ""
+    // Unfinished tasks and a pending review keep the pill until they end.
+    if jobs.contains(where: { $0.working || $0.state == "review" }) {
+      overlay.refresh(self)
+    } else {
+      overlay.hide()
+    }
+  }
+  /// The pill's button: microphone first, then the tasks still running.
+  func stopFromPill() {
+    if talking { mute() } else if active > 0 { send("stop all") } else { overlay.hide() }
   }
   func readAloud(_ text: String) {
     mute()
     speaker.stopSpeaking(at: .immediate)
     speaker.speak(AVSpeechUtterance(string: String(text.prefix(350))))
-    info = "Microphone off. Press Talk to interrupt or ask another question."
   }
   func receiveSpeech(_ update: Update, requireWake: Bool, phrase: String) {
     if let speaking = update.speaking {
@@ -241,36 +290,69 @@ final class Desk: ObservableObject {
     let addressed = parts.first.map {
       String($0).trimmingCharacters(in: .punctuationCharacters).lowercased() == phrase.lowercased()
     } ?? false
-    guard !requireWake || addressed else {
+    if spoken.isEmpty {
+      // The turn ended. Keep its words up while the final transcript arrives.
+      if !draft.isEmpty {
+        heard = draft
+        overlay.keepHeard(self)
+      }
+      draft = ""
+      return
+    }
+    guard !requireWake || addressed || Date() < attentiveUntil else {
       draft = ""
       return
     }
     let command = addressed ? String(parts.dropFirst().first ?? "") : spoken
+    if update.transcript != nil {
+      attentiveUntil = command.isEmpty ? Date().addingTimeInterval(8) : .distantPast
+      heard = command
+      overlay.keepHeard(self)
+      prepared = false
+    } else if !prepared {
+      // Safe reads only, so the work can start as soon as the request is complete.
+      prepared = true
+      send("/prepare")
+    }
     // Replacing a partial must never insert an idle frame between words.
     draft = update.proposal == nil && update.transcript == nil ? command : ""
     if command.isEmpty { return }
     if update.proposal != nil {
       send("/preview " + command)
     } else if update.transcript != nil {
-      info = spoken
       send("/spoken " + command)
     }
   }
   func talk() {
     speaker.stopSpeaking(at: .immediate)
-    guard ready else { return }
-    if mic != nil {
+    guard !talking else {
       mute()
       return
     }
+    guard canTalk else { return }
+    micBusy = true
+    overlay.show(self)
+    if ready && (running == options || active > 0) {
+      listen()
+      return
+    }
+    talkWhenReady = true
+    if runner == nil {
+      start()
+    } else if ready {
+      // Settings changed. Nothing is running, so begin again with the new ones.
+      restarting = true
+      ready = false
+      runner?.close()
+    }
+  }
+  private func listen() {
     epoch += 1
     let token = epoch
     let phrase = wake.trimmingCharacters(in: .whitespaces)
     let requireWake = self.requireWake
     let early = agent == "On this Mac" && allowed.count == 1
-    micBusy = true
-    overlay.show(self)
-    info = "Loading local speech recognition…"
+    problem = ""
     do {
       mic = try Channel(
         "python", ["-m", "hush_voice", "--json", "--listen", "--dictate", "--activity", "--model", "base.en"]
@@ -278,34 +360,33 @@ final class Desk: ObservableObject {
         onLine: { [weak self] text in
           guard let self, self.epoch == token else { return }
           guard let update = try? JSONDecoder().decode(Update.self, from: Data(text.utf8)) else {
-            self.info = String(text.prefix(220))
+            self.problem = String(text.prefix(220))
             return
           }
           if update.listening == true {
             self.listening = true
             self.micBusy = false
             self.overlay.refresh(self)
-            self.info = requireWake ? "Listening for “" + phrase + "”" : "Listening without a wake word"
           }
-          if let error = update.error { self.info = error }
+          if let error = update.error { self.overlay.notify(self, error) }
           self.receiveSpeech(update, requireWake: requireWake, phrase: phrase)
         },
         onExit: { [weak self] _ in
           guard let self, self.epoch == token else { return }
+          let reason = self.problem
           self.mute()
+          self.overlay.notify(self, reason.isEmpty ? "The microphone stopped. Try Talk again." : reason)
         })
     } catch {
-      micBusy = false
-      overlay.hide()
-      info = error.localizedDescription
+      mute()
+      overlay.notify(self, error.localizedDescription)
     }
   }
-  func stop() {
+  func quit() {
     speaker.stopSpeaking(at: .immediate)
     mute()
-    busy = true
-    ready = false
     runner?.close()
+    NSApp.terminate(nil)
   }
   func connect() {
     guard !connectBusy, cli else { return }
@@ -329,162 +410,15 @@ final class Desk: ObservableObject {
   }
 }
 
-struct DeskView: View {
-  @ObservedObject var desk: Desk
-  @State private var confirmConnect = false
-  var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Text("Hush").font(.title2.bold())
-        Spacer()
-        if desk.ready {
-          Button(action: desk.talk) {
-            Label(
-              desk.listening ? "Mute" : desk.micBusy ? "Cancel" : "Talk",
-              systemImage: desk.listening ? "waveform" : "mic")
-          }.disabled(desk.requireWake && (desk.wake.isEmpty || desk.wake.contains(where: { $0.isWhitespace })))
-        }
-        Button("Quit") {
-          desk.stop()
-          NSApp.terminate(nil)
-        }
-      }
-      Toggle("Show transcripts and task replies on screen", isOn: $desk.captions)
-      if !desk.ready {
-        Picker("Agent", selection: $desk.agent) {
-          ForEach(
-            ["Local reads", "On this Mac", "codex", "claude", "gemini", "Custom"], id: \.self
-          ) { Text($0) }
-        }
-        if desk.cli {
-          TextField("Model (leave blank for CLI default)", text: $desk.selectedModel)
-        }
-        TextField("Allowed apps, separated by commas", text: $desk.apps)
-        answerSettings
-        Toggle("Require a wake word", isOn: $desk.requireWake)
-        if desk.requireWake {
-          TextField("Wake word", text: $desk.wake)
-        } else {
-          Text("While Talk is on, any recognized speech can start tasks and reach your planner.")
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        if desk.agent == "Custom" {
-          TextField("Absolute path to executable", text: $desk.plannerPath)
-        }
-        Text(desk.explanation).font(.caption).foregroundStyle(.secondary)
-        HStack {
-          Button("Start") { desk.start() }.disabled(
-            desk.busy || desk.allowed.isEmpty
-              || (desk.agent == "Custom" && !desk.plannerPath.hasPrefix("/"))
-          )
-          .keyboardShortcut(.defaultAction)
-          if desk.cli {
-            Button("Connect MCP…") { confirmConnect = true }.disabled(desk.connectBusy)
-          }
-        }.alert("Add Hush to " + desk.agent + "?", isPresented: $confirmConnect) {
-          Button("Add server") { desk.connect() }
-          Button("Cancel", role: .cancel) {}
-        } message: {
-          Text(
-            "This adds a user-wide hush-voice-local server. It offers all Hush tools, independent of the Voice app list. Only add it to a trusted client."
-          )
-        }
-      } else {
-        TextField("Give a task or change task 2, …", text: $desk.line).textFieldStyle(
-          .roundedBorder
-        ).onSubmit {
-          desk.send(desk.line)
-          desk.line = ""
-        }
-        if desk.jobs.isEmpty {
-          Text(example).foregroundStyle(.secondary)
-        }
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 10) {
-            ForEach(desk.jobs.reversed()) { j in row(j) }
-          }
-        }.frame(maxHeight: 340)
-        Divider()
-        HStack {
-          Text("\(desk.active) active").foregroundStyle(.secondary)
-          Spacer()
-          Button("Pause all") { desk.send("pause all") }
-          Button("Resume all") { desk.send("resume all") }
-          Button("Settings") { desk.stop() }.disabled(desk.active > 0)
-        }
-      }
-      if !desk.draft.isEmpty {
-        Text(desk.draft + "…").foregroundStyle(.secondary).lineLimit(3)
-      } else if !desk.info.isEmpty {
-        Text(desk.info).font(.caption).textSelection(.enabled)
-      }
-    }.padding(16).frame(width: 420)
-  }
-  @ViewBuilder private var answerSettings: some View {
-    if #available(macOS 26.0, *) {
-      Toggle("Answer spoken questions on this Mac", isOn: $desk.conversation)
-      if desk.conversation {
-        Text("Apple Intelligence uses the last four replies. Desktop tasks still go to your planner.")
-          .font(.caption).foregroundStyle(.secondary)
-      }
-    }
-    if desk.allowed.count == 1 && (desk.conversation || desk.agent != "Local reads") {
-      Toggle("Include current window text with each request", isOn: $desk.context)
-      if desk.context {
-        Text("Voice includes this app’s text with questions and planner requests.")
-          .font(.caption).foregroundStyle(.secondary)
-      }
-    }
-  }
-
-  private var example: String {
-    let wake = desk.requireWake ? desk.wake + ", " : ""
-    let prompt = (desk.conversation || desk.cli) ? "How do I ask for feedback?" : "read " + (desk.allowed.first ?? "Notes")
-    return "Try “\(wake)\(prompt)”. A new request can run alongside it."
-  }
-
-  func row(_ j: Job) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
-      HStack {
-        Image(systemName: "cursorarrow").foregroundStyle(j.color)
-        Text("#\(j.id) · " + j.state.capitalized).bold()
-        Spacer()
-        if j.state == "done" && !j.note.isEmpty {
-          Button("Read aloud") { desk.readAloud(j.note) }
-        }
-        if j.state == "done" && j.verified && j.steps > 0 {
-          Button("Save…") { desk.line = "/save \(j.id) " }
-        }
-        if j.active {
-          if j.state == "review" {
-            Button("Approve") { desk.send("approve \(j.id)") }.disabled(j.note.isEmpty)
-          }
-          if j.state == "paused" {
-            Button("Resume") { desk.send("resume \(j.id)") }
-          } else {
-            Button("Pause") { desk.send("pause \(j.id)") }
-          }
-          Button("Edit") { desk.line = "change task \(j.id), " }
-          Button("Stop") { desk.send("stop \(j.id)") }
-        }
-      }
-      Text(j.goal).lineLimit(3)
-      if !j.note.isEmpty {
-        Text(j.note).font(.callout).textSelection(.enabled).fixedSize(
-          horizontal: false, vertical: true)
-      }
-      Divider()
-    }
-  }
-}
-
 #if !VOICE_OVERLAY_TEST
+/// No window opens during use. The pill shows the work, and Settings opens only from the menu.
 @main struct HushVoice: App {
   @StateObject private var desk = Desk()
   var body: some Scene {
-    MenuBarExtra("Hush", systemImage: desk.listening ? "waveform.circle.fill" : "waveform.circle") {
-      DeskView(desk: desk)
-    }.menuBarExtraStyle(.window)
+    MenuBarExtra("Hush Voice", systemImage: desk.listening ? "waveform.circle.fill" : "waveform.circle") {
+      VoiceMenu(desk: desk)
+    }
+    Settings { VoiceSettings(desk: desk) }
   }
 }
 #endif

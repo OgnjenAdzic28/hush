@@ -52,6 +52,8 @@ def options():
                         help="Trusted answer executable for spoken questions")
     parser.add_argument("--context", action="store_true",
                         help="Read the sole allowed app before planning each request")
+    parser.add_argument("--edits", action="store_true",
+                        help="Make a named change with a stated value without review")
     parser.add_argument("--buttons", action="store_true",
                         help="Propose exact single-app button clicks locally, with review")
     parser.add_argument("--json", action="store_true")
@@ -112,7 +114,8 @@ async def serve(args):
     if not args.allow and not args.dictate:
         raise ValueError("Choose --allow APP or --dictate")
     runner = Runner(args.allow, planner, instant=args.instant,
-                    buttons=args.buttons, context=args.context, conversation=conversation)
+                    buttons=args.buttons, context=args.context, conversation=conversation,
+                    edits=args.edits)
     board = Board(runner, emit, args.workers)
 
     def submit(text, spoken=False):
@@ -159,6 +162,8 @@ async def serve(args):
                         host.receive(text[10:])
                     except ValueError as error:
                         emit({"error": str(error)})
+                elif text == "/prepare":
+                    board.prepare(agent if args.agent else None)
                 elif text == "/withdraw":
                     preview("")
                 elif text.startswith("/preview "):
