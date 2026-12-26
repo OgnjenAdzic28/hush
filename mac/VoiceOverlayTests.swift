@@ -5,6 +5,15 @@ import SwiftUI
 @main struct OverlayTests {
   @MainActor
   static func main() throws {
+    let trigger = WakePhrase("Hush Voice")
+    precondition(trigger.valid && !WakePhrase("  ").valid && !WakePhrase("...").valid)
+    precondition(trigger.command("Hush") == nil)
+    precondition(trigger.command("Hush, set the margin to 30") == nil)
+    precondition(trigger.command("Hush voices, set the margin to 30") == nil)
+    precondition(trigger.command("Ask Hush Voice to set the margin to 30") == nil)
+    precondition(trigger.command("HUSH. Voice!") == "")
+    precondition(trigger.command("Hush   Voice, Set Title to A  B") == "Set Title to A  B")
+    precondition(WakePhrase("Hush").command("Hush, read this") == "read this")
     let input = VoiceStatus.current
     let idle = VoiceStatus(phase: .listening)
     let working = VoiceStatus(phase: .working)
@@ -67,11 +76,17 @@ import SwiftUI
     precondition(desk.overlay.status == working)
     desk.receive(#"{"jobs":[{"id":1,"goal":"Check","state":"failed","note":"Connection timed out","steps":0,"verified":false}]}"#)
     precondition(desk.overlay.status?.slowConnection == true)
+    // A partial match must never open the eight-second follow-up window.
+    for (kind, value) in [("transcript", "Hush."), ("partial", "Open Notes")] {
+      let data = try JSONEncoder().encode([kind: value])
+      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: trigger)
+      precondition(desk.draft.isEmpty)
+    }
     var drafts = [String]()
     let observation = desk.$draft.sink { drafts.append($0) }
     for value in ["Hush open", "Hush open Notes"] {
       let data = try JSONEncoder().encode(["partial": value])
-      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: "Hush")
+      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: WakePhrase("Hush"))
     }
     observation.cancel()
     precondition(drafts == ["", "open", "open Notes"])
@@ -80,7 +95,7 @@ import SwiftUI
     // Speech detection can lead the first draft and finish before a stale one clears.
     for active in [false, true, false] {
       let data = try JSONEncoder().encode(["speaking": active])
-      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: "Hush")
+      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: WakePhrase("Hush"))
       precondition(desk.overlay.status?.speaking == active && desk.draft == "open Notes")
     }
     try conversation(desk)
@@ -188,7 +203,7 @@ import SwiftUI
   static func conversation(_ desk: Desk) throws {
     func hear(_ kind: String, _ text: String) throws {
       let data = try JSONEncoder().encode([kind: text])
-      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: "Hush")
+      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: WakePhrase("Hush"))
     }
     func jobs(_ rows: String...) { desk.receive("{\"jobs\":[" + rows.joined(separator: ",") + "]}") }
     func row(_ id: Int, _ state: String, _ note: String = "") -> String {

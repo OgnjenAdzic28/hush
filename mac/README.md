@@ -83,6 +83,11 @@ It depends on this Mac's runtime, CLI paths and model cache.
    selected CLI for use outside this app. Keep the app at that path.
    This is a separate connection with all Hush tools and its own session.
 
+If Voice reacts to a similar name, stop listening and enter a longer **Wake phrase**
+in Settings. For example, with “Hush Voice”, say “Hush Voice, read Notes”.
+“Hush” alone no longer starts a request. Speech recognition can mishear
+a phrase. Keep automatic actions off around other speakers.
+
 Say “hold on” or “actually, use December” to steer a single task. For several
 tasks, name the number. The stop button on the pill turns off the microphone.
 Press it again to stop tasks that are still running. Turn on Reduce Motion in

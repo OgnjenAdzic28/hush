@@ -196,7 +196,7 @@ final class Desk: ObservableObject {
   var talking: Bool { listening || micBusy }
   var canTalk: Bool {
     !allowed.isEmpty && (agent != "Custom" || plannerPath.hasPrefix("/"))
-      && (!requireWake || !wake.isEmpty && !wake.contains(where: \.isWhitespace))
+      && (!requireWake || WakePhrase(wake).valid)
   }
   init() {
     Self.keepCaptionChoice(.standard)
@@ -296,7 +296,7 @@ final class Desk: ObservableObject {
     speaker.stopSpeaking(at: .immediate)
     speaker.speak(AVSpeechUtterance(string: String(text.prefix(350))))
   }
-  func receiveSpeech(_ update: Update, requireWake: Bool, phrase: String) {
+  func receiveSpeech(_ update: Update, requireWake: Bool, phrase: WakePhrase) {
     if let speaking = update.speaking {
       overlay.speechActivity = speaking
       overlay.refresh(self)
@@ -307,22 +307,19 @@ final class Desk: ObservableObject {
       return
     }
     guard let spoken = update.transcript ?? update.partial ?? update.proposal else { return }
-    let parts = spoken.split(separator: " ", maxSplits: 1)
-    let addressed = parts.first.map {
-      String($0).trimmingCharacters(in: .punctuationCharacters).lowercased() == phrase.lowercased()
-    } ?? false
+    let addressed = phrase.command(spoken)
     let withdrawal = update.transcript == nil ? "/withdraw" : "/end-speech"
     if spoken.isEmpty {
       if update.transcript != nil { send(withdrawal) }
       draft = ""
       return
     }
-    guard !requireWake || addressed || Date() < attentiveUntil else {
+    guard !requireWake || addressed != nil || Date() < attentiveUntil else {
       if automatic { send(withdrawal) }
       draft = ""
       return
     }
-    let command = addressed ? String(parts.dropFirst().first ?? "") : spoken
+    let command = addressed ?? spoken
     if update.transcript != nil {
       attentiveUntil = command.isEmpty ? Date().addingTimeInterval(8) : .distantPast
       prepared = false
@@ -374,7 +371,7 @@ final class Desk: ObservableObject {
   private func listen() {
     epoch += 1
     let token = epoch
-    let phrase = wake.trimmingCharacters(in: .whitespaces)
+    let phrase = WakePhrase(wake)
     let requireWake = self.requireWake
     let early = !automatic && agent == "On this Mac" && allowed.count == 1
     problem = ""
