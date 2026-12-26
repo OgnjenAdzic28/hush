@@ -16,8 +16,14 @@ def safe(text):
 def addressed(text, wake):
     if not wake:
         return text
-    prefix, _, command = text.partition(" ")
-    return command if prefix.rstrip(".,:!?").casefold() == wake.casefold() else None
+    words = wake.casefold().split()
+    parts = text.split(None, len(words))
+    if not words or len(parts) < len(words):
+        return None
+    for spoken, expected in zip(parts, words):
+        if spoken.rstrip(".,:!?").casefold() != expected:
+            return None
+    return parts[-1] if len(parts) > len(words) else ""
 
 
 def display(event):
@@ -71,7 +77,7 @@ def options():
     parser.add_argument("--language")
     parser.add_argument("--floor", type=float, default=0.009)
     parser.add_argument(
-        "--wake", default="", help="Required spoken prefix, such as Hush"
+        "--wake", default="", help="Required spoken prefix, such as Hush Voice"
     )
     parser.add_argument("--dictate", action="store_true", help="Only print transcripts")
     return parser

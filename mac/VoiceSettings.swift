@@ -1,6 +1,32 @@
 import AppKit
 import SwiftUI
 
+/// A missing prefix and a complete phrase with no request have different meanings.
+/// Only the latter opens the short window for a follow-up without the phrase.
+struct WakePhrase {
+  private let words: [String]
+
+  init(_ phrase: String) {
+    words = phrase.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
+  }
+
+  var valid: Bool {
+    !words.isEmpty && words.allSatisfy { word in word.contains { $0.isLetter || $0.isNumber } }
+  }
+
+  func command(_ text: String) -> String? {
+    guard valid else { return nil }
+    let parts = text.split(maxSplits: words.count, whereSeparator: { $0.isWhitespace })
+    guard parts.count >= words.count else { return nil }
+    for (spoken, expected) in zip(parts, words) {
+      guard spoken.trimmingCharacters(in: .punctuationCharacters).lowercased() == expected else {
+        return nil
+      }
+    }
+    return parts.count == words.count ? "" : String(parts[words.count])
+  }
+}
+
 struct VoiceMenu: View {
   @ObservedObject var desk: Desk
   @Environment(\.openSettings) private var openSettings
@@ -79,9 +105,16 @@ struct VoiceSettings: View {
         if !desk.info.isEmpty { note(desk.info) }
       }
       Section("Voice") {
-        Toggle("Require a wake word", isOn: $desk.requireWake)
+        Toggle("Require a wake phrase", isOn: $desk.requireWake).disabled(desk.talking)
         if desk.requireWake {
-          TextField("Wake word", text: $desk.wake)
+          TextField("Wake phrase", text: $desk.wake).disabled(desk.talking)
+          if desk.talking {
+            note("Stop listening to change the wake phrase.")
+          } else if !WakePhrase(desk.wake).valid {
+            note("Use at least one letter or number in each word.")
+          } else {
+            note("Try two words, like “Hush Voice”, if similar names start tasks.")
+          }
         } else {
           note("While Hush listens, any recognized speech can start tasks and reach your agent.")
         }

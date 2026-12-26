@@ -77,6 +77,16 @@ class Context(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await runner.turn(Job(1, "Check")))[0], "paused")
             self.device.call.assert_not_called()
 
+    def test_require_the_whole_wake_phrase_before_a_command(self):
+        phrase = "Hush Voice"
+        for words in ("Hush", "Hush, read this", "Hush voices, read this",
+                      "Voice, read this", "Ask Hush Voice to read this"):
+            self.assertIsNone(addressed(words, phrase), words)
+        self.assertEqual(addressed("HUSH. Voice!", phrase), "")
+        self.assertEqual(addressed("Hush   Voice, Set Title to A  B", phrase), "Set Title to A  B")
+        self.assertIsNone(addressed("Read this", "  "))
+        self.assertEqual(addressed("Read this", ""), "Read this")
+
     def test_wake_filter_and_terminal(self):
         self.assertIsNone(addressed("Well, Hush, read this", "Hush"))
         self.assertEqual(addressed("Hush, read this", "hush"), "read this")

@@ -88,7 +88,7 @@ Existing installations keep their previous settings. In the CLI use
   planner permission to send it. A click receipt confirms only the click.
   Hush's own confirmation rules still apply.
 
-The wake word cannot identify the speaker. Keep automatic actions off in
+A wake phrase cannot identify the speaker. Keep automatic actions off in
 shared spaces or when someone else could dictate commands.
 
 ## Changes you spell out
@@ -221,14 +221,17 @@ Microphone input is opt-in. While listening, a local level detector keeps
 320 ms of context and ends a phrase after 640 ms of quiet. After four loud blocks, Voice starts a local
 Whisper worker during speech. It exits after 20 seconds without a decode
 request. The next phrase may take longer while the model reloads. Cache
-the model before listening. A missing model is reported on first use. The CLI can emit partial transcripts for display. Only a finished turn can reach a planner. A new word during the
-pause invalidates the tentative ending. A dropped audio block discards the
+the model before listening. A missing model is reported on first use. The CLI can emit partial transcripts for display. In automatic mode, parts
+of an addressed command can reach a planner as you speak. A new word during
+the pause invalidates the tentative ending. A dropped audio block discards the
 turn. Run `python bench_stream.py` on a Mac with ffmpeg and cached base.en
 to compare warmed batch and streaming recognition on the same eight clips. Adjust
 `--floor` for room noise. Silence does not call a planner. Whisper filters
-non-speech locally. A wake word filters transcripts, it does not authenticate
-the speaker. Check the text and approve proposed changes by hand. A protected
-press needs a second approval with the app's warning. Use /quit to disconnect.
+non-speech locally. To require several words at the start of every spoken
+command, use `--wake "Hush Voice"`. A transcript that starts with just “Hush”
+will be ignored. This filter cannot authenticate the speaker. Check the text
+and approve proposed changes by hand. A protected press needs a second
+approval with the app's warning. Use /quit to disconnect.
 
 On Apple silicon with compatible CTranslate2, live base.en uses Metal.
 If Metal is unavailable, Voice retries on the CPU. The streaming benchmark
@@ -284,7 +287,9 @@ Choose Talk in the menu bar. The pill shows listening and task status at
 the top of the main display. The bubble below shows replies and notices.
 Voice keeps partial and final speech transcripts off screen.
 
-You can say “Hush”, pause, and give the request within eight seconds.
+The default wake phrase is “Hush”. To change it, stop listening and enter
+one or more words in Settings. You can say the full phrase, pause and give
+the request within eight seconds.
 With [automatic actions](#automatic-actions) enabled, Voice can start opening
 a named app, preparing a search or updating a spreadsheet while you speak.
 With automatic actions off, it can warm up running apps and prepare reviews.
@@ -327,7 +332,7 @@ Try “When's the workshop?”, “Who's joining me?” and “Could you turn th
 into a reminder? Just say it here.” Choose **Read Last Answer Aloud** in the
 menu to hear it.
 Voice handles common English question and drafting phrases after speech
-ends. Keep the wake word on to filter unrelated speech. A request that
+ends. Keep the wake phrase on to filter unrelated speech. A request that
 Voice treats as a desktop task can still reach your selected planner.
 Start with a verb such as “set” or “open” if Voice mistakes a request for a question.
 
