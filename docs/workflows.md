@@ -21,3 +21,22 @@ and underscores. Each name needs one argument, even when used several
 times. Values may include spaces, quotes and equals signs. Braces are
 reserved for kept values and control characters are rejected. Keep secrets
 out of command arguments. Use `keep` for values copied from another field.
+
+## File panels on macOS
+
+Use the app's actual opener and the absolute path in one batch. If a
+panel is already open on the target document, omit the first step.
+
+```sh
+hush act Editor 'click button "Attach"' 'choose-file "/Users/me/Documents/report.pdf"'
+hush act Editor 'click button "Export"' 'save-file "/Users/me/Documents/report.pdf"'
+```
+
+These steps wait for a native panel and use the file URLs in its column
+view. They stop if the panel, directory, exact selection or confirmation
+button cannot be verified. A collapsed Save sheet can expand. An existing
+destination, symlink at the file name, custom picker, other view mode or
+inaccessible folder can stop the batch. Check the reported step before
+retrying. The panel closing confirms the UI action. Check the resulting
+attachment or file separately when completion matters. An app may still
+be exporting or may ask for a format.
