@@ -1,6 +1,9 @@
 //! Running a batch of steps: route each one, wait for the app to settle,
 //! stop at the first failure, and answer with what changed.
 
+mod native;
+
+use native::Native;
 use std::collections::HashSet;
 use std::collections::hash_map::Entry;
 use std::fmt::Write;
@@ -136,7 +139,13 @@ impl<P: Platform> Engine<P> {
         window: Option<&str>,
         steps: &[String],
     ) -> Result<String> {
-        self.act_with_options(app, window, steps, true, false)
+        let target = Native::parse(steps)?;
+        if target.role != Role::Button {
+            return Err(Error::Failed("Expected one named button click".into()));
+        }
+        let result = self.run_batch(app, window, steps, Some(&target), false);
+        self.idle();
+        result.map(|batch| batch.report)
     }
 
     /// A full report uses the final read of the window the batch ended in.
@@ -149,12 +158,8 @@ impl<P: Platform> Engine<P> {
         native: bool,
         full: bool,
     ) -> Result<String> {
-        let name = if native {
-            Some(Self::native_button_name(steps)?)
-        } else {
-            None
-        };
-        let result = self.run_batch(app, window, steps, name.as_deref(), full);
+        let target = native.then(|| Native::parse(steps)).transpose()?;
+        let result = self.run_batch(app, window, steps, target.as_ref(), full);
         self.idle();
         result.map(|batch| batch.report)
     }
@@ -170,13 +175,9 @@ impl<P: Platform> Engine<P> {
         full: bool,
         width: u32,
     ) -> Result<(String, Result<(hush_core::Image, f64)>)> {
-        let name = if native {
-            Some(Self::native_button_name(steps)?)
-        } else {
-            None
-        };
+        let target = native.then(|| Native::parse(steps)).transpose()?;
         let result = self
-            .run_batch(app, window, steps, name.as_deref(), full)
+            .run_batch(app, window, steps, target.as_ref(), full)
             .map(|batch| {
                 let picture = batch
                     .end
@@ -197,36 +198,12 @@ impl<P: Platform> Engine<P> {
         result
     }
 
-    fn native_button_name(steps: &[String]) -> Result<String> {
-        let invalid = || Error::Failed("native requires one exact named button click".into());
-        let [step] = steps else { return Err(invalid()) };
-        let text = crate::confirm::strip(step)
-            .0
-            .strip_prefix("click ")
-            .ok_or_else(invalid)?;
-        let Some((
-            hush_core::Locator {
-                role: Some(Role::Button),
-                name: Some(name),
-                nth: None,
-            },
-            "",
-        )) = hush_core::Locator::parse(text)
-        else {
-            return Err(invalid());
-        };
-        if name.trim().is_empty() || name.contains(['{', '}']) {
-            return Err(invalid());
-        }
-        Ok(name)
-    }
-
     fn run_batch(
         &mut self,
         app: &str,
         window: Option<&str>,
         steps: &[String],
-        native_button: Option<&str>,
+        native: Option<&Native>,
         full: bool,
     ) -> Result<Batch> {
         // A `confirm` mark says the user agreed to this step; the rest of
@@ -359,8 +336,8 @@ impl<P: Platform> Engine<P> {
         // compares against the window as it was just before it (see
         // `wait::PEEK_AFTER`). The read cost 30 ms of every act on the
         // fixture. Diffs still compare against what the agent last saw.
-        if native_button.is_some() || !self.mirror_current(&app, &window) {
-            let snapshot = self.read_mode(&app, &window, native_button.is_some())?;
+        if native.is_some() || !self.mirror_current(&app, &window) {
+            let snapshot = self.read_mode(&app, &window, native.is_some())?;
             match self.mirrors.entry(key) {
                 Entry::Vacant(entry) => {
                     let mirror = entry.insert(Mirror::new(snapshot, &self.options));
@@ -497,24 +474,12 @@ impl<P: Platform> Engine<P> {
                 }
                 dirty = true;
             }
-            let step = match (located, filled[i]) {
-                _ if native_button.is_some() => {
-                    let mut matches = self.mirror(&app, &window).nodes().filter(|(_, node)| {
-                        node.role == Role::Button && Some(node.name.as_str()) == native_button
-                    });
-                    match (matches.next(), matches.next()) {
-                        (Some((r, _)), None) => Ok(Step::Click {
-                            target: hush_core::Target::Ref(r),
-                            button: hush_core::Button::Left,
-                            count: 1,
-                        }),
-                        _ => Err(Error::NotFound(
-                            "Expected one native button with the approved name".into(),
-                        )),
-                    }
-                }
-                (true, _) | (_, true) => self.locate(&app, &window, text, &mut dirty),
-                (false, false) => Ok(step.clone()),
+            let step = if let Some(target) = native {
+                target.resolve(self.mirror(&app, &window))
+            } else if *located || filled[i] {
+                self.locate(&app, &window, text, &mut dirty)
+            } else {
+                Ok(step.clone())
             };
             let before = self.mirror(&app, &window).current.lines.clone();
             let step_started = Instant::now();
@@ -531,8 +496,7 @@ impl<P: Platform> Engine<P> {
                 // change without reporting events.
                 let clicks = matches!(step, Step::Click { .. });
                 // A native click was just resolved on a mandatory fresh read.
-                let fresh =
-                    clicks && native_button.is_none() && (dirty || self.limits.has_confirm());
+                let fresh = clicks && native.is_none() && (dirty || self.limits.has_confirm());
                 if fresh || needs_refresh(&step, self.mirror(&app, &window)) {
                     self.refresh(&app, &window, &mut dirty)?;
                 }
@@ -571,7 +535,7 @@ impl<P: Platform> Engine<P> {
                     }
                     _ => None,
                 };
-                let settled = self.run(&app, &window, &step, &mut dirty);
+                let settled = self.run(&app, &window, &step, &mut dirty, native.is_some());
                 if let (Some(item), Ok(_)) = (chosen_item, &settled) {
                     let _ = self.wait_for(
                         &app,
@@ -816,7 +780,7 @@ impl<P: Platform> Engine<P> {
         }
         // A step may close the window (Save, OK, Close); the report of what
         // ran still matters more than the read that can't happen.
-        let mut read = self.read_mode(&app, &window, native_button.is_some());
+        let mut read = self.read_mode(&app, &window, native.is_some());
         if matches!(read, Err(Error::Stale(_)))
             && let Some(next) = self.successor(&app, &window)
         {
@@ -952,7 +916,7 @@ impl<P: Platform> Engine<P> {
         let acted = stopped.is_none() && parsed.iter().any(|s| !matches!(s, Step::Wait { .. }));
         if acted {
             let previous_len = out.len();
-            if native_button.is_none() && front.is_empty() {
+            if native.is_none() && front.is_empty() {
                 mirror.offer_commands(&self.platform, &mut out);
             }
             let offered_now = out.len() != previous_len;
@@ -1043,6 +1007,7 @@ impl<P: Platform> Engine<P> {
         window: &WindowInfo,
         step: &Step,
         dirty: &mut bool,
+        native: bool,
     ) -> Result<Option<String>> {
         match step {
             Step::FilePanel { path, save } => {
@@ -1202,7 +1167,7 @@ impl<P: Platform> Engine<P> {
                     .menu_items(app, window, &HashSet::new())
                     .map(|(r, _)| r)
                     .collect();
-                self.run(app, window, &opened, dirty)?;
+                self.run(app, window, &opened, dirty, false)?;
                 // The menu comes up a moment after the press, while the app
                 // starts tracking it: read once, it wasn't there yet, and
                 // pick said the popup had no options.
@@ -1247,7 +1212,7 @@ impl<P: Platform> Engine<P> {
                             button: hush_core::Button::Left,
                             count: 1,
                         };
-                        let settled = self.run(app, window, &chosen, dirty)?;
+                        let settled = self.run(app, window, &chosen, dirty, false)?;
                         // The app takes the choice when its menu finishes
                         // closing (an animation of about 200 ms on macOS),
                         // after its first burst of events; answering before
@@ -1345,7 +1310,13 @@ impl<P: Platform> Engine<P> {
                     paces.entry(app.pid.unwrap_or(0)).or_default(),
                     before,
                     &mut || {
-                        let now = platform.read(app, window).ok().map(|now| fingerprint(&now));
+                        // Compare the same kind of tree that the action used.
+                        let snapshot = if native {
+                            platform.read_native(app, window)
+                        } else {
+                            platform.read(app, window)
+                        };
+                        let now = snapshot.ok().map(|now| fingerprint(&now));
                         seen |= now.is_some_and(|now| now != before);
                         now
                     },
@@ -1535,7 +1506,7 @@ impl<P: Platform> Engine<P> {
                     Step::parse("key Return").expect("a valid step"),
                 ];
                 for step in &go {
-                    self.run(app, window, step, dirty)?;
+                    self.run(app, window, step, dirty, false)?;
                 }
                 self.refresh(app, window, dirty)?;
                 parse(self)

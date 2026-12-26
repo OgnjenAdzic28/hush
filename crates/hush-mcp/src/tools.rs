@@ -72,7 +72,7 @@ pub(crate) fn list() -> Value {
                         ]}
                     },
                     "window": {"type": "string"},
-                    "native": {"type": "boolean", "description": "One exact named button click using native controls only"},
+                    "native": {"type": "boolean", "description": "One exact named button or checkbox click, or one {field,value} edit. Native controls only"},
                     "full": {"type": "boolean", "description": "Return the final outline with refs instead of only changes. Saves a separate observe call."},
                     "see": see, "width": width
                 },
@@ -161,6 +161,11 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
             .map(|r| Ref::parse(r).ok_or_else(|| format!("{key} must be a ref like b3, got '{r}'")))
             .transpose()
     };
+    let native = || match args.get("native") {
+        None => Ok(false),
+        Some(Value::Bool(enabled)) => Ok(*enabled),
+        Some(_) => Err("native must be a boolean"),
+    };
     let width = args
         .get("width")
         .and_then(Value::as_u64)
@@ -176,7 +181,7 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                 focus: reference("focus")?,
                 full: args.get("full").and_then(Value::as_bool).unwrap_or(false),
             };
-            let outline = if args.get("native").and_then(Value::as_bool) == Some(true) {
+            let outline = if native()? {
                 engine.observe_native(app()?, options)
             } else {
                 engine.observe(app()?, options)
@@ -201,7 +206,7 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                     .map_err(|e| e.to_string())?
             } else {
                 let steps = action_steps(args)?;
-                let native = args.get("native").and_then(Value::as_bool) == Some(true);
+                let native = native()?;
                 let full = args.get("full").and_then(Value::as_bool) == Some(true);
                 if !see {
                     return text(

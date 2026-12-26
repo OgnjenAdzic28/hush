@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 #[derive(Default)]
 struct One {
     fields: Vec<&'static str>,
+    native_control: Option<(Role, States)>,
     edits: std::cell::RefCell<Vec<(u8, String)>>,
     played: std::cell::Cell<bool>,
     after_play: std::cell::Cell<u32>,
@@ -111,6 +112,10 @@ impl Platform for One {
     fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<u8>> {
         let mut result = self.read(app, window)?;
         result.nodes[1].name = "Native only".into();
+        if let Some((role, states)) = self.native_control {
+            result.nodes[1].role = role;
+            result.nodes[1].states = states;
+        }
         Ok(result)
     }
 
@@ -357,6 +362,91 @@ fn native_button_click_requires_one_exact_match() {
             text.starts_with("# 1/1 steps"),
             matches!(i, 0 | 5),
             "{reply}"
+        );
+    }
+}
+
+#[test]
+fn exact_native_edits_use_the_current_tree_and_keep_literals() {
+    let mut engine = Engine::new(One {
+        fields: vec!["Title", "A10", "Room", " Room "],
+        ..One::default()
+    });
+    let value = " {title} \"June\"\nA\\B\t ";
+    for name in ["A1", "Room", "TITLE", "Title"] {
+        let reply = crate::tools::call(
+            &mut engine,
+            "act",
+            &json!({"app":"Notes", "native":true, "full":true,
+                    "steps":[{"field":name,"value":value}]}),
+        );
+        let text = reply["content"][0]["text"].as_str().unwrap();
+        assert_eq!(text.starts_with("# 1/1 steps"), name == "Title", "{reply}");
+        assert_eq!(engine.platform().acted.get(), name == "Title");
+        if name == "Title" {
+            assert!(text.contains("Native only"), "{reply}");
+        } else {
+            assert!(!text.contains("June"), "{reply}");
+        }
+    }
+    assert_eq!(*engine.platform().edits.borrow(), [(2, value.to_owned())]);
+}
+
+#[test]
+fn malformed_native_flag_never_falls_back_to_an_ordinary_edit() {
+    let mut engine = Engine::new(One {
+        fields: vec!["Title"],
+        ..One::default()
+    });
+    for native in [json!("true"), json!(1), Value::Null] {
+        let reply = crate::tools::call(
+            &mut engine,
+            "act",
+            &json!({"app":"Notes", "native":native, "steps":[{"field":"Title","value":"x"}]}),
+        );
+        assert_eq!(reply["isError"], true);
+        assert!(!engine.platform().acted.get());
+    }
+}
+
+#[test]
+fn native_checkbox_requires_the_exact_role_and_a_fresh_available_control() {
+    for state in [States::DISABLED, States::BUSY, States::default()] {
+        let mut engine = Engine::new(One {
+            fields: vec!["Title"],
+            native_control: Some((Role::CheckBox, state)),
+            ..One::default()
+        });
+        let step = r#"click checkbox "Native only""#;
+        assert!(
+            engine
+                .act_native_button("Notes", None, &[step.into()])
+                .is_err()
+        );
+        for request in [
+            json!(["click c1"]),
+            json!([r#"click checkbox "Native""#]),
+            json!([r#"click button "Native only""#]),
+            json!([step, step]),
+            json!([r#"set field "Title" "unexpected""#]),
+            json!([r#"set-exact field "Title" "{kept}""#]),
+        ] {
+            crate::tools::call(
+                &mut engine,
+                "act",
+                &json!({"app":"Notes","native":true,"steps":request}),
+            );
+            assert!(!engine.platform().acted.get());
+        }
+        let response = crate::tools::call(
+            &mut engine,
+            "act",
+            &json!({"app":"Notes","native":true,"steps":[step],"see":true}),
+        );
+        assert_eq!(
+            engine.platform().acted.get(),
+            state == States::default(),
+            "{response}"
         );
     }
 }
