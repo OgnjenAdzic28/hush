@@ -542,9 +542,6 @@ impl Platform for MacPlatform {
         // once when it did.
         self.when_web_takes_steps(app);
         let window = &self.out_of_sight(app, window, &window_element, needs_key_window(&op))?;
-        if needs_key_window(&op) {
-            crate::lane::check_keyboard(app, &window_element)?;
-        }
         let target = act::Target {
             app,
             window,
@@ -553,6 +550,9 @@ impl Platform for MacPlatform {
         let acting = self.acting_on(app);
         let _turn = lock(&acting);
         let pid = app.pid.map_or(0, |p| p as i32);
+        if needs_key_window(&op) {
+            crate::lane::check_keyboard(app, &window_element)?;
+        }
         let op = seen::to_ax(op)?;
         crate::lane::watch_dialogs(pid, || act::perform(&target, op))
     }
@@ -702,7 +702,12 @@ impl Platform for MacPlatform {
         handle: Option<&Handle>,
         at: Option<(f64, f64)>,
     ) -> Result<HoverDelivery> {
-        if !app.frontmost && !apps::is_chromium(app) && !matches!(handle, Some(Handle::Seen(_))) {
+        if app
+            .pid
+            .is_some_and(|pid| matches!(crate::input::in_front(pid as i32), Ok(false)))
+            && !apps::is_chromium(app)
+            && !matches!(handle, Some(Handle::Seen(_)))
+        {
             let window_element = self.window_element(app, window)?;
             let target = act::Target {
                 app,
@@ -733,7 +738,6 @@ impl Platform for MacPlatform {
         let window_element = self.window_element(app, window)?;
         self.when_web_takes_steps(app);
         let window = &self.out_of_sight(app, window, &window_element, true)?;
-        crate::lane::check_keyboard(app, &window_element)?;
         let target = act::Target {
             app,
             window,
@@ -741,6 +745,7 @@ impl Platform for MacPlatform {
         };
         let acting = self.acting_on(app);
         let _turn = lock(&acting);
+        crate::lane::check_keyboard(app, &window_element)?;
         // A press may start a drag-and-drop, whose drop goes to the window
         // on top at the drop point.
         if events

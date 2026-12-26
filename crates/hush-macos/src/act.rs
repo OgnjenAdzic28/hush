@@ -35,7 +35,7 @@ impl Target<'_> {
             window: u32::try_from(self.window.id)
                 .map_err(|_| Error::Unsupported("this window has no window-server id".into()))?,
             origin: (self.window.frame.x, self.window.frame.y),
-            frontmost: self.app.frontmost,
+            frontmost: crate::input::in_front(self.pid()?)?,
         })
     }
 }
@@ -189,6 +189,7 @@ fn perform_in(
                 });
             }
             if combo.modifiers.cmd {
+                crate::input::check_window(&app_element, target.window_element)?;
                 // Background apps ignore Cmd key events; their menu items don't.
                 for _ in 0..repeat.max(1) {
                     if !menu::press_shortcut(&app_element, combo)? {
@@ -208,7 +209,10 @@ fn perform_in(
                 keys::post_combo(pid, combo, repeat);
             })
         }
-        Op::Menu(path) => menu::press_path(&app_element, path),
+        Op::Menu(path) => {
+            crate::input::check_window(&app_element, target.window_element)?;
+            menu::press_path(&app_element, path)
+        }
         Op::Click {
             x,
             y,
@@ -604,7 +608,8 @@ pub(crate) fn with_keys(
     app_element: &Element,
     post: impl FnOnce(),
 ) -> Result<()> {
-    if !apps::keys_need_key_window(target.app) || target.app.frontmost {
+    if !apps::keys_need_key_window(target.app) || crate::input::in_front(target.pid()?)? {
+        crate::input::check_window(app_element, target.window_element)?;
         post();
         return Ok(());
     }
