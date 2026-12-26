@@ -43,7 +43,7 @@ COMMANDS = "# Available commands (menu A > B)"
 # The renderer escapes quotes and newlines, but leaves other backslashes
 # alone. Never interpret a label as a JSON string or a shell command.
 QUOTED = r'"(?:[^"\\]|\\["n])*"'
-HEADER = re.compile(rf"# .+ · window {QUOTED} \d+x\d+(?: · focus [a-z]\d+)?")
+HEADER = re.compile(rf"# (.+) · window ({QUOTED}) \d+x\d+(?: · focus [a-z]\d+)?")
 ROW = re.compile(
     rf"( *)([a-z][1-9][0-9]*) ([a-z]+)(?: ({QUOTED}))?"
     rf"(?: = (?:{QUOTED}|on|off|mixed|••••|-?\d+(?:\.\d+)?%?)(?: \(\d+ chars\))?)?"
@@ -52,10 +52,39 @@ ROW = re.compile(
 STATES = {"disabled", "selected", "expanded", "busy", "collapsed"}
 
 
+def body(lines: list[str]) -> list[str]:
+    """Accept only the informational prefixes emitted by observe_mode."""
+    # At most a launch, window selection and sibling list, in that order.
+    for i, line in enumerate(lines[:4]):
+        header = HEADER.fullmatch(line)
+        if not header:
+            continue
+        app, title = header.groups()
+        notes = lines[:i]
+        if notes and notes[0] == f"# started {app} in the background":
+            notes.pop(0)
+        if notes and notes[0].startswith("# staying in window "):
+            prefix = f"# staying in window {title}; {app}'s front window is now "
+            if not re.fullmatch(
+                re.escape(prefix) + QUOTED + r" \(name it with window to work there\)",
+                notes.pop(0),
+            ):
+                return []
+        if notes:
+            siblings = re.escape(f"# {app} also has window ")
+            if len(notes) != 1 or not re.fullmatch(
+                siblings + rf"{QUOTED}(?:, {QUOTED})* open \(name one with window\)",
+                notes[0],
+            ):
+                return []
+        return lines[i:]
+    return []
+
+
 def window(text: str) -> tuple[Control, ...]:
     """Read one complete outline. A delta or an elision can hide a duplicate."""
-    lines = text.splitlines()
-    if not lines or not HEADER.fullmatch(lines[0]):
+    lines = body(text.splitlines())
+    if not lines:
         return ()
     start = 2 if len(lines) > 1 and lines[1].startswith("# menus: ") else 1
     if COMMANDS in lines:
