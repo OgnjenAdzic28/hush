@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from .conversation import Answer, FollowUps
 from .dialogue import question
 from .buttons import button_request
+from .edits import edit_request
+from .wording import problem
 
 NUMBER = dict(
     zip(
@@ -39,9 +41,18 @@ class Job:
     refresh: bool = True
     previous_question: str | None = None
     conversational: bool = False
+    # When Hush asked the question in the note, if the note is one.
+    asked: float | None = None
+    # The last target and its outline, and the window and words on the review card.
+    seen: tuple = (None, "")
+    card: tuple = ("", "")
 
     def describe(self):
+        # The app, window and exact step let a client show what an approval will run.
+        proposal = self.pending if self.state == "review" else None
         return {
+            **({"app": proposal["app"], "window": self.card[0], "step": proposal["step"]}
+               if proposal else {}),
             "id": self.id,
             "goal": self.goal,
             "state": self.state,
@@ -74,7 +85,7 @@ def classify(text):
     ):
         raise ValueError("Which task? Say the task number.")
     cmd = re.fullmatch(
-        r"(stop|cancel|pause|resume|change|approve)\s+(?:task[,:.]?\s+)?(\w+)[,:]?\s*(.*)",
+        r"(stop|cancel|pause|resume|change|approve)\s+(?:task[,:.]?\s+)?(\w+)[,:.]?\s*(.*)",
         clean,
         re.IGNORECASE,
     )
@@ -129,6 +140,20 @@ class Board:
         self.dialogue = asyncio.Lock()
         self.follow_ups = FollowUps()
         self.preview: tuple[str, Job] | None = None
+        self.warming: asyncio.Task | None = None
+
+    def prepare(self, agent=None):
+        """Get ready while the user is still speaking. Never starts or changes a task."""
+        if self.warming and not self.warming.done():
+            return
+
+        async def warm():
+            await asyncio.gather(
+                *([self.runner.prepare()] if self.runner.edits or self.runner.context else []),
+                *([agent.prepare()] if agent else []), return_exceptions=True,
+            )
+
+        self.warming = asyncio.create_task(warm())
 
     def preview_button(self, text):
         """Only the single-app, local, manually reviewed button path may start early."""
@@ -240,13 +265,14 @@ class Board:
                     job.refresh = True
                 else:
                     job.revision += 1
+                    asked = job.note if job.state == "paused" else ""
                     job.pending, job.approved, job.confirmation = None, False, False
                     job.note = ""
                     if action == "change":
                         job.refresh = True
                         job.workflow = None
                         job.goal += "\nCorrection: " + rest
-                        job.history.append({"correction": rest})
+                        job.history.append({"correction": rest, **({"asked": asked} if asked else {})})
                     else:
                         job.state = (
                             "stopping"
@@ -284,6 +310,12 @@ class Board:
 
     async def run(self, job, revision):
         try:
+            if job.conversational:
+                # "Set it to 30. How many are left?" asks about the result.
+                edits = [j.task for j in self.jobs.values() if j.id < job.id and j.task
+                         and self.runner.edits and edit_request(j.goal)]
+                if edits:
+                    await asyncio.wait(edits, timeout=8)
             # Order follow-ups without consuming worker slots while they wait.
             order = self.dialogue if job.conversational else nullcontext()
             async with order, self.slots:
@@ -291,7 +323,8 @@ class Board:
                     job.state = "working"
                     self.status()
                     previous = [
-                        {"question": j.goal[:500], "answer": j.note[:700]}
+                        {"question": j.goal[:500], "answer": j.note[:700],
+                         **({"source": j.proof["app"]} if j.proof else {})}
                         for j in self.jobs.values()
                         if j.id < job.id and j.conversational and j.state == "done"
                     ]
@@ -315,10 +348,12 @@ class Board:
             raise
         except Exception as e:
             if job.revision == revision:
-                job.state, job.note = "failed", str(e)[:240] or type(e).__name__
+                job.state, job.note = "failed", problem(str(e) or type(e).__name__)
 
     async def close(self):
         self.submit("stop all")
+        if self.warming:
+            await asyncio.wait([self.warming], timeout=5)
         await asyncio.gather(
             *(j.task for j in self.jobs.values() if j.task), return_exceptions=True
         )

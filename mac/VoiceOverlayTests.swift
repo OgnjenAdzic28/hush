@@ -43,10 +43,22 @@ import SwiftUI
     }
     precondition(input(false, true, [job("paused")], "", "", false)?.phase == .paused)
     precondition(input(false, true, [job("working"), job("review")], "", "", false)?.phase == .review)
+    // An unanswered question gives way to the next request, even once that ends.
+    func asking(_ id: Int) -> Job {
+      Job(id: id, goal: "Check", state: "paused", note: "Which month?", steps: 0, verified: false)
+    }
+    precondition(input(false, true, [asking(1)], "", "", false)?.phase == .question)
+    precondition(input(false, true, [asking(0), job("done")], "", "", false) == idle)
+    // With the mic off, only unfinished work and results keep the pill.
+    precondition(input(false, false, [job("paused")], "", "", false) == nil)
+    precondition(input(false, false, [job("working")], "", "", false)?.phase == .working)
+    precondition(input(false, false, [job("done")], "", "14 seats", false)?.phase == .off)
+    try readsWhileAnotherPipeIsSilent()
     // Prepare the real panel and route the button without ever ordering a
     // window on screen, launching an agent, or accessing the microphone.
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
+    try savedChoices()
     let desk = Desk()
     desk.listening = true
     desk.overlay.prepare(desk)
@@ -71,6 +83,7 @@ import SwiftUI
       desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: "Hush")
       precondition(desk.overlay.status?.speaking == active && desk.draft == "open Notes")
     }
+    try conversation(desk)
     let button = desk.overlay.stop
     precondition(button.bounds.width >= 16 && button.bounds.height >= 16)
     precondition(button.sendAction(button.action, to: button.target))
@@ -83,19 +96,31 @@ import SwiftUI
       let view = VoiceArtwork(from: from, to: to, elapsed: time).background(Color.white)
       let renderer = ImageRenderer(content: view.environment(\.colorScheme, name.hasPrefix("Light") ? .light : .dark))
       renderer.scale = 2
-      guard let image = renderer.cgImage, image.width == 1018, image.height == 612,
+      guard let image = renderer.cgImage, image.width == 1018, image.height == 880,
             let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
       else { fatalError("Unexpected overlay frame") }
       try data.write(to: directory.appendingPathComponent(name + ".png"))
     }
     for state in [idle, working, VoiceStatus(phase: .working, slowConnection: true),
                   VoiceStatus(phase: .starting), VoiceStatus(phase: .paused),
-                  VoiceStatus(phase: .review)] {
+                  VoiceStatus(phase: .review), VoiceStatus(phase: .question), VoiceStatus(phase: .off)] {
       let name = state.slowConnection ? "Slow" : state.phase.rawValue
       try render(name, state, state, 1)
     }
     let answer = VoiceStatus(phase: .listening, caption: "I only see “Ready” here.\nWhere is the blue button?")
     try render("LightReply", answer, answer, 1)
+    let done = VoiceStatus(phase: .listening, caption: "Capacity is now 30.\nSeats left: 14\nRoom is now Studio B.")
+    try render("Done", done, done, 1)
+    let echo = VoiceStatus(phase: .working, caption: "Set the capacity to 30", echo: true)
+    try render("Echo", echo, echo, 1)
+    for (name, note) in [("Review", "Replace “Studio A” with “Studio B” in the text?"),
+                         ("ReviewLong", "Set “Notes” to “" + String(repeating: "Bring a sketch. ", count: 32) + "”?")] {
+      let proposal = Job(id: 1, goal: "", state: "review", note: note, steps: 0, verified: false, app: "TextEdit", window: "Notice")
+      let renderer = ImageRenderer(content: ReviewCard(job: proposal, waiting: name == "Review" ? 0 : 1) { _ in })
+      renderer.scale = 2
+      try NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!
+        .write(to: directory.appendingPathComponent("Card" + name + ".png"))
+    }
     let slow = VoiceStatus(phase: .working, slowConnection: true)
     try render("LightSlow", slow, slow, 1)
     let paused = VoiceStatus(phase: .paused)
@@ -113,5 +138,111 @@ import SwiftUI
       try render("end-\(i)", working, idle, t)
       try render("LightReply-\(i)", idle, answer, t)
     }
+  }
+
+  /// An update keeps captions as they were and never turns on changes without review.
+  @MainActor
+  static func savedChoices() throws {
+    let name = "hush-voice-check-\(ProcessInfo.processInfo.processIdentifier)"
+    let saved = UserDefaults(suiteName: name)!
+    defer { saved.removePersistentDomain(forName: name) }
+    for (apps, choice, expected) in [(nil, nil, true), ("Notes", nil, false),
+                                     ("Notes", true, true), (nil, false, false)] as [(String?, Bool?, Bool)] {
+      saved.set(apps, forKey: "apps")
+      saved.set(choice, forKey: "voiceCaptions")
+      Desk.keepCaptionChoice(saved)
+      precondition(saved.bool(forKey: "voiceCaptions") == expected)
+    }
+    let mine = UserDefaults.standard
+    for key in ["directEdits", "apps"] { mine.removeObject(forKey: key) }
+    defer { for key in ["directEdits", "apps", "voiceCaptions"] { mine.removeObject(forKey: key) } }
+    let desk = Desk()
+    desk.apps = "Notes, Mail"
+    precondition(!desk.edits && !desk.options.contains("--edits"))
+    desk.edits = true
+    precondition(desk.options.contains("--edits") && desk.options.contains("Mail"))
+    desk.apps = "Notes"
+    desk.edits = false
+    precondition(!desk.options.contains("--edits") && !desk.options.contains("Mail"))
+  }
+
+  /// The runner's "ready" must arrive while its stderr stays open and empty.
+  @MainActor
+  static func readsWhileAnotherPipeIsSilent() throws {
+    let silent = [Pipe(), Pipe()], output = Pipe()
+    var lines = [String](), ended = false
+    for pipe in silent { Channel.read(pipe) { _ in } }
+    Channel.read(output, { lines.append($0) }) { ended = true }
+    let write = output.fileHandleForWriting
+    try write.write(contentsOf: Data("ready\nsplit li".utf8))
+    let deadline = Date().addingTimeInterval(3)
+    while lines.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(lines == ["ready"] && !ended)
+    try write.write(contentsOf: Data("ne\nlast".utf8))
+    try write.close()
+    while !ended && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(lines == ["ready", "split line", "last"])
+  }
+
+  /// Words, results, questions and reviews all stay on the pill.
+  @MainActor
+  static func conversation(_ desk: Desk) throws {
+    func hear(_ kind: String, _ text: String) throws {
+      let data = try JSONEncoder().encode([kind: text])
+      desk.receiveSpeech(try JSONDecoder().decode(Update.self, from: data), requireWake: true, phrase: "Hush")
+    }
+    func jobs(_ rows: String...) { desk.receive("{\"jobs\":[" + rows.joined(separator: ",") + "]}") }
+    func row(_ id: Int, _ state: String, _ note: String = "") -> String {
+      "{\"id\":\(id),\"goal\":\"Go\",\"state\":\"\(state)\",\"note\":\"\(note)\",\"steps\":0,\"verified\":false,\"app\":\"TextEdit\"}"
+    }
+    let captions = desk.captions
+    desk.captions = true
+    defer { desk.captions = captions }
+    var status: VoiceStatus? { desk.overlay.status }
+    try hear("partial", "Hush, set the capacity")
+    try hear("partial", "")
+    precondition(status?.caption == "set the capacity" && status?.echo == true)
+    try hear("transcript", "Hush. Set the capacity to 30.")
+    jobs(row(1, "working"), row(2, "working"))
+    precondition(status?.caption == "Set the capacity to 30." && status?.phase == .working)
+    jobs(row(1, "done", "Capacity is now 30."), row(2, "working"))
+    jobs(row(1, "done", "Capacity is now 30."), row(2, "done", "Room is now Studio B."))
+    precondition(status?.caption == "Capacity is now 30.\nRoom is now Studio B." && status?.echo == false)
+    precondition(desk.lastAnswer == "Room is now Studio B.")
+    jobs(row(3, "paused", "Which room?"))
+    try hear("partial", "Hush, the")
+    precondition(status?.caption == "the")
+    try hear("partial", "Something unrelated")
+    precondition(status?.caption == "Which room?" && status?.phase == .question)
+    // A review shows with captions off, and moves aside while the user speaks.
+    desk.captions = false
+    jobs(row(4, "review", "Click Send?"), row(5, "review", "Click Save?"))
+    precondition(desk.overlay.reviewing?.id == 4 && status?.phase == .review && status?.caption == "")
+    try hear("partial", "Hush, wait")
+    precondition(desk.overlay.reviewing == nil && status?.caption == "")
+    try hear("partial", "")
+    precondition(desk.overlay.reviewing?.id == 4)
+    jobs(row(4, "stopped"), row(5, "stopped"))
+    precondition(desk.overlay.reviewing == nil && status?.phase == .listening)
+    desk.receive(#"{"error":"Which task?"}"#)
+    precondition(status?.caption == "Which task?")
+    // Failures and questions show with captions and the microphone off. Results do not.
+    try hear("partial", "Hush, go")
+    try hear("partial", "")
+    jobs(row(6, "working"), row(7, "working"))
+    desk.listening = false
+    desk.overlay.refresh(desk)
+    precondition(status?.phase == .working && status?.caption == "")
+    jobs(row(6, "done", "Saved."), row(7, "failed", "Notes is busy."), row(8, "working"))
+    precondition(status?.caption == "Notes is busy.")
+    jobs(row(8, "paused", "Which note?"))
+    precondition(status?.caption == "Notes is busy.\nWhich note?" && status?.phase == .off)
+    desk.listening = true
+    // The wake word can come before a pause.
+    try hear("transcript", "How many seats?")
+    precondition(desk.heard != "How many seats?")
+    try hear("transcript", "Hush.")
+    try hear("transcript", "How many seats?")
+    precondition(desk.heard == "How many seats?")
   }
 }

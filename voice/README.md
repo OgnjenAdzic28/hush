@@ -31,6 +31,39 @@ verifies visible text only. Check consequential outcomes independently.
 Jobs and transcripts stay in memory until exit, subject to your planner's
 own logging. Run `python3 -m unittest` for offline tests.
 
+## Changes you spell out
+
+With `--edits`, “set the capacity to 30” runs as soon as you finish speaking.
+Voice finds the value itself. No model picks the target or the new value, so
+text in an app cannot change what gets written. It looks in the running
+allowed apps for exactly one of these:
+
+- a text field with that name
+- a number in the cell to the right of that label, such as Capacity | 18
+- a line in a document, such as `Room: Studio A`
+
+It must read every allowed app that is running. If one does not answer, or
+shows only part of a long text, nothing changes without your approval. It
+reads the window again just before the change and once more after it. If the
+window was busy or hidden, it looks for the value from the start. The
+reply gives the new value and any labeled number in the sheet that changed
+with it. You can join requests with “and also”.
+
+Everything else goes to your planner, and its changes wait for approval. That
+includes a label that matches twice or not at all, a word where a number was,
+a condition, “the same as last week”, and names such as password, card or
+recipient. Voice cannot tell a formula from its result. If you name a cell
+that holds a formula, the new value replaces it. Undo works in the app.
+
+Every step from a planner or a saved workflow needs approval, including
+waiting and selecting text. The review names the app, the window and the full
+text. Voice reads that window again after you approve. If it is a different
+window, or the step now means something else, it asks again. A replacement
+selects the text you saw and replaces it in one call.
+
+A short answer such as “the April file” goes to a question Hush asked in the
+last 30 seconds. After that, say “change task two, use the April file”.
+
 ## Use your agent for spoken replies
 
 Choose Codex, Claude or Gemini in **Agent**. Leave **Model** blank for
@@ -44,6 +77,8 @@ context off, an agent can request one allowed app for a question using
 `{"app":"Notes","read":true}`. Voice checks the returned `evidence` quote
 against a fresh read. With context on, the single app is included up
 front in every question, even when the agent did not ask for it.
+A later question never reuses an answer that came from an app. Voice withholds
+the old reading, so the agent has to read the app again.
 
     python3 -m hush_voice --listen --wake Hush --allow Notes --agent auto
     python3 -m hush_voice --listen --wake Hush --allow Notes --agent claude --agent-model sonnet
@@ -60,7 +95,7 @@ recognizer only. A GUI-only model switch may be invisible to the CLI.
 ### Codex connection
 
 Voice opens the installed Codex app server over private pipes on the first
-request. No listening port or extra sign-in is needed. For quick replies it
+request. The Mac app opens it while you are still speaking. No listening port or extra sign-in is needed. For quick replies it
 uses low reasoning effort and the default service tier. Voice disables MCP
 servers, hooks, plugins and shell access for the child process. Your installed
 configuration stays unchanged.
@@ -182,19 +217,26 @@ question. Voice includes the previous question and reads the window again.
 It asks for a full question when another job is still open. Follow-ups
 cannot run desktop steps through the runner. Ask for edits as new tasks.
 
-## Floating controls on a Mac
+## The pill on a Mac
 
-Choose Talk in the menu bar to show the microphone status at the top of
-the main display. The stop button mutes the microphone. Tasks already
-running can finish. Use the menu bar to review a proposed action or
-pause a task. If the indicator says Review, a task needs your attention
-even if others are still working.
+Choose Talk in the menu bar. The pill at the top of the main display shows
+your words as you speak, then the result. No other window opens.
 
-To see words and replies below the indicator, turn on **Show transcripts
-and task replies on screen**. This is off by default. While listening,
-this can show private text from any task that finishes, including work
-you started by typing. Replies clear after eight seconds. Mute to hide
-the overlay. Reduce Motion keeps the frame still.
+While you speak, Voice reads the running allowed apps so the work can start
+when you stop. It never opens an app or changes anything before then. You can
+say “Hush”, pause, and give the request within eight seconds.
+
+When a change needs approval, the pill shows it in plain words with **Do it**
+and **Skip**. Saying no skips it. Saying yes does nothing, because anyone in
+the room could say it. When a task needs an answer, the question stays under
+the pill until you reply or ask for something else.
+
+The stop button mutes the microphone. Tasks already running can finish, and
+the pill stays until they do. Press it again to stop them. Results clear after
+about eight seconds. They can show private text from an app. To hide your words
+and the results, turn off **Show my words and the replies** in Settings.
+Questions, problems and reviews still show. The pill is left out of screen
+recordings and shared screens.
 
 The frame turns once every 24 seconds at rest and once every 4 seconds
 during speech. It responds to the local audio level before words appear,
@@ -206,7 +248,7 @@ a running agent or an on-screen window, run from the repository root.
 
 ```sh
 frames=$(mktemp -d)
-scripts/quiet swiftc -parse-as-library -DVOICE_OVERLAY_TEST mac/HushVoice.swift mac/VoiceOverlay.swift mac/VoiceOverlayTests.swift -o "$frames/check"
+scripts/quiet swiftc -parse-as-library -DVOICE_OVERLAY_TEST mac/HushVoice.swift mac/VoiceOverlay.swift mac/VoiceSettings.swift mac/VoiceOverlayTests.swift -o "$frames/check"
 scripts/quiet "$frames/check" "$frames"
 ```
 
@@ -215,22 +257,23 @@ scripts/quiet "$frames/check" "$frames"
 For optional local replies, enable **Answer spoken questions on this Mac**
 before starting. This overrides the agent for questions and requires
 macOS 26 and Apple Intelligence. Desktop plans keep the selected agent. For questions about an app, allow just that app and enable
-**Include current window text with each request**. This setting also shares
+**Include window text with each request**. This setting also shares
 app text with the selected planner for desktop requests.
 
 Try “When's the workshop?”, “Who's joining me?” and “Could you turn that
-into a reminder? Just say it here.” Use **Read aloud** to hear an answer.
+into a reminder? Just say it here.” Choose **Read Last Answer Aloud** in the
+menu to hear it.
 Voice handles common English question and drafting phrases after speech
 ends. Keep the wake word on to filter unrelated speech. A request that
 Voice treats as a desktop task can still reach your selected planner.
-Type a desktop request if Voice mistakes it for a question.
+Start with a verb such as “set” or “open” if Voice mistakes a request for a question.
 
 The answer helper gets the last four completed exchanges in this session
 and, with window context enabled, a fresh read of accessible text. Voice
 can use a close phrase in that text to interpret a misheard word. The
 transcript stays as heard. Answers can be wrong. They have no desktop
-steps or verification and cannot become workflows. Return to Settings and
-start again to clear the conversation.
+steps or verification and cannot become workflows. Say “new topic” to clear
+the conversation.
 
 The CLI accepts `--conversation /absolute/path/to/local-reply` alongside
 any planner. The Mac app includes this executable in `Contents/Resources/bin`.

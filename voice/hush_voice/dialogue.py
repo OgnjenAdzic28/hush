@@ -3,18 +3,32 @@
 import re
 
 
+COMMAND = re.compile(
+    r"(?:open|click|press|select|send|save|run|set|type|edit|delete|change|move|"
+    r"paste|scroll|hover|fill|submit|pause|resume|stop|approve|cancel|find|add|create|"
+    r"forward|archive|reply|search|do (?:a|the) (?:search|lookup)|compose (?:an? )?email|"
+    r"rewrite (?:the|my) (?:title|subject|field))\b", re.I,
+)
+
+
+def polite(text):
+    return re.sub(
+        r"^(?:(?:and|so|okay|ok|hey|please|well|actually|wait|by the way)[, .]+)*"
+        r"(?:(?:can|could|would|will) you (?:please )?)?", "", text, flags=re.I,
+    )
+
+
+def new_request(text):
+    """A complete request, as opposed to an answer such as "the April file"."""
+    return bool(question(text) or re.match(
+        COMMAND.pattern + r"|(?:read|check|write|show|update|rename|remove|close|start|play|"
+        r"make|turn|draft|also|status|list|new topic)\b", polite(text), re.I))
+
+
 def question(goal):
     # A question mark alone also occurs on polite desktop commands.
-    text = re.sub(
-        r"^(?:(?:and|so|okay|ok|hey|please|well|actually|wait|by the way)[, .]+)*"
-        r"(?:(?:can|could|would|will) you (?:please )?)?", "", goal, flags=re.I,
-    )
-    if re.match(
-        r"(?:open|click|press|select|send|save|run|set|type|edit|delete|change|move|"
-        r"paste|scroll|hover|fill|submit|pause|resume|stop|approve|cancel|find|add|create|"
-        r"forward|archive|reply|search|do (?:a|the) (?:search|lookup)|compose (?:an? )?email|"
-        r"rewrite (?:the|my) (?:title|subject|field))\b", text, re.I,
-    ):
+    text = polite(goal)
+    if COMMAND.match(text):
         return False
     if re.match(
         r"(?:put|turn|condense|convert) .+? (?:in|into) (?:a |an |one |two |short |brief |single )*"

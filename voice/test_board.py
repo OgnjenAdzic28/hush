@@ -87,7 +87,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("December", self.jobs[1].goal)
         self.assertEqual(self.jobs[1].state, "paused")
         self.assertIsNone(self.jobs[1].pending)
-        self.assertFalse(self.devices[1].calls)
+        self.assertNotIn("act", [c[0] for c in self.devices[1].calls])
 
     async def test_no_unverified_success(self):
         self.plans = [
@@ -101,7 +101,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         await self.settle(1)
         self.assertEqual(self.jobs[1].state, "paused")
         self.assertEqual(
-            [c[0] for c in self.devices[1].calls], ["act", "observe", "observe"]
+            [c[0] for c in self.devices[1].calls], ["observe", "observe", "act", "observe", "observe"]
         )
         self.plans.append({"app": "Notes", "done": "updated", "evidence": "Ada"})
         self.send("resume 1")
@@ -176,7 +176,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.send("Run workflow demo.")
             await self.settle(2)
             self.assertEqual(self.jobs[2].state, "review")
-            self.assertFalse(self.devices[2].calls)
+            self.assertNotIn("act", [c[0] for c in self.devices[2].calls])
             self.send("approve 2")
             await self.settle(2)
             self.assertEqual(self.jobs[2].state, "done")

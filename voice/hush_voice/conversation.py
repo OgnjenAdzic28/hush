@@ -4,7 +4,7 @@ import re
 import time
 from dataclasses import dataclass
 
-from .dialogue import question
+from .dialogue import new_request, question
 
 ACTIVE = {"working", "queued", "review", "paused"}
 ORDINALS = ["first", "second", "third", "fourth"]
@@ -60,6 +60,17 @@ class FollowUps:
         if choice or (pending and re.match(r"^task\b", clean, re.I)):
             raise ValueError("Say the task number together with the change.")
 
+        reviews = [j for j in jobs.values() if j.state == "review" and not j.withdrawn]
+        if reviews and re.fullmatch(
+            r"(?:yes|yeah|yep|sure|ok|okay|approve|confirm|do it|go ahead|go for it)"
+            r"(?: (?:it|that|do it|go ahead))?", clean.replace(",", ""), re.I,
+        ):
+            # Anyone in the room can say yes. The screen needs a click.
+            raise ValueError("Click Do it to go ahead, or say no.")
+        if len(reviews) == 1 and re.fullmatch(r"(?:no|nope|don.t|skip it|no thanks|don.t do (?:it|that))",
+                                              clean, re.I):
+            return f"stop task {reviews[0].id}"
+
         ordinal = re.fullmatch(
             r"(stop|cancel|pause|resume|change) (?:the )?(first|second|third|fourth) (?:task|one)(.*)",
             clean, re.I,
@@ -74,6 +85,11 @@ class FollowUps:
         if not control and not correction:
             if re.match(r"^(pause|stop|cancel|resume|change|approve) (task |all$|everything$|[0-9])", clean, re.I):
                 return clean
+            # Only a question Hush just asked takes a short answer. Older ones were passed over.
+            last = next((j for j in reversed(jobs.values()) if not j.withdrawn), None)
+            if (last and last.state == "paused" and last.asked and not reviews
+                    and time.monotonic() - last.asked <= 30 and not new_request(clean)):
+                return f"change task {last.id}, {text}"
             return text
 
         visible = [j for j in jobs.values() if not j.withdrawn]

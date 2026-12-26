@@ -55,34 +55,37 @@ It depends on this Mac's runtime, CLI paths and model cache.
 
 ## Get started
 
-1. Launch Hush Voice and choose its waveform in the menu bar.
-2. Enter the apps you want to work with, for example Notes, Mail. Start in
-   Local reads mode. Type “read Notes” and confirm Hush can reach the window.
-   macOS may require Accessibility and Screen Recording for the host.
-3. Press Talk to allow the microphone. Say “Hush, read Notes” and
-   “Hush, read Mail”. Each starts a separate job. The glass around the cursor
-   spins slowly while listening and speeds up when the Mac detects speech.
-   Use the stop button to mute. Turn on Reduce Motion in macOS to keep
-   the indicator still. You can turn off **Require
-   a wake word** in Settings until the app quits. Any recognized speech can
-   then reach your planner while Talk is on. A live draft stays on the Mac.
-   Say “hold on” or “actually, use December” with your chosen prefix to
-   steer a single task. For several tasks, name the number. Mute stops
-   dictation independently of the jobs.
-4. For free-form tasks, finish or stop active jobs and open Settings.
-   For local questions, clicks and field edits, choose **On this Mac**.
-   It requires macOS 26 or later with Apple Intelligence already available.
-   With one running allowed app, “click Save” can appear for review as you
-   pause. Keep speaking to correct it before approval. Finish speaking
-   before you approve, since an approved click can happen immediately.
-   Name one allowed app per task. The planner sees the first 3,600 characters
-   of its latest outline. Read the proposed action before approving.
-   For other tasks choose an installed CLI or a trusted Custom executable. The planner gets your request and recent app
-   text. Its own permissions, usage and data policies apply. Check every
-   proposed action before approving it. Voice cannot approve actions.
+1. Launch Hush Voice, choose its waveform in the menu bar, then **Settings**.
+   Enter the apps Hush can use, for example Numbers, TextEdit. Every change
+   waits for your click. To let Hush make [simple
+   changes](../voice/#changes-you-spell-out) right away, turn on
+   **Make simple changes without asking**. It is off until you do, also after
+   an update.
+   macOS may ask for Accessibility and Screen Recording for the host.
+2. Choose **Talk** and allow the microphone. A pill appears at the top of the
+   screen. That is the whole interface. Your words appear below it, then the
+   result.
+3. With a sheet open that has Capacity in one cell and a number beside it, say
+   “Hush, set the capacity to 30”. Hush changes the number, reads the sheet
+   again and tells you what changed. This needs simple changes turned on, or
+   an agent whose proposal you approve.
+4. To ask questions or give free-form tasks, choose an agent in Settings.
+   **On this Mac** uses Apple Intelligence on macOS 26 or later. It works with
+   one app per task and sees the first 3,600 characters of its window. The
+   installed CLIs and a trusted **Custom** executable get your request and
+   recent app text. Their own permissions, usage and data policies apply.
+   Each step they propose appears under the pill with its app and window,
+   **Do it** and **Skip**. Your voice cannot approve one. Changing the apps,
+   the agent or simple changes turns off the microphone and stops running
+   tasks. Choose Talk to continue with the new settings.
 5. Connect MCP is optional. It registers the bundled Hush server in the
    selected CLI for use outside this app. Keep the app at that path.
    This is a separate connection with all Hush tools and its own session.
+
+Say “hold on” or “actually, use December” to steer a single task. For several
+tasks, name the number. The stop button on the pill turns off the microphone.
+Press it again to stop tasks that are still running. Turn on Reduce Motion in
+macOS to keep the pill still.
 
 ## Ask a follow-up
 
@@ -91,11 +94,11 @@ in to that CLI first. Leave **Model** blank for its default, or enter a model
 ID. Voice uses your CLI sign-in and keeps its own conversation. To use a
 session you already have open, [connect a compatible host](../voice/#connect-an-existing-conversation).
 
-For a question about a window, allow one app and turn on **Include current
-window text with each request**. This shares the latest window text with your
-agent on every question, including the first. Open your travel notes, press **Start** and
-**Talk**, then ask “Hush, when does my train leave?” Follow up with “Hush,
-what about the return trip?” Use **Read aloud** to hear the answer. Say
+For a question about a window, allow one app and turn on **Include window text
+with each request**. This shares the latest window text with your agent on
+every question, including the first. Open your travel notes, choose **Talk**,
+then ask “Hush, when does my train leave?” Follow up with “Hush,
+what about the return trip?” Say
 “Hush, new topic, how do I decline an invitation?” to start fresh.
 
 Transcription stays on your Mac. Your selected agent receives the finished
@@ -109,7 +112,7 @@ seconds of inactivity. Voice uses low reasoning effort for both spoken
 answers and desktop plans. Review each action before approving it.
 [How conversation history works](../voice/#codex-connection)
 
-**Read aloud** uses the Mac’s speech synthesizer. It turns off the mic
+**Read Last Answer Aloud** in the menu uses the Mac’s speech synthesizer. It turns off the mic
 before reading the result so your computer cannot dictate its own reply.
 Press **Talk** to interrupt it and ask the next question.
 

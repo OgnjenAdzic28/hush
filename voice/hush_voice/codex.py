@@ -186,6 +186,24 @@ class Codex:
             task.add_done_callback(self.closing.discard)
             self.idle = None
 
+    async def prepare(self):
+        """Open the local connection during speech. Sends no request to the model."""
+        if self.idle or self.closing:
+            return
+        connection = Connection()
+        try:
+            await connection.start()
+            if self.idle is None:
+                self.keep(connection)
+                connection = None
+        finally:
+            if connection:
+                await connection.close()
+
+    def keep(self, connection):
+        self.idle = connection
+        self.timer = asyncio.get_running_loop().call_later(self.idle_seconds, self.expire)
+
     async def send(self, model, prompt, dialogue=None):
         # No shared reader. Parallel jobs borrow independent processes, so
         # cancelling one can tear down its whole process group without a retry.
@@ -199,8 +217,7 @@ class Codex:
             async with asyncio.timeout(100):
                 result = await connection.ask(model, prompt, dialogue)
             if self.idle is None:
-                self.idle = connection
-                self.timer = asyncio.get_running_loop().call_later(self.idle_seconds, self.expire)
+                self.keep(connection)
                 connection = None
             return result
         finally:

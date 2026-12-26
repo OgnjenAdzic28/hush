@@ -46,7 +46,7 @@ async def review(python, resources, planner, env, root, a, field_value):
         job = await asyncio.wait_for(until({"done", "review"}), 30)
         if (
             job["state"] != "review"
-            or job["note"].split("→ ")[-1] != 'set t1 "bench-701"'
+            or job["step"] != 'set t1 "bench-701"'
         ):
             raise RuntimeError("Did not propose the exact field change")
         if field_value() != -1:

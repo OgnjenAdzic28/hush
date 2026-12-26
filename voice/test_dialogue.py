@@ -156,6 +156,7 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
 
     async def test_polite_revision_replaces_pending_step_without_approving_it(self):
         self.runner.context = False
+        self.screen.call.return_value = 'b1 button "Monday"'
         self.planner.return_value = {"app": "Diary", "step": "click b1"}
         task = await self.ask("Open the Monday file.")
         self.assertEqual(task.state, "review")
@@ -169,7 +170,7 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
             self.assertIn(words.split(", ")[1][:-1], task.goal)
         self.assertEqual(self.board.serial, 1)
         self.invoke.assert_not_called()
-        self.screen.call.assert_not_called()
+        self.assertTrue(all(c.args == ("observe",) for c in self.screen.call.await_args_list))
 
     async def test_task_choice_applies_only_the_held_correction(self):
         self.runner.context = False
@@ -238,6 +239,7 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_approval_still_competes_with_recent_answers(self):
         self.runner.context = False
+        self.screen.call.return_value = 'b2 button "Monday"'
         self.planner.return_value = {"app": "Diary", "step": "click b2"}
         task = await self.ask("Open Monday.")
         self.assertEqual(task.state, "review")
