@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from selector import choose
+from selector import choose, words
 from train import fit
 from windows import VOCAB, Control, Example, generate
 
@@ -50,8 +50,11 @@ class SelectorTests(unittest.TestCase):
         )
 
     def test_split_and_permutation(self):
-        nouns = [w for split in VOCAB.values() for w in split.split()]
-        self.assertEqual(len(set(nouns)), len(nouns))
+        seen = set()
+        for vocabulary in VOCAB.values():
+            nouns = {token for noun in vocabulary.split() for token in words(noun)}
+            self.assertFalse(nouns & seen, "shared noun across splits")
+            seen.update(nouns)
         for case in generate("dev", 1000, 991):
             for controls in (case.controls, case.controls[::-1]):
                 self.assertEqual(
