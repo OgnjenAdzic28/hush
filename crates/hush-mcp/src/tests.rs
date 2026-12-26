@@ -12,6 +12,10 @@ use serde_json::{Value, json};
 #[derive(Default)]
 struct One {
     fields: Vec<&'static str>,
+    sibling: Option<&'static str>,
+    read_id: std::cell::Cell<Option<u64>>,
+    replace_on_show: bool,
+    shown: std::cell::Cell<bool>,
     native_control: Option<(Role, States)>,
     edits: std::cell::RefCell<Vec<(u8, String)>>,
     played: std::cell::Cell<bool>,
@@ -53,6 +57,23 @@ impl Platform for One {
             main: true,
             minimized: false,
         }];
+        if let Some(title) = self.sibling {
+            list.insert(
+                0,
+                WindowInfo {
+                    id: 9,
+                    title: title.into(),
+                    main: false,
+                    ..list[0].clone()
+                },
+            );
+        }
+        if self.replace_on_show {
+            list[0].minimized = !self.shown.get();
+            if self.shown.get() {
+                list[0].id = 7;
+            }
+        }
         let closing = self.close_dialog && !self.acted.get();
         if self.dialog || closing || (self.open_dialog && self.acted.get()) {
             list[0].main = !closing;
@@ -110,6 +131,7 @@ impl Platform for One {
     }
 
     fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<u8>> {
+        self.read_id.set(Some(window.id));
         let mut result = self.read(app, window)?;
         result.nodes[1].name = "Native only".into();
         if let Some((role, states)) = self.native_control {
@@ -117,6 +139,14 @@ impl Platform for One {
             result.nodes[1].states = states;
         }
         Ok(result)
+    }
+
+    fn show_out_of_sight(&self, _app: &AppInfo, _window: &WindowInfo) -> Result<()> {
+        if !self.replace_on_show {
+            return Err(Error::Unsupported("minimized".into()));
+        }
+        self.shown.set(true);
+        Ok(())
     }
 
     fn activity(&self, _app: &AppInfo) -> Activity {
@@ -333,6 +363,61 @@ fn native_observation_is_scoped_to_one_request() {
     assert!(text(0).contains("Native only"));
     assert!(text(1).contains("New"));
     assert!(!text(1).contains("Native only"));
+}
+
+#[test]
+fn native_observe_and_act_require_the_same_unique_full_title() {
+    for (other, requested, accept) in [
+        ("Notes copy", json!("Notes"), true),
+        ("Notes copy", json!("Not"), false),
+        ("Notes copy", json!("notes"), false),
+        ("Notes", json!("Notes"), false),
+        ("Notes copy", json!(1), false),
+        ("Notes copy", Value::Null, false),
+    ] {
+        let mut engine = Engine::new(One {
+            sibling: Some(other),
+            fields: vec!["Title"],
+            ..One::default()
+        });
+        let mut args = json!({"app":"Notes","native":true,"window":requested});
+        let observation = crate::tools::call(&mut engine, "observe", &args);
+        assert_eq!(observation["isError"] == true, !accept, "{observation}");
+        assert_eq!(engine.platform().read_id.get(), accept.then_some(1));
+        args["steps"] = json!([{"field":"Title","value":"Example"}]);
+        let edit = crate::tools::call(&mut engine, "act", &args);
+        assert_eq!(edit["isError"] == true, !accept, "{edit}");
+        assert_eq!(engine.platform().acted.get(), accept);
+        assert_eq!(engine.platform().read_id.get(), accept.then_some(1));
+    }
+}
+
+#[test]
+fn native_action_rejects_a_replacement_while_showing_a_minimized_window() {
+    let mut engine = Engine::new(One {
+        replace_on_show: true,
+        fields: vec!["Title"],
+        ..One::default()
+    });
+    let reply = crate::tools::call(
+        &mut engine,
+        "act",
+        &json!({"app":"Notes","native":true,"window":"Notes","steps":[{"field":"Title","value":"Example"}]}),
+    );
+    assert_eq!(reply["isError"], true);
+    assert!(engine.platform().shown.get());
+    assert!(!engine.platform().acted.get());
+}
+
+#[test]
+fn ordinary_actions_still_allow_part_of_a_title() {
+    let mut engine = Engine::new(One::default());
+    let reply = crate::tools::call(
+        &mut engine,
+        "act",
+        &json!({"app":"Notes","window":"OT","steps":["click b1"]}),
+    );
+    assert!(engine.platform().acted.get(), "{reply}");
 }
 
 #[test]

@@ -29,6 +29,7 @@ fn hover_tip(help: &str) -> String {
 
 use crate::mirror::Mirror;
 use crate::route::route;
+use crate::target::Lookup;
 use crate::{Engine, OUTLINE_BUDGET, key, wait};
 
 // A successful post only proves delivery to the process. The control can
@@ -325,7 +326,12 @@ impl<P: Platform> Engine<P> {
             }
         }
         let window_title = window;
-        let (app, mut window, front) = self.target_noting(app, window)?;
+        let lookup = if native.is_some() {
+            Lookup::Native
+        } else {
+            Lookup::Ordinary
+        };
+        let (app, mut window, front) = self.resolve_target(app, window, lookup)?;
         // In a window the agent named, a batch doesn't follow a window a
         // step opens (see `follows`), so the report says one opened instead.
         let before = window_title.is_some().then(|| self.window_ids(&app));
