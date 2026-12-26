@@ -32,3 +32,45 @@ The vocabulary splits hold out nouns. They share the generator, control
 types and label conventions. This measures label matching under those
 conventions. It cannot measure understanding a goal, navigating an app,
 deciding whether a command is safe or finishing a desktop task.
+
+## Interpreting one instruction
+
+The command model takes a short English instruction after the caller has
+matched the control to a unique target. Mark that control with its role,
+and pass a quoted value as one token. The following example runs offline.
+
+```sh
+echo '["set", {"text":"Destination","role":"field"}, "to", {"text":"Lake Mead","quoted":true}]' | scripts/quiet python3 -m model.commands
+```
+
+The result is a proposed operation, a zero-based index into the input tokens
+and an optional value. The example returns SET, 1 and Lake Mead. A null result
+means the model abstained. REFUSE expresses the user's intent to decline a
+request. It has no target. Neither result confirms an action succeeded.
+
+| Input role | Possible operations |
+| --- | --- |
+| field | SET |
+| picker | PICK |
+| button | CLICK |
+| toggle | ON, OFF |
+| row | CLICK, OPEN |
+| area | UP, DOWN, LEFT, RIGHT |
+
+An averaged structured perceptron learns from generated sentences. Viterbi
+decoding restricts the operation at each token to its role. Values come
+from one contiguous span of the request. Quoted strings retain their exact
+contents. Unquoted words in a value are joined with a single space.
+
+The caller owns parsing multi-step requests, scoping controls, checking
+permissions and verifying results. Treat every prediction as untrusted.
+This experiment cannot authorize a click or a text edit. It does not launch
+apps or invoke Hush.
+
+The following commands reproduce the checked-in parameters and run the
+tests. Training uses only the synthetic grammar in this directory.
+
+```sh
+scripts/quiet python3 -m model.commands.train
+scripts/quiet python3 -m unittest model.commands.test_commands
+```
