@@ -13,11 +13,11 @@ REQUEST = re.compile(
     r"(?P<label>[^\W_][\w '/&-]{0,60}?)(?: from (?P<old>.{1,60}?))? to (?P<value>.{1,120}?)"
     r"(?:,? (?:instead|please|now))*[.!?]?", re.I,
 )
-# A single word like "stop" can be part of "Bus stop". Only treat it
-# as a cancellation after a spoken break or a standalone number.
+# "Bus stop" can be a value. "Never mind" can withdraw an edit even
+# before the speaker gives a value.
 WITHDRAWN = re.compile(
-    r"(?<=\S)(?:[,.] +(?:stop|wait|cancel|hold on|don['’]?t|do not)|"
-    r"[,. ]+(?:never ?mind|scratch that|undo that|no[,. ]+wait|"
+    r"(?:(?<=\S)[,.] +(?:stop|wait|cancel|hold on|don['’]?t|do not)|"
+    r"(?:^|(?<=\S)[,. ]+)(?:never ?mind|scratch that|undo that|no[,. ]+wait|"
     r"(?:cancel|stop|don['’]?t|do not) (?:do )?(?:it|that|this)))[.!?]*$", re.I,
 )
 REVISION = re.compile(

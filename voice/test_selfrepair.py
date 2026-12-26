@@ -39,6 +39,9 @@ class SpeechRepair(unittest.IsolatedAsyncioTestCase):
 
         self.board.runner.planner = unexpected
         for words in (
+            "Set room to never mind", "Change room to scratch that.",
+            "Set room to cancel that", "Set room to undo that", "Set room to no, wait",
+            "Set room to don't do it", "Set room to do not do that",
             "Set room to Hall A never mind", "Set room to Hall B no wait",
             "Set room to Hall B, sorry, Hall C", "Set capacity to 15 sorry",
             "Set capacity to 15 no 50 or 60", "Set capacity to 5 no 10 no 20",
@@ -48,6 +51,7 @@ class SpeechRepair(unittest.IsolatedAsyncioTestCase):
             "Set capacity to 30 stop", "Set room to Hall A, cancel", "Set room to Hall A. Wait.",
         ):
             with self.subTest(words=words), self.assertRaises(ValueError):
+                self.assertIsNone(edit_request(words))
                 self.board.finish_speech(words)
         self.assertFalse(self.board.jobs)
         self.assertFalse(self.desktop.acts)
