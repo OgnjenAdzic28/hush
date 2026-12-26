@@ -1,0 +1,41 @@
+#!/bin/bash
+# Build from the same checked release archives used by the shell installer.
+set -euo pipefail
+assets=${1:?Pass the directory containing the v0.7.0 release archives}
+out=${2:?Pass an unused absolute path for Hush Setup.app}
+[[ $out = /* && ! -e $out && ! -L $out ]] || exit 1
+root=$(cd "$(dirname "$0")/../.." && pwd)
+work=$(mktemp -d "$(dirname "$out")/.setup.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+app="$work/Hush Setup.app"
+res="$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$res"
+cp "$root/install.sh" "$res/"
+cp "$assets/hush-macos.tar.gz" "$assets/hush-voice-macos.tar.gz" "$res/"
+(
+  cd "$res"
+  echo '2d38ca44f90bb1374530ff5ca09c1c7b6bc7e43c00ea663f70d0370833da4321  hush-macos.tar.gz' >hush-macos.tar.gz.sha256
+  echo '0dcea5a260204c7a1f962ea469b5118f19cbda35fba617ee7f742ef25c3cb2fb  hush-voice-macos.tar.gz' >hush-voice-macos.tar.gz.sha256
+  shasum -a 256 -c ./*.sha256
+)
+for arch in arm64 x86_64; do
+  "$root/scripts/quiet" swiftc -parse-as-library -target "$arch-apple-macosx15.0" \
+    "$root/mac/setup/Installer.swift" "$root/mac/setup/Setup.swift" -o "$work/$arch"
+done
+lipo -create "$work/arm64" "$work/x86_64" -output "$app/Contents/MacOS/Setup"
+cat >"$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>dev.hushdesktop.setup</string>
+<key>CFBundleName</key><string>Hush Setup</string>
+<key>CFBundleExecutable</key><string>Setup</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>0.7.0</string>
+<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+</dict></plist>
+PLIST
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+mv -n "$app" "$out"
+[[ ! -e "$app" ]]

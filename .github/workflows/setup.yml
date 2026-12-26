@@ -1,0 +1,24 @@
+name: Mac setup
+on:
+  pull_request:
+    paths:
+      - "mac/setup/**"
+      - "install.sh"
+      - ".github/workflows/setup.yml"
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test setup without opening windows or changing agent settings
+        run: |
+          for archive in hush-macos.tar.gz hush-voice-macos.tar.gz; do
+            curl -fsSLO "https://github.com/OgnjenAdzic28/hush/releases/download/v0.7.0/$archive"
+          done
+          mac/setup/build "$PWD" "$RUNNER_TEMP/Hush Setup.app"
+          mac/setup/test "$RUNNER_TEMP/Hush Setup.app"
