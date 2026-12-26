@@ -21,7 +21,8 @@ def polite(text):
 def new_request(text):
     """A complete request, as opposed to an answer such as "the April file"."""
     return bool(question(text) or re.match(
-        COMMAND.pattern + r"|(?:read|check|write|show|update|rename|remove|close|start|play|"
+        COMMAND.pattern + r"|(?:launch|go to|pull up|bring up|switch to|head over to|let me see|"
+        r"read|check|write|show|update|rename|remove|close|start|play|"
         r"make|turn|draft|also|status|list|new topic)\b", polite(text), re.I))
 
 

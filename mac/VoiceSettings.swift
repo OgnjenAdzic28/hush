@@ -42,7 +42,7 @@ struct VoiceSettings: View {
         TextField("Apps Hush can use", text: $desk.apps, prompt: Text("Notes, Mail"))
         Toggle("Handle routine actions automatically", isOn: $desk.automatic)
         if desk.automatic {
-          note("Hush can start a spreadsheet change while you speak. To send, post or delete, name the action and item explicitly. Unclear actions wait for your click.")
+          note("While you speak, Hush can open apps and start spreadsheet edits. To send, post or delete, name the action and item explicitly. Unclear actions wait for your click.")
         } else {
           Toggle("Make simple changes without asking", isOn: $desk.edits)
           note(desk.edits
@@ -85,8 +85,8 @@ struct VoiceSettings: View {
         } else {
           note("While Hush listens, any recognized speech can start tasks and reach your agent.")
         }
-        Toggle("Show my words and the replies", isOn: $desk.captions)
-        note("Text appears under the pill. Questions, problems and reviews always show.")
+        Toggle("Show replies under the pill", isOn: $desk.captions)
+        note("Questions, problems and reviews always show. Your speech stays off screen.")
       }
     }
     .onChange(of: desk.options) { desk.applySettings() }

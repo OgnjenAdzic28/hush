@@ -59,13 +59,13 @@ It depends on this Mac's runtime, CLI paths and model cache.
    Enter the apps Hush can use, for example Numbers, TextEdit. On first setup,
    **Handle routine actions automatically** is on. An upgrade keeps your
    previous review settings. Turn it on for [automatic actions](../voice/#automatic-actions),
-   including starting a spreadsheet change while you speak. Turn it off
+   including opening a named app while you speak. Turn it off
    for manual review. You can still allow [simple changes](../voice/#changes-you-spell-out)
    separately.
    macOS may ask for Accessibility and Screen Recording for the host.
 2. Choose **Talk** and allow the microphone. A pill appears at the top of the
-   screen. That is the whole interface. Your words appear below it, then the
-   result.
+   screen. Your words stay off screen. Replies appear below the pill.
+   Try “Hush, open Calculator and split $90 three ways”.
 3. With a sheet open that has Capacity in one cell and a number beside it, say
    “Hush, set the capacity to 30”. Hush changes the number, reads the sheet
    again and tells you what changed. This needs automatic actions, simple changes or

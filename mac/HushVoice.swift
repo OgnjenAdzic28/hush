@@ -112,10 +112,11 @@ final class Desk: ObservableObject {
   @Published var ready = false
   @Published var listening = false
   @Published var draft = "" {
-    didSet { overlay.refresh(self) }
+    didSet {
+      if oldValue.isEmpty && !draft.isEmpty { overlay.beginRequest() }
+      overlay.refresh(self)
+    }
   }
-  /// The finished words, shown until their result replaces them.
-  @Published private(set) var heard = ""
   @Published var requireWake = true
   @Published var context = false
   @Published var conversation = false
@@ -278,7 +279,6 @@ final class Desk: ObservableObject {
     micBusy = false
     prepared = false
     attentiveUntil = .distantPast
-    heard = ""
     draft = ""
     // Unfinished tasks and a pending review keep the pill until they end.
     if jobs.contains(where: { $0.working || $0.state == "review" }) {
@@ -312,11 +312,6 @@ final class Desk: ObservableObject {
       String($0).trimmingCharacters(in: .punctuationCharacters).lowercased() == phrase.lowercased()
     } ?? false
     if spoken.isEmpty {
-      // The turn ended. Keep its words up while the final transcript arrives.
-      if !draft.isEmpty {
-        heard = draft
-        overlay.keepHeard(self)
-      }
       draft = ""
       return
     }
@@ -328,8 +323,6 @@ final class Desk: ObservableObject {
     let command = addressed ? String(parts.dropFirst().first ?? "") : spoken
     if update.transcript != nil {
       attentiveUntil = command.isEmpty ? Date().addingTimeInterval(8) : .distantPast
-      heard = command
-      overlay.keepHeard(self)
       prepared = false
     } else if !prepared {
       // Safe reads only, so the work can start as soon as the request is complete.

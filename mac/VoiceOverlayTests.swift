@@ -111,8 +111,7 @@ import SwiftUI
     try render("LightReply", answer, answer, 1)
     let done = VoiceStatus(phase: .listening, caption: "Capacity is now 30.\nSeats left: 14\nRoom is now Studio B.")
     try render("Done", done, done, 1)
-    let echo = VoiceStatus(phase: .working, caption: "Set the capacity to 30", echo: true)
-    try render("Echo", echo, echo, 1)
+    try render("Reply", idle, done, 0.15)
     for (name, note) in [("Review", "Replace “Studio A” with “Studio B” in the text?"),
                          ("ReviewLong", "Set “Notes” to “" + String(repeating: "Bring a sketch. ", count: 32) + "”?")] {
       let proposal = Job(id: 1, goal: "", state: "review", note: note, steps: 0, verified: false, app: "TextEdit", window: "Notice")
@@ -184,7 +183,7 @@ import SwiftUI
     precondition(lines == ["ready", "split line", "last"])
   }
 
-  /// Words, results, questions and reviews all stay on the pill.
+  /// The pill never echoes partial or final speech.
   @MainActor
   static func conversation(_ desk: Desk) throws {
     func hear(_ kind: String, _ text: String) throws {
@@ -200,18 +199,19 @@ import SwiftUI
     defer { desk.captions = captions }
     var status: VoiceStatus? { desk.overlay.status }
     try hear("partial", "Hush, set the capacity")
+    precondition(status?.caption == "")
     try hear("partial", "")
-    precondition(status?.caption == "set the capacity" && status?.echo == true)
+    precondition(status?.caption == "")
     try hear("transcript", "Hush. Set the capacity to 30.")
     jobs(row(1, "working"), row(2, "working"))
-    precondition(status?.caption == "Set the capacity to 30." && status?.phase == .working)
+    precondition(status?.caption == "" && status?.phase == .working)
     jobs(row(1, "done", "Capacity is now 30."), row(2, "working"))
     jobs(row(1, "done", "Capacity is now 30."), row(2, "done", "Room is now Studio B."))
-    precondition(status?.caption == "Capacity is now 30.\nRoom is now Studio B." && status?.echo == false)
+    precondition(status?.caption == "Capacity is now 30.\nRoom is now Studio B.")
     precondition(desk.lastAnswer == "Room is now Studio B.")
     jobs(row(3, "paused", "Which room?"))
     try hear("partial", "Hush, the")
-    precondition(status?.caption == "the")
+    precondition(status?.caption == "")
     try hear("partial", "Something unrelated")
     precondition(status?.caption == "Which room?" && status?.phase == .question)
     // A review shows with captions off, and moves aside while the user speaks.
@@ -239,10 +239,12 @@ import SwiftUI
     precondition(status?.caption == "Notes is busy.\nWhich note?" && status?.phase == .off)
     desk.listening = true
     // The wake word can come before a pause.
-    try hear("transcript", "How many seats?")
-    precondition(desk.heard != "How many seats?")
+    try hear("partial", "How many seats?")
+    precondition(desk.draft.isEmpty)
     try hear("transcript", "Hush.")
+    try hear("partial", "How many seats?")
+    precondition(desk.draft == "How many seats?" && status?.caption == "")
     try hear("transcript", "How many seats?")
-    precondition(desk.heard == "How many seats?")
+    precondition(status?.caption != "How many seats?")
   }
 }

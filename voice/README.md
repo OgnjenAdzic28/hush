@@ -37,6 +37,21 @@ The Mac app enables **Handle routine actions automatically** on first setup.
 Existing installations keep their previous settings. In the CLI use
 `--automatic`. It includes `--edits` and adds these shortcuts.
 
+* “Open Calculator and split $90 three ways” starts opening Calculator
+  while you speak. “Go to” and “pull up” also work with an allowed app.
+  Voice waits for a repeated name or a continuation like “and find”.
+  A new request can cancel a queued launch. A window already opened stays
+  open. For “open Notes and find the budget”, Voice waits for the
+  finished query before touching a unique native search box.
+* “Go to TextEdit and move the design review from Tuesday to Thursday”
+  updates a matching line such as `Design review: Tuesday` in TextEdit.
+  The old value must match. This edits the note only.
+* “Open Calendar and show me my meetings on Thursday” navigates an English
+  Day view to the upcoming Thursday, including today. It checks each date
+  and leaves appointments unchanged.
+* For other tasks in a named app, the planner starts with a fresh outline.
+  Voice sends the finished request to the planner. The available controls
+  and the agent determine which tasks can finish without more input.
 * Say “set the capacity to 30 and also change the room to Studio A”. When
   two successive transcripts agree on the first number and the second
   includes “and also”, Voice can change the first cell while you speak.
@@ -189,7 +204,7 @@ Microphone input is opt-in. While listening, a local level detector keeps
 320 ms of context and ends a phrase after 640 ms of quiet. After four loud blocks, Voice starts a local
 Whisper worker during speech. It exits after 20 seconds without a decode
 request. The next phrase may take longer while the model reloads. Cache
-the model before listening. A missing model is reported on first use. With automatic actions off, partial transcripts are for display. Only a finished turn can reach a planner. A new word during the
+the model before listening. A missing model is reported on first use. The CLI can emit partial transcripts for display. Only a finished turn can reach a planner. A new word during the
 pause invalidates the tentative ending. A dropped audio block discards the
 turn. Run `python bench_stream.py` on a Mac with ffmpeg and cached base.en
 to compare warmed batch and streaming recognition on the same eight clips. Adjust
@@ -248,12 +263,14 @@ cannot run desktop steps through the runner. Ask for edits as new tasks.
 
 ## The pill on a Mac
 
-Choose Talk in the menu bar. The pill at the top of the main display shows
-your words as you speak, then the result. No other window opens.
+Choose Talk in the menu bar. The pill shows listening and task status at
+the top of the main display. The bubble below shows replies and notices.
+Voice keeps partial and final speech transcripts off screen.
 
-While you speak, Voice reads the running allowed apps so the work can start
-when you stop. It never opens an app or changes anything before then. You can
-say “Hush”, pause, and give the request within eight seconds.
+You can say “Hush”, pause, and give the request within eight seconds.
+With [automatic actions](#automatic-actions) enabled, Voice can start opening
+a named app, preparing a search or updating a spreadsheet while you speak.
+With automatic actions off, it can warm up running apps and prepare reviews.
 
 When a change needs approval, the pill shows it in plain words with **Do it**
 and **Skip**. Saying no skips it. Saying yes does nothing, because anyone in
@@ -262,13 +279,13 @@ the pill until you reply or ask for something else.
 
 The stop button mutes the microphone. Tasks already running can finish, and
 the pill stays until they do. Press it again to stop them. Results clear after
-about eight seconds. They can show private text from an app. To hide your words
-and the results, turn off **Show my words and the replies** in Settings.
+about eight seconds. They can show private text from an app. To hide results, turn off
+**Show replies under the pill** in Settings.
 Questions, problems and reviews still show. The pill is left out of screen
 recordings and shared screens.
 
 The frame turns once every 24 seconds at rest and once every 4 seconds
-during speech. It responds to the local audio level before words appear,
+during speech. It responds to the local audio level before transcription,
 so sustained background noise can also speed it up. Only the Mac overlay
 uses these activity events. They never start a task or reach the planner.
 
