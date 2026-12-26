@@ -277,6 +277,7 @@ pub(crate) fn set_window_location(event: &CGEvent, x: f64, y: f64) -> Result<()>
 /// the user's app never resigns key or active. Undo with `end`.
 #[derive(Debug)]
 pub(crate) struct SyntheticFocus {
+    pid: i32,
     psn: [u8; 8],
     window: u32,
 }
@@ -292,7 +293,7 @@ impl SyntheticFocus {
                 "couldn't find the app's process ({status})"
             )));
         }
-        let focus = SyntheticFocus { psn, window };
+        let focus = SyntheticFocus { pid, psn, window };
         focus.post(&activation_record(window, true))?;
         Ok(focus)
     }
@@ -313,7 +314,10 @@ impl SyntheticFocus {
     }
 
     pub(crate) fn end(self) {
-        let _ = self.post(&activation_record(self.window, false));
+        // A real switch during the gesture supersedes our synthetic activation.
+        if matches!(crate::input::in_front(self.pid), Ok(false)) {
+            let _ = self.post(&activation_record(self.window, false));
+        }
     }
 
     fn post(&self, record: &[u8; 0xF8]) -> Result<()> {

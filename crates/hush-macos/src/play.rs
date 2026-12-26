@@ -59,7 +59,10 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
     if chromium && let Some(played) = drag::play(target, events)? {
         return Ok(played);
     }
-    let focus = (!target.app.frontmost && needs_focus(events, chromium))
+    if has_keys && (pointer.frontmost || !chromium) {
+        crate::input::check_window(&Element::application(pointer.pid), target.window_element)?;
+    }
+    let focus = (!pointer.frontmost && needs_focus(events, chromium))
         .then(|| SyntheticFocus::begin(pointer.pid, pointer.window))
         .transpose()?;
     let result = (|| {
@@ -86,7 +89,7 @@ pub(crate) fn play(target: &Target<'_>, events: &[Timed]) -> Result<Played> {
             let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
             pointer::prime(&pointer, source.as_deref())?;
         }
-        let hover = if !target.app.frontmost
+        let hover = if !pointer.frontmost
             && !chromium
             && let [
                 Timed {
