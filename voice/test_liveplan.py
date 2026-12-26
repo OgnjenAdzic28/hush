@@ -121,6 +121,49 @@ class Speaking(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.board.jobs[1].draft.performed)
         self.assertIsNone(self.board.jobs[2].draft)
 
+    async def test_scroll_cannot_guess_an_app_or_region(self):
+        self.runner.apps = ["Atlas"]
+        self.release.set()
+        self.plan = {"app": "Atlas", "step": "scroll e3 down 16"}
+        self.screen += '\ne3 web "Guide"'
+        for request in ("Scroll down in Safari", "In Atlas scroll down the sidebar"):
+            with self.subTest(request=request):
+                self.board.partial(request)
+                self.board.partial(request + " and")
+                if task := self.board.live_plan.task:
+                    await task
+                self.board.withdraw()
+                self.assertFalse(self.acts)
+        self.screen += '\ne4 list "Sidebar"'
+        self.board.partial("In Atlas scroll down")
+        self.board.partial("In Atlas scroll down and")
+        await self.board.live_plan.task
+        self.assertFalse(self.acts)
+
+    async def test_new_target_during_the_final_check_stops_a_scroll(self):
+        self.screen += '\ne3 web "Guide"'
+        self.runner.apps = ["Atlas"]
+        original = self.call
+
+        async def updating(tool, **args):
+            if tool == "apps":
+                self.board.partial("In Atlas scroll down the sidebar")
+            return await original(tool, **args)
+
+        self.call = updating
+        self.board.partial("In Atlas scroll down")
+        self.board.partial("In Atlas scroll down")
+        await self.board.live_plan.task
+        self.assertFalse(self.acts)
+
+    async def test_button_in_another_app_cannot_use_the_only_allowed_app(self):
+        self.runner.apps = ["Atlas"]
+        self.release.set()
+        self.board.partial("Switch to the map")
+        self.board.partial("Switch to the map in Safari")
+        await self.board.live_plan.task
+        self.assertFalse(self.acts)
+
     async def test_stop_during_refresh_prevents_editor_dispatch(self):
         app = "Visual Studio Code"
         self.runner.apps = [app]

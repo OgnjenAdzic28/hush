@@ -54,15 +54,21 @@ def instruction(text, apps):
     return polite(text)
 
 
+def view_request(text, apps):
+    # Keep qualifiers on the first action. Only remove an app name that
+    # matches the actual target, so "in Safari" cannot select another app.
+    goal = re.split(r",? +(?:and|then)\b", instruction(text, apps), 1, flags=re.I)[0].strip(" .,!?")
+    if app := named_app(text, apps):
+        goal = re.sub(r" (?:in|using) " + re.escape(app) + r"$", "", goal, flags=re.I)
+    return goal
+
+
 def scroll_request(goal, screen):
-    direction = re.match(r"scroll (?:back )?(down|up)\b", goal, re.I)
+    direction = re.fullmatch(r"scroll (?:back )?(down|up)", goal, re.I)
     if direction:
-        for role in ("web", "scroll", "list", "textarea"):
-            refs = re.findall(rf"^ *([a-z]\d+) {role}\b", screen, re.M)
-            if refs:
-                if len(refs) == 1:
-                    return f"scroll {refs[0]} {direction[1].lower()} 16"
-                return None
+        refs = re.findall(r"^ *([a-z]\d+) (?:web|scroll|list|textarea)\b", screen, re.M)
+        if len(refs) == 1:
+            return f"scroll {refs[0]} {direction[1].lower()} 16"
 
 
 def navigation(goal, step, screen):
@@ -85,7 +91,7 @@ def navigation(goal, step, screen):
         if label in ("Zoom In", "Zoom Out", "Show Sidebar", "Hide Sidebar"):
             verb = f"(?:{verb})?"
         if (screen.count(f'{role} "{label}"') == 1 and
-                re.match(rf"{verb}{re.escape(label)}\b", goal, re.I)):
+                re.fullmatch(rf"{verb}{re.escape(label)}(?: {role})?", goal, re.I)):
             return f"click {ref}"
     return None
 
@@ -177,7 +183,7 @@ class LivePlan:
     async def run(self, draft, session):
         apps = self.runner.apps
         app = named_app(draft.goal, apps)
-        goal = instruction(draft.goal, apps)
+        goal = view_request(draft.goal, apps)
         for _ in range(2):
             if not self.current(draft):
                 return
@@ -219,7 +225,8 @@ class LivePlan:
                 if (title(fresh) != title(screen) or navigation(goal, plan["step"], fresh) != step
                         or not background(await session.call("apps", query=app), app)):
                     return
-                if not self.current(draft) or named_app(self.latest, apps) != app:
+                if (not self.current(draft) or named_app(self.latest, apps) != app
+                        or view_request(self.latest, apps).casefold() != goal.casefold()):
                     return
                 draft.dispatched = True
                 receipt = await session.call("act", app=app, window=title(fresh), steps=[step])
