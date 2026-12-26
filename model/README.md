@@ -80,3 +80,28 @@ tests. Training uses only the synthetic grammar in this directory.
 scripts/quiet python3 -m model.commands.train
 scripts/quiet python3 -m unittest model.commands.test_commands
 ```
+
+## Connecting an instruction to a window
+
+Pass a short English instruction and all the labeled controls in scope. The
+caller no longer needs to mark a target. This example proposes setting
+`e8` to `Lake Mead`.
+
+```sh
+echo '{"instruction":"Set Region to \"Lake Mead\"","controls":[{"ref":"e3","role":"field","label":"Region code"},{"ref":"e8","role":"field","label":"Region (required)"}]}' | scripts/quiet python3 model/suggest.py
+scripts/quiet python3 model/test_suggest.py
+```
+
+Use double quotes around a value. Quote the whole label too if it contains
+a question or words like `or` or `not`. Each quoted string follows JSON
+escaping. The supported roles are `field`, `popup`, `button`, `link`, `row`,
+`checkbox` and `area`. Areas require an exact normalized name. Set
+`"enabled":false` on disabled controls and keep them in the window so they
+can rule out ambiguous matches.
+
+The training phrases constrain where the label can begin and end. The
+selector checks the label against the window, then the command model
+predicts the operation and copies the value. Unknown instructions, bare
+names, duplicate references and competing interpretations can produce
+`null`. This entry point only proposes operations with a reference. It
+cannot tell whether an action is authorized or safe to execute.

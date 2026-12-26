@@ -26,21 +26,27 @@ def suffixes() -> frozenset[tuple[str, ...]]:
     return frozenset(tuple(suffix) for suffix in data)
 
 
+def matches(control: Control, target: tuple[str, ...]) -> bool:
+    label = words(control.label)
+    n = len(target)
+    return (
+        bool(target)
+        and label[:n] == target
+        and (control.role, *label[n:]) in suffixes()
+    )
+
+
 def choose(role: str, query: str, controls: tuple[Control, ...]) -> str | None:
     target = words(query)
     if not target:
         return None
-    n = len(target)
     best = None
     refs = set()
     for c in controls:
         if not c.ref or c.ref in refs:
             return None
         refs.add(c.ref)
-        if c.role != role:
-            continue
-        label = words(c.label)
-        if label[:n] != target or (role, *label[n:]) not in suffixes():
+        if c.role != role or not matches(c, target):
             continue
         # A disabled duplicate is still evidence of ambiguity.
         if best is not None or not c.enabled:
