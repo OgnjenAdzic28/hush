@@ -40,7 +40,7 @@ class SpeechRepair(unittest.IsolatedAsyncioTestCase):
         self.board.runner.planner = unexpected
         for words in (
             "Set room to Hall A never mind", "Set room to Hall B no wait",
-            "Set room to Hall B sorry Hall C", "Set capacity to 15 sorry",
+            "Set room to Hall B, sorry, Hall C", "Set capacity to 15 sorry",
             "Set capacity to 15 no 50 or 60", "Set capacity to 5 no 10 no 20",
             "Set capacity to 5 no 15 and send", "Set capacity to 15% sorry 20%",
             "Set capacity to 15 actually change room to 25", "Set capacity to 15. Cancel that.",
@@ -79,8 +79,14 @@ class SpeechRepair(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([a[1] for a in self.desktop.acts], [
             'set field "B3" "30"', 'set field "B3" "18"', 'set field "B3" "50"'])
 
-    async def test_dont_change_an_ordinary_label_or_a_literal_title(self):
-        await self.finish("Set room to North Studio")
-        self.assertEqual(self.desktop.room, "North Studio")
-        self.assertEqual(edit_request("Set title to No Country for Old Men").value,
-                         "No Country for Old Men")
+    async def test_keep_ordinary_words_in_a_literal_value(self):
+        for value in ("No Country for Old Men", "Not started", "Sorry for the delay",
+                      "Do not disturb", "say I'm not coming", "stop by the pharmacy"):
+            with self.subTest(value=value):
+                await self.finish("Set room to " + value)
+                self.assertEqual(self.desktop.room, value)
+
+    async def test_unclear_text_repair_is_not_written_as_a_literal(self):
+        await self.finish("Set room to Hall B sorry Hall C")
+        self.assertFalse(self.desktop.acts)
+        self.assertEqual(self.board.jobs[1].state, "paused")

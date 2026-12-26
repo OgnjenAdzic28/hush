@@ -13,10 +13,14 @@ REQUEST = re.compile(
     r"(?P<label>[^\W_][\w '/&-]{0,60}?)(?: from (?P<old>.{1,60}?))? to (?P<value>.{1,120}?)"
     r"(?:,? (?:instead|please|now))*[.!?]?", re.I,
 )
-# Never put a change of mind into a field as part of its new value.
-RETHINK = re.compile(
-    r"\b(?:actually|sorry|I mean|I meant|make that|wait|hold on|scratch that|"
-    r"never ?mind|stop|cancel|don['’]?t|do not|undo that|not)\b|(?<!^)\bno\b", re.I,
+# "Stop by the pharmacy" and "Do not disturb" can be literal values. Look
+# for a trailing cancellation or a correction after a value, not a keyword.
+WITHDRAWN = re.compile(
+    r"(?:^|[,. ]+)(?:never ?mind|scratch that|undo that|hold on|no[,. ]+wait|"
+    r"(?:cancel|stop|wait|don['’]?t|do not)(?: (?:do )?(?:it|that|this))?)[.!?]*$", re.I,
+)
+REVISION = re.compile(
+    r"(?:[0-9%.,] +(?:sorry|actually|no|wait|not)\b|(?<=\S)[,. ]+(?:I mean|I meant|make that)\b)", re.I,
 )
 DECIMAL = r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,8})?"
 REPLACEMENT = re.compile(
@@ -80,7 +84,8 @@ def edit_request(goal):
     label = re.sub(r" (?:field|cell|box|line|value)$", "", match["label"].strip(), flags=re.I)
     value, old = match["value"].strip(" ."), match["old"]
     if (not value or not value.isprintable() or COMPOUND.search(value) or INDIRECT.match(value)
-            or RETHINK.search(value)
+            or WITHDRAWN.search(value) or REVISION.search(value)
+            or re.search(r"(?<=\S) +sorry\b", value, re.I)
             or COMPOUND.search(label) or SENSITIVE.search(label)):
         return None
     return Edit(label, value, old)
@@ -90,9 +95,12 @@ def spoken_edit(text):
     """Only a finished utterance can replace one literal number with another."""
     words = text.strip(" .,")
     request = REQUEST.fullmatch(words)
-    if not request or not RETHINK.search(request["value"].strip()):
+    if not request:
         return text
-    if replacement := REPLACEMENT.fullmatch(request["value"]):
+    value = request["value"].strip()
+    if not (WITHDRAWN.search(value) or REVISION.search(value)):
+        return text
+    if replacement := REPLACEMENT.fullmatch(value):
         # Preserve the label and the original 'from' precondition.
         corrected = words[:request.start("value")] + replacement[1]
         if edit_request(corrected):
