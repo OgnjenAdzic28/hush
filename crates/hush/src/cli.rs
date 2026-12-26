@@ -36,7 +36,13 @@ pub(crate) fn command<P: Platform>(
             let app = flags.app()?;
             let steps: Vec<String> = flags.positional[1..].to_vec();
             engine
-                .act(&app, flags.value("--window"), &steps)
+                .act_with_options(
+                    &app,
+                    flags.value("--window"),
+                    &steps,
+                    false,
+                    flags.switch("--full"),
+                )
                 .map_err(|e| e.to_string())
         }
         "timeline" => {
