@@ -557,6 +557,24 @@ impl Platform for MacPlatform {
         crate::lane::watch_dialogs(pid, || act::perform(&target, op))
     }
 
+    fn file_panel(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        path: &str,
+        save: bool,
+        check: &dyn Fn(&str) -> Result<()>,
+    ) -> Result<()> {
+        let acting = self.acting_on(app);
+        let _turn = lock(&acting);
+        let element = self.window_element(app, window)?;
+        crate::lane::check_keyboard(app, &element)?;
+        let pid = app.pid.ok_or_else(|| Error::Stale("app closed".into()))? as i32;
+        crate::lane::watch_dialogs(pid, || {
+            crate::panel::complete(pid, &element, path, save, check)
+        })
+    }
+
     fn capture(&self, window: &WindowInfo, region: Option<Rect>, max_width: u32) -> Result<Image> {
         let id = u32::try_from(window.id).map_err(|_| {
             Error::Unsupported("this window has no window-server id to capture".into())

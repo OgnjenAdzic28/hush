@@ -133,6 +133,21 @@ pub trait Platform {
 
     fn perform(&self, app: &AppInfo, window: &WindowInfo, op: Op<'_, Self::Handle>) -> Result<()>;
 
+    /// Complete an already-open native file panel. Check the actual
+    /// button against the session's confirmation policy before pressing.
+    fn file_panel(
+        &self,
+        _app: &AppInfo,
+        _window: &WindowInfo,
+        _path: &str,
+        _save: bool,
+        _check: &dyn Fn(&str) -> Result<()>,
+    ) -> Result<()> {
+        Err(Error::Unsupported(
+            "native file selection is available on macOS".into(),
+        ))
+    }
+
     /// A JPEG of the window, or a window-relative region of it, at most
     /// `max_width` pixels wide.
     fn capture(&self, window: &WindowInfo, region: Option<Rect>, max_width: u32) -> Result<Image>;
@@ -258,6 +273,16 @@ impl<P: Platform> Platform for std::sync::Arc<P> {
     }
     fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<Self::Handle>> {
         (**self).read_native(app, window)
+    }
+    fn file_panel(
+        &self,
+        app: &AppInfo,
+        window: &WindowInfo,
+        path: &str,
+        save: bool,
+        check: &dyn Fn(&str) -> Result<()>,
+    ) -> Result<()> {
+        (**self).file_panel(app, window, path, save, check)
     }
     fn activity(&self, app: &AppInfo) -> Activity {
         (**self).activity(app)

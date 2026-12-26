@@ -58,6 +58,10 @@ pub enum Condition {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     WaitDialog,
+    FilePanel {
+        path: String,
+        save: bool,
+    },
     Click {
         target: Target,
         button: Button,
@@ -146,7 +150,7 @@ pub const DEFAULT_WAIT: Duration = Duration::from_secs(5);
 pub const DEFAULT_ASK: Duration = Duration::from_secs(300);
 
 /// Syntax help for tool descriptions. Kept short: it rides on every request.
-pub const SYNTAX: &str = "wait-dialog · if-present ROLE \"NAME\" then STEP · click REF|X,Y · double REF · right REF · set REF VALUE · type [REF] TEXT · \
+pub const SYNTAX: &str = "choose-file /path | save-file /path (open Mac panel) · wait-dialog · if-present ROLE \"NAME\" then STEP · click REF|X,Y · double REF · right REF · set REF VALUE · type [REF] TEXT · \
 key COMBO [xN] · menu A > B · pick REF OPTION · hover REF|X,Y · select-text REF TEXT · paste REF TEXT (macOS) · select REF · focus REF · \
 scroll REF up|down|left|right [N] · show REF · drag REF|X,Y to REF|X,Y (to a ref: takes its place) · wait gone REF|REF|REF = V|text \"T\"|change [REF]|500ms [within 10s, up to 10m] · \
 ask [until COND] [within 5m] (hand the window to the user and wait till they switch to the app and back; tell them in chat what you need) · \
@@ -322,6 +326,20 @@ impl Step {
                 }
             }
             "ask" => ask(rest)?,
+            "choose-file" | "save-file" => {
+                let path = text(rest);
+                if !path.starts_with('/')
+                    || path.ends_with('/')
+                    || path.chars().any(char::is_control)
+                    || path.split('/').any(|part| matches!(part, "." | ".."))
+                {
+                    return Err("a file panel needs an absolute file path without control characters or dot components".into());
+                }
+                Step::FilePanel {
+                    path,
+                    save: verb.eq_ignore_ascii_case("save-file"),
+                }
+            }
             "wait-dialog" if rest.is_empty() => Step::WaitDialog,
             "lane" if rest.is_empty() => Step::Lane,
             "unlane" if rest.is_empty() => Step::Unlane,
@@ -458,6 +476,11 @@ impl Step {
                     format!("wait {condition} within {}ms", within.as_millis())
                 }
             }
+            Step::FilePanel { path, save } => format!(
+                "{} {}",
+                if *save { "save-file" } else { "choose-file" },
+                quote(path)
+            ),
             Step::WaitDialog => "wait-dialog".into(),
             Step::Lane => "lane".into(),
             Step::Unlane => "unlane".into(),
@@ -934,6 +957,25 @@ mod tests {
                 panic!("{written} is a type step");
             };
             assert!(text.ends_with(value), "{written} read back as {text:?}");
+        }
+    }
+
+    #[test]
+    fn file_steps_roundtrip_and_reject_ambiguous_paths() {
+        for line in [
+            r#"choose-file "/tmp/A file.pdf""#,
+            r#"save-file "/tmp/B.pdf""#,
+        ] {
+            let step = Step::parse(line).unwrap();
+            assert_eq!(step.write(&mut |_| unreachable!()), line);
+        }
+        for line in [
+            "choose-file relative",
+            "save-file /tmp/",
+            "choose-file /tmp/../x",
+            r#"save-file "/tmp/a\nb""#,
+        ] {
+            assert!(Step::parse(line).is_err(), "{line}");
         }
     }
 
