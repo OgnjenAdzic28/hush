@@ -26,7 +26,7 @@ VOCAB = {
     "train": "branch period supplier booking article coupon category phone channel "
     "discount minutes attendees rating store partner policy location invoice "
     "credit hours points file bank user project case region folder",
-    "dev": "channelled feed warehouse customer lens festival event version recipient "
+    "dev": "channelled feed warehouse customer lens festival event version curator "
     "division rental vendor total album request campaign asset interval",
     "test": "playlist parcel destination journal product ticket profile enrollment "
     "shipment recipient_id seat contract schedule series topic transport",
