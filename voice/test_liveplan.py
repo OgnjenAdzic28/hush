@@ -1,0 +1,100 @@
+import asyncio
+import unittest
+from hush_voice.board import Board
+from hush_voice.driver import Runner, plan_prompt
+from hush_voice.liveplan import navigation
+
+
+class Speaking(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.screen = ('# Atlas · window "Studio" 800x640\n'
+                       'p1 tab "List" = "1" [selected]\np2 tab "Map" = "0"\nb1 button "Post"')
+        self.apps = 'Atlas · running'
+        self.acts = []
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+        self.prompts = []
+        self.plan = {"app": "Atlas", "step": "click p2"}
+        self.runner = Runner(["Atlas", "Other"], self.planner, automatic=True, factory=lambda i:self)
+        self.board = Board(self.runner, lambda _: None)
+        self.addAsyncCleanup(self.board.close)
+
+    async def planner(self, job, apps):
+        self.prompts.append(plan_prompt(job, apps))
+        if getattr(job, "listening", False):
+            self.started.set()
+            await self.release.wait()
+            return self.plan
+        return {"app": "Atlas", "done": "Map shown", "evidence": 'tab "Map" = "1"'}
+
+    async def call(self, tool, **kw):
+        if tool == "apps":
+            return self.apps
+        if tool == "act":
+            self.acts.append(kw)
+            self.screen = self.screen.replace('Map" = "0"', 'Map" = "1" [selected]')
+            return "# 1/1 steps"
+        return self.screen
+
+    async def close(self):
+        pass
+
+    async def begin(self):
+        self.board.partial("In Atlas switch to the map")
+        self.board.partial("In Atlas switch to the map and")
+        await asyncio.wait_for(self.started.wait(), 1)
+
+    async def test_plans_and_navigates_during_speech_then_verifies_without_repeating(self):
+        await self.begin()
+        self.release.set()
+        await self.board.live_plan.task
+        self.assertEqual(self.acts, [{"app": "Atlas", "steps": ["click p2"], "window": "Studio"}])
+        self.assertFalse(self.board.jobs)
+        self.board.finish_speech("In Atlas switch to the map and check which view is selected.")
+        job = self.board.jobs[1]
+        await job.task
+        self.assertEqual(job.state, "done")
+        self.assertIn("already_performed_while_speaking", self.prompts[-1])
+        self.assertIn("check which view", self.prompts[-1])
+        self.assertEqual(len(self.acts), 1)
+
+    async def test_sensitive_planner_input_never_runs(self):
+        await self.begin()
+        self.plan = {"app": "Atlas", "step": "click b1"}
+        self.release.set()
+        await self.board.live_plan.task
+        self.assertFalse(self.acts)
+
+    async def test_switching_to_the_app_stops_input(self):
+        await self.begin()
+        self.apps += " · front (the user's app)"
+        self.release.set()
+        await self.board.live_plan.task
+        self.assertFalse(self.acts)
+
+    async def test_correction_during_planning(self):
+        await self.begin()
+        self.board.partial("In Atlas switch to the map actually no")
+        self.release.set()
+        await self.board.live_plan.close()
+        self.assertFalse(self.acts)
+
+    async def test_recheck_after_planning(self):
+        await self.begin()
+        self.screen = self.screen.replace("Studio", "Elsewhere")
+        self.release.set()
+        await self.board.live_plan.task
+        self.assertFalse(self.acts)
+
+    async def test_unaddressed_or_revised_fragments_cannot_plan(self):
+        self.board.partial("In Atlas switch to the map")
+        self.board.partial("Don't switch to the map")
+        self.board.partial("Don't switch to the map please")
+        self.board.withdraw()
+        await self.board.live_plan.close()
+        self.assertFalse(self.prompts)
+
+    def test_no_unrequested_steps(self):
+        for step in ("click b1", "click p1", "click p2", "click p2\nclick b1", "key enter",
+                     "scroll down 3", 'type "Map"'):
+            self.assertIsNone(navigation("In Atlas show the list", step, self.screen))
