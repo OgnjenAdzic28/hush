@@ -162,7 +162,14 @@ class LivePlan:
         self.previous = self.latest = ""
         self.draft = None
         self.attempts = 0
-        if draft and extends(text, words(draft.goal)) and (draft.dispatched or actionable(text)):
+        if draft and draft.dispatched and text:
+            apps = self.runner.apps
+            first = re.split(r",?\s+and also\b", text, 1, flags=re.I)[0]
+            if (named_app(first, apps) != named_app(draft.goal, apps)
+                    or view_request(first, apps).casefold() != view_request(draft.goal, apps).casefold()):
+                raise ValueError("The view may have changed. Check it before repeating the request.")
+            return draft
+        if draft and extends(text, words(draft.goal)) and actionable(text):
             return draft
 
     async def close(self):

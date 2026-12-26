@@ -351,6 +351,7 @@ class Runner:
                 raise ValueError("Workflow uses apps outside the allowed list")
         automatic = self.automatic and not (job.workflow or job.revision or job.previous_question or job.provisional)
         opening = launch(job.goal, self.apps) if automatic else None
+        dispatched = job.draft and job.draft.dispatched
         if automatic and not job.pending and job.refresh:
             if not opening and job.draft and job.draft.history and not job.history:
                 app = job.draft.history[-1]["app"]
@@ -366,6 +367,8 @@ class Runner:
                         job.history.append({"app": app, "outline": screen[:9000], "step": None})
                 if revision != job.revision:
                     return "stopped", ""
+            if dispatched and not job.draft.performed:
+                return "paused", "The view may have changed. Check it before trying again."
             if op := calculation(job.goal, self.apps, opening):
                 return await calculate(self, job, op)
             if opening:
@@ -385,7 +388,9 @@ class Runner:
                 job.seen = {"app": app}, screen
                 job.history.append({"app": app, "outline": screen[:9000], "step": None})
         request = explicit(job.goal, self.apps) if automatic and job.standalone and not job.acted else None
-        button = button_request(job.goal) if self.buttons and not request else None
+        # A partial utterance may already have clicked that button. Only
+        # the planner sees the receipt and can check the resulting view.
+        button = button_request(job.goal) if self.buttons and not request and not dispatched else None
         edit = edit_request(job.goal) if self.edits and not job.previous_question else None
         if opening:
             edit = named_edit(opening)
@@ -421,7 +426,8 @@ class Runner:
             plan = job.workflow[len(job.steps)]
         elif direct:
             plan = {"read": True, "app": direct}
-        elif job.refresh and not opening and (button or (self.planner and (self.context or job.previous_question))):
+        elif (job.refresh and not opening and not dispatched
+              and (button or (self.planner and (self.context or job.previous_question)))):
             plan = {"app": self.apps[0], "read": True}
         elif button:
             step = resolve_button(button, job.history[-1]["outline"])
@@ -472,7 +478,7 @@ class Runner:
                     async with self.hold(job, app):
                         job.seen = target, await self.session(job).call("observe", **target, full=True)
                 job.card = self.card(job, app, step)
-                auto = automatic and not job.pending and (
+                auto = automatic and not job.pending and not dispatched and (
                     request is not None or routine(job.goal, self.apps, app, step, job.seen[1]))
                 if not auto:
                     job.pending = plan

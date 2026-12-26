@@ -26,6 +26,8 @@ class Speaking(unittest.IsolatedAsyncioTestCase):
             self.started.set()
             await self.release.wait()
             return self.plan
+        if "Zoom In" in job.goal:
+            return {"app": "Atlas", "done": "Zoomed in", "evidence": 'field "Zoom" = "110%"'}
         return {"app": "Atlas", "done": "Map shown", "evidence": 'tab "Map" = "1"'}
 
     async def call(self, tool, **kw):
@@ -33,6 +35,8 @@ class Speaking(unittest.IsolatedAsyncioTestCase):
             return self.apps
         if tool == "act":
             self.acts.append(kw)
+            if kw["steps"] == ["click b2"]:
+                self.screen = self.screen.replace('"100%"', '"110%"')
             self.screen = self.screen.replace('Map" = "0"', 'Map" = "1" [selected]')
             return "# 1/1 steps"
         return self.screen
@@ -65,6 +69,63 @@ class Speaking(unittest.IsolatedAsyncioTestCase):
         self.release.set()
         await self.board.live_plan.task
         self.assertFalse(self.acts)
+
+    async def test_final_button_request_verifies_the_early_click_once(self):
+        self.runner.apps = ["Atlas"]
+        self.runner.buttons = self.runner.context = True
+        self.screen += '\nb2 button "Zoom In"\nt1 field "Zoom" = "100%"'
+        self.plan = {"app": "Atlas", "step": "click b2"}
+        self.release.set()
+        self.board.partial("Please click Zoom In and also")
+        self.board.partial("Please click Zoom In and also set")
+        await self.board.live_plan.task
+        self.assertEqual(len(self.acts), 1)
+        # Recognition can remove a trailing fragment from the final text.
+        self.board.finish_speech("Please click Zoom In.")
+        job = self.board.jobs[1]
+        await job.task
+        self.assertEqual(len(self.acts), 1)
+        self.assertEqual(job.state, "done")
+        self.assertTrue(job.proof)
+        self.assertIn("already_performed_while_speaking", self.prompts[-1])
+        self.assertEqual(len(job.history), 2)  # One fresh view, then proof.
+
+    async def test_no_new_attempt_when_the_early_receipt_is_missing(self):
+        await self.begin()
+        self.release.set()
+        await self.board.live_plan.task
+        self.board.live_plan.draft.performed.clear()
+        self.board.finish_speech("In Atlas switch to the map")
+        job = self.board.jobs[1]
+        await job.task
+        self.assertEqual(job.state, "paused")
+        self.assertEqual(len(self.acts), 1)
+        self.assertEqual(len(self.prompts), 1)
+
+    async def test_planner_cannot_automatically_repeat_a_scroll(self):
+        self.screen += '\ne3 web "Guide"'
+        self.board.partial("In Atlas scroll down")
+        self.board.partial("In Atlas scroll down and")
+        await self.board.live_plan.task
+
+        async def repeat(job, apps):
+            return {"app": "Atlas", "step": "scroll e3 down 16"}
+
+        self.runner.planner = repeat
+        self.board.finish_speech("In Atlas scroll down")
+        job = self.board.jobs[1]
+        await job.task
+        self.assertEqual(job.state, "review")
+        self.assertEqual(len(self.acts), 1)
+
+    async def test_a_revised_target_after_dispatch_stops_the_utterance(self):
+        await self.begin()
+        self.release.set()
+        await self.board.live_plan.task
+        with self.assertRaises(ValueError):
+            self.board.finish_speech("In Atlas switch to the list instead.")
+        self.assertFalse(self.board.jobs)
+        self.assertEqual(len(self.acts), 1)
 
     async def test_switching_to_the_app_stops_input(self):
         await self.begin()
