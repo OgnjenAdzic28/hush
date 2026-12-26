@@ -7,7 +7,7 @@ struct Job: Decodable, Identifiable {
   let goal, state, note: String
   let steps: Int
   let verified: Bool
-  var app: String? = nil
+  var app, window: String?
   var active: Bool { !["stopped", "failed", "done"].contains(state) }
   var working: Bool { ["queued", "working", "stopping"].contains(state) }
   /// Hush needs an answer. A task the user paused has no note.
@@ -105,7 +105,8 @@ final class Desk: ObservableObject {
   @AppStorage("voiceCaptions") var captions = true {
     didSet { overlay.refresh(self) }
   }
-  @AppStorage("directEdits") var edits = true
+  /// Off until the user turns it on. An update must not start changing things unasked.
+  @AppStorage("directEdits") var edits = false
   @Published var info = ""
   @Published var ready = false
   @Published var listening = false
@@ -174,7 +175,9 @@ final class Desk: ObservableObject {
   }
   var explanation: String {
     switch agent {
-    case "Local reads": return "Reads and simple changes stay on this Mac. Choose an agent to ask questions or do more."
+    case "Local reads":
+      return (edits ? "Reads and simple changes stay" : "Reads stay")
+        + " on this Mac. Choose an agent to ask questions or do more."
     case "On this Mac":
       return
         "Apple Intelligence • Ask questions or propose clicks and field edits. Each change needs review."
@@ -193,7 +196,16 @@ final class Desk: ObservableObject {
     !allowed.isEmpty && (agent != "Custom" || plannerPath.hasPrefix("/"))
       && (!requireWake || !wake.isEmpty && !wake.contains(where: \.isWhitespace))
   }
-  private var options: [String] {
+  init() { Self.keepCaptionChoice(.standard) }
+
+  /// Captions used to be off unless turned on. Keep that for a Mac that is already set up.
+  static func keepCaptionChoice(_ saved: UserDefaults) {
+    guard saved.object(forKey: "voiceCaptions") == nil else { return }
+    saved.set((saved.string(forKey: "apps") ?? "").isEmpty, forKey: "voiceCaptions")
+  }
+
+  /// What the runner may do. It keeps these until it exits.
+  var options: [String] {
     let replies = conversation
       ? ["--conversation", Bundle.main.resourceURL!.appendingPathComponent("bin/local-reply").path]
       : []
@@ -208,7 +220,7 @@ final class Desk: ObservableObject {
     }
     if let j = event.jobs { jobs = j }
     if let e = event.error { overlay.notify(self, e) }
-    if event.ready == true {
+    if event.ready == true && !restarting {
       ready = true
       if talkWhenReady {
         talkWhenReady = false
@@ -330,21 +342,24 @@ final class Desk: ObservableObject {
       return
     }
     guard canTalk else { return }
+    applySettings()
     micBusy = true
     overlay.show(self)
-    if ready && (running == options || active > 0) {
+    if ready {
       listen()
       return
     }
     talkWhenReady = true
-    if runner == nil {
-      start()
-    } else if ready {
-      // Settings changed. Nothing is running, so begin again with the new ones.
-      restarting = true
-      ready = false
-      runner?.close()
-    }
+    if runner == nil { start() }
+  }
+  /// End the microphone and tasks that still have the old settings, such as an
+  /// app that was just removed. The next Talk starts with the new ones.
+  func applySettings() {
+    guard let runner, !restarting, running != options else { return }
+    restarting = true
+    ready = false
+    mute()
+    runner.close()
   }
   private func listen() {
     epoch += 1

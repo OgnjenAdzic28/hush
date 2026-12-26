@@ -40,8 +40,11 @@ struct VoiceSettings: View {
     Form {
       Section("Apps") {
         TextField("Apps Hush can use", text: $desk.apps, prompt: Text("Notes, Mail"))
-        Toggle("Make simple changes I spell out", isOn: $desk.edits)
-        note("“Set the capacity to 30” changes that value right away when it is the only match on screen. Other changes wait for your click.")
+        Toggle("Make simple changes without asking", isOn: $desk.edits)
+        note(desk.edits
+          ? "“Set the capacity to 30” changes that value right away when these apps show one match. Everything else waits for your click."
+          : "Every change waits for your click. Turn this on to let “set the capacity to 30” change that value right away.")
+        note("Changing apps or the agent stops the microphone and any running tasks.")
       }
       Section("Agent") {
         Picker("Agent", selection: $desk.agent) {
@@ -78,9 +81,10 @@ struct VoiceSettings: View {
           note("While Hush listens, any recognized speech can start tasks and reach your agent.")
         }
         Toggle("Show my words and the replies", isOn: $desk.captions)
-        note("Text appears under the pill. Questions and reviews always show.")
+        note("Text appears under the pill. Questions, problems and reviews always show.")
       }
     }
+    .onChange(of: desk.options) { desk.applySettings() }
     .formStyle(.grouped).frame(width: 460).fixedSize(horizontal: false, vertical: true)
     .alert("Add Hush to " + desk.agent + "?", isPresented: $confirmConnect) {
       Button("Add server") { desk.connect() }

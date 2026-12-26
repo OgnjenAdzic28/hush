@@ -30,28 +30,34 @@ class Desktop:
     def __init__(self):
         self.capacity, self.room = "18", "Studio A"
         self.running = {"LibreOffice", "TextEdit"}
+        self.sheet = "Workshop.xlsx"
         self.hidden = False
         self.busy = 0
         self.selected = None
         self.acts = []
-        self.before_read = lambda: None
+        self.before_read = self.moved = lambda: None
+        self.broken = set()
 
     async def call(self, name, app, steps=(), **_):
         await asyncio.sleep(0)
         if app not in self.running:
             raise ValueError(f"not found: {app} isn't running")
+        if app in self.broken:
+            raise ValueError(f"failed: {app} didn't answer in time")
         if name == "observe":
             self.before_read()
             if app == "TextEdit":
                 return NOTICE.replace("{room}", self.room)
-            return SHEET.replace("{capacity}", self.capacity).replace(
+            return SHEET.replace("Workshop.xlsx", self.sheet).replace("{capacity}", self.capacity).replace(
                 "{left}", str(int(self.capacity) - 16))
         self.acts.append((app, *steps))
         if self.busy:
             self.busy -= 1
             raise ValueError(f"unsupported: Hush Voice task 1 is acting on this {app} window (last step 1 s ago)")
-        if "lane" in steps:
+        if steps == ["lane"]:
             self.hidden = False
+            self.moved()
+            return "# 1/1 steps · ok"
         if self.hidden:
             return ("# 0/1 steps\n# stopped at step 1 (`x`): unsupported: "
                     f"{app} is hidden and takes no keys; run lane first")
@@ -177,7 +183,44 @@ class Spoken(unittest.IsolatedAsyncioTestCase):
         await self.board.warming
         self.assertFalse(self.desktop.acts)
         self.assertEqual((await self.say("Set the capacity to 30")).state, "done")
-        self.assertEqual(self.desktop.acts[-1], ("LibreOffice", "lane", 'set field "B3" "30"'))
+        self.assertEqual(self.desktop.acts[1:], [
+            ("LibreOffice", "lane"), ("LibreOffice", 'set field "B3" "30"')])
+
+    async def test_a_value_that_changed_during_a_wait_or_move_is_never_written(self):
+        def change():
+            self.desktop.capacity = "20"
+
+        self.desktop.hidden, self.desktop.moved = True, change
+        # The new value still fits the request, so it is resolved again, not reused.
+        self.assertEqual((await self.say("Set the capacity from 18 to 30")).state, "paused")
+        self.assertEqual((self.desktop.capacity, self.desktop.acts[-1]), ("20", ("LibreOffice", "lane")))
+        self.desktop.capacity, self.desktop.busy, sent = "18", 1, len(self.desktop.acts)
+        self.desktop.before_read = lambda: change() if len(self.desktop.acts) > sent else None
+        self.assertEqual((await self.say("Set the capacity from 18 to 30")).state, "paused")
+        self.assertEqual((self.desktop.capacity, len(self.desktop.acts)), ("20", sent + 1))
+
+    async def test_an_app_that_could_not_be_read_prevents_the_change(self):
+        self.desktop.broken = {"TextEdit"}
+        self.assertEqual((await self.say("Set the capacity to 30")).note, "Which one?")
+        self.runner.planner = None
+        job = await self.say("Set the capacity to 30")
+        self.assertEqual((job.state, job.note),
+                         ("failed", "Couldn’t read all of TextEdit, so nothing was changed."))
+        self.assertFalse(self.desktop.acts)
+
+    async def test_only_a_recent_question_takes_a_short_answer(self):
+        async def fail(job, apps):
+            return {"app": "TextEdit", "done": "Finished", "evidence": "nowhere"}
+
+        job = await self.say("Update the notice")
+        job.asked -= 31
+        await self.say("the workshop one")
+        self.assertEqual((job.revision, self.board.serial), (0, 2))
+        self.runner.planner = fail
+        job = await self.say("Update the notice")
+        self.assertEqual((job.state, job.asked), ("paused", None))
+        await self.say("the workshop one")
+        self.assertEqual((job.revision, self.board.serial), (0, 4))
 
     async def test_waits_for_another_task_to_free_the_window(self):
         self.desktop.busy = 1
@@ -202,24 +245,74 @@ class Spoken(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.say("Set the capacity to 30")).note, "Which one?")
         self.assertFalse(self.desktop.acts)
 
-    async def test_planned_change_needs_a_click_and_shows_plain_words(self):
+    def plan(self, *steps, app="TextEdit"):
+        """Read, then propose each step in turn."""
         async def plan(job, apps):
             if not job.history:
-                return {"app": "TextEdit", "read": True}
-            step = 'paste t1 "Studio C"' if job.steps else 'select-text t1 "Studio A"'
-            return {"app": "TextEdit", "step": step}
+                return {"app": app, "read": True}
+            return {"app": app, "step": steps[len(job.steps)]}
 
         self.runner.planner = plan
+
+    async def approve(self, job):
+        self.board.submit(f"approve {job.id}")
+        await asyncio.wait_for(asyncio.gather(job.task, return_exceptions=True), 2)
+        await asyncio.sleep(0)
+
+    async def test_every_planned_step_needs_its_own_click(self):
+        self.plan('select-text t1 "Studio A"', "wait 1", 'type "Studio C"')
         job = await self.say("Move the workshop somewhere bigger")
-        self.assertEqual((job.state, job.note), ("review", "Replace “Studio A” with “Studio C”?"))
+        self.assertEqual((job.state, job.note), ("review", "Select “Studio A” in the text?"))
+        self.assertFalse(self.desktop.acts, "Selecting first would reserve the window")
         row = self.events[-1]["jobs"][0]
-        self.assertEqual((row["app"], row["step"]), ("TextEdit", 'paste t1 "Studio C"'))
+        self.assertEqual((row["app"], row["window"], row["step"]),
+                         ("TextEdit", "Notice", 'select-text t1 "Studio A"'))
         for yes in ("Yes", "Do it", "go ahead"):
             with self.assertRaisesRegex(ValueError, "Click Do it"):
                 await self.say(yes)
-        self.assertEqual(self.desktop.room, "Studio A")
+        await self.approve(job)
+        self.assertEqual((job.state, job.note, len(self.desktop.acts)), ("review", "wait 1", 1))
+        await self.approve(job)
+        # The selection may be gone by now, so the words do not promise it.
+        self.assertEqual((job.state, job.note),
+                         ("review", "Type “Studio C” at the cursor, over any selected text?"))
         self.assertEqual((await self.say("No")).state, "stopped")
-        self.assertEqual(self.desktop.room, "Studio A")
+        self.assertEqual((len(self.desktop.acts), self.desktop.room), (2, "Studio A"))
+
+    async def test_a_reviewed_replacement_selects_its_text_again(self):
+        self.plan('select-text t1 "Studio A"', 'paste t1 "Studio C"', "wait 1")
+        job = await self.say("Move the workshop somewhere bigger")
+        await self.approve(job)
+        self.assertEqual(job.note, "Replace “Studio A” with “Studio C” in the text?")
+        self.desktop.selected = "Print workshop"  # The user clicked elsewhere.
+        await self.approve(job)
+        self.assertEqual(self.desktop.room, "Studio C")
+        self.assertEqual(self.desktop.acts[-1],
+                         ("TextEdit", 'select-text t1 "Studio A"', 'paste t1 "Studio C"'))
+        self.assertEqual([s["step"] for s in job.steps][1:], ['paste t1 "Studio C"'])
+
+    async def test_an_approved_step_waits_then_checks_the_window_again(self):
+        self.plan('set field "B3" "30"', "wait 1", app="LibreOffice")
+        job = await self.say("Make room for more people")
+        self.desktop.busy = 1
+        self.desktop.before_read = lambda: self.desktop.acts and setattr(self.desktop, "sheet", "Other.xlsx")
+        await self.approve(job)
+        self.assertEqual((job.state, self.desktop.capacity, len(self.desktop.acts)), ("review", "18", 1))
+        self.assertIn("The window changed", job.note)
+        self.assertEqual(self.events[-1]["jobs"][0]["window"], "Other.xlsx")
+        await self.approve(job)
+        self.assertEqual(self.desktop.capacity, "30")
+
+    async def test_a_review_never_borrows_labels_from_another_app(self):
+        async def plan(job, apps):
+            if not job.history:
+                return {"app": "LibreOffice", "read": True}
+            return {"app": "TextEdit", "step": 'set t9 "gone"'}
+
+        self.runner.planner = plan
+        job = await self.say("Clear it")
+        self.assertEqual((job.state, job.note), ("review", 'set t9 "gone"'))
+        self.assertEqual(self.events[-1]["jobs"][0]["window"], "Notice")
 
 
 class Words(unittest.TestCase):
@@ -249,6 +342,8 @@ class Words(unittest.TestCase):
         self.assertEqual([t.value for t in find(Edit("capacity", "30"), twice)], ["18", "9"])
         self.assertFalse(find(Edit("name", "Ada"), 't1 field "Name" = "Bob" [disabled]'))
         self.assertFalse(find(Edit("name", "Ada"), 'e1 secure "Name" = ••••'))
+        hidden = find(Edit("name", "Ada"), 't1 field "Name" = "Bob"\nt2 field "Name" = "B…" (900 chars)')
+        self.assertEqual([bool(t.steps) for t in hidden], [True, False], "Still ambiguous")
 
     def test_text_replacement_must_select_one_passage(self):
         edit = Edit("room", "Studio B")
@@ -263,17 +358,23 @@ class Words(unittest.TestCase):
         for step, words in {
             "click b3": "Click “Send”?",
             'set t2 "Bob Ray"': "Set “Name” to “Bob Ray”?",
-            'type t1 "Hello"': "Type “Hello” in the text?",
+            'type t1 "Hello"': "Type “Hello” in the text, over any selected text?",
+            'paste t2 "x"': "Insert “x” in “Name”, over any selected text?",
             'click button "Save"': "Click “Save”?",
             "menu File > Save As…": "Choose File > Save As…?",
             "click b9": "click b9",
-            'set t2 "a\\nb"': 'set t2 "a\\nb"',
+            'set t2 "a\\nb"': "Set “Name” to “a\nb”?",
+            'click button[2] "Send"': "Click “Send” (2)?",
             "drag b3 to t1": "drag b3 to t1",
         }.items():
             self.assertEqual(explain(step, outline), words)
-        self.assertEqual(explain('type "Hi"', outline), "Type “Hi”?")
+        self.assertEqual(explain("click b3", outline + '\n  b4 button "Send"'), "Click “Send” (b3)?")
+        self.assertEqual(explain('type "Hi"', outline), "Type “Hi” at the cursor, over any selected text?")
         self.assertEqual(explain('type "Hi"', outline, 'select-text t1 "Yo"'), "Replace “Yo” with “Hi”?")
-        self.assertEqual(explain('type "Hi"', outline, "click b3"), "Type “Hi”?")
+        self.assertEqual(explain('type "Hi"', outline, r'select-text t1 "a\nb"'),
+                         "Replace “a\nb” with “Hi”?")
+        self.assertEqual(explain('paste t2 "Hi"', outline, 'select-text t1 "Yo"'),
+                         "Insert “Hi” in “Name”, over any selected text?")
         long = "x" * 400
         self.assertIn(long, explain(f'set t2 "{long}"', outline))
 

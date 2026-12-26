@@ -56,23 +56,28 @@ It depends on this Mac's runtime, CLI paths and model cache.
 ## Get started
 
 1. Launch Hush Voice, choose its waveform in the menu bar, then **Settings**.
-   Enter the apps Hush can use, for example Numbers, TextEdit.
+   Enter the apps Hush can use, for example Numbers, TextEdit. Every change
+   waits for your click. To let Hush make [simple
+   changes](../voice/#changes-you-spell-out) right away, turn on
+   **Make simple changes without asking**. It is off until you do, also after
+   an update.
    macOS may ask for Accessibility and Screen Recording for the host.
 2. Choose **Talk** and allow the microphone. A pill appears at the top of the
    screen. That is the whole interface. Your words appear below it, then the
    result.
 3. With a sheet open that has Capacity in one cell and a number beside it, say
    “Hush, set the capacity to 30”. Hush changes the number, reads the sheet
-   again and tells you what changed. [What counts as a simple
-   change](../voice/#changes-you-spell-out). To approve every change yourself,
-   turn off **Make simple changes I spell out**.
+   again and tells you what changed. This needs simple changes turned on, or
+   an agent whose proposal you approve.
 4. To ask questions or give free-form tasks, choose an agent in Settings.
    **On this Mac** uses Apple Intelligence on macOS 26 or later. It works with
    one app per task and sees the first 3,600 characters of its window. The
    installed CLIs and a trusted **Custom** executable get your request and
    recent app text. Their own permissions, usage and data policies apply.
-   Changes they propose appear under the pill with **Do it** and **Skip**.
-   Voice cannot approve them. New settings apply the next time you choose Talk.
+   Each step they propose appears under the pill with its app and window,
+   **Do it** and **Skip**. Your voice cannot approve one. Changing the apps,
+   the agent or simple changes turns off the microphone and stops running
+   tasks. Choose Talk to continue with the new settings.
 5. Connect MCP is optional. It registers the bundled Hush server in the
    selected CLI for use outside this app. Keep the app at that path.
    This is a separate connection with all Hush tools and its own session.

@@ -328,8 +328,10 @@ struct ReviewCard: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
-      Text((job.app ?? "Hush") + (waiting > 0 ? " · \(waiting) more after this" : ""))
+      Text([job.app ?? "Hush", job.window ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        + (waiting > 0 ? " · \(waiting) more after this" : ""))
         .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+        .fixedSize(horizontal: false, vertical: true)
       Text(job.note).font(.system(size: 17)).foregroundStyle(.white).lineSpacing(3)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
@@ -358,7 +360,8 @@ final class VoiceOverlay {
   private var display: NSHostingView<Transition>?
   private var dismiss: Task<Void, Never>?
   private var forget: Task<Void, Never>?
-  private var replies = [String]()
+  /// Results follow the captions setting. Questions and failures always show.
+  private var replies = [(text: String, always: Bool)]()
   private var notice = ""
   private var showHeard = false
   private var slow = false
@@ -449,7 +452,7 @@ final class VoiceOverlay {
   /// Keep a result readable, then clear it even without another turn.
   private func scheduleDismissal(_ desk: Desk) {
     dismiss?.cancel()
-    let seconds = max(8, Double((replies + [notice]).joined().count) / 14)
+    let seconds = max(8, Double((replies.map(\.text) + [notice]).joined().count) / 14)
     dismiss = Task { [weak self, weak desk] in
       try? await Task.sleep(for: .seconds(seconds))
       guard !Task.isCancelled, let self, let desk else { return }
@@ -481,7 +484,7 @@ final class VoiceOverlay {
 
   func updateJobs(_ desk: Desk, previous: [Job]) {
     let finished = desk.jobs.filter { current in
-      ["done", "failed"].contains(current.state) && !current.note.isEmpty &&
+      ["done", "failed", "paused"].contains(current.state) && !current.note.isEmpty &&
       !previous.contains { $0.id == current.id && $0.state == current.state && $0.note == current.note }
     }
     if !finished.isEmpty {
@@ -492,18 +495,26 @@ final class VoiceOverlay {
           slow = true
         } else {
           // One request can finish several tasks. Show their results together.
-          replies = (replies + [String(job.note.prefix(320))]).suffix(3)
+          replies = (replies + [(String(job.note.prefix(320)), job.state != "done")]).suffix(3)
         }
       }
       scheduleDismissal(desk)
     }
-    refresh(desk)
+    // A task resumed from the menu can need the user after the pill has closed.
+    if self.desk == nil && desk.jobs.contains(where: { job in
+      job.state == "review" || finished.contains { $0.id == job.id && $0.state != "done" }
+    }) {
+      show(desk)
+    } else {
+      refresh(desk)
+    }
   }
 
   private func caption(_ desk: Desk) -> (text: String, echo: Bool) {
     if desk.captions && !desk.draft.isEmpty { return (String(desk.draft.prefix(320)), false) }
     if !notice.isEmpty { return (notice, false) }
-    if desk.captions && !replies.isEmpty { return (replies.joined(separator: "\n"), false) }
+    let shown = replies.filter { desk.captions || $0.always }.map(\.text)
+    if !shown.isEmpty { return (shown.joined(separator: "\n"), false) }
     if let job = desk.jobs.last, job.asking, desk.listening { return (job.note, false) }
     if desk.captions && !desk.heard.isEmpty && (showHeard || desk.jobs.contains(where: \.working)) {
       return (String(desk.heard.prefix(320)), true)
@@ -514,7 +525,8 @@ final class VoiceOverlay {
   // A review belongs to a finished request, so it steps aside during speech.
   private func present(_ job: Job?, waiting: Int) {
     if let job {
-      guard job.id != reviewing?.id || job.note != reviewing?.note || waiting != self.waiting else { return }
+      guard job.id != reviewing?.id || job.note != reviewing?.note ||
+        job.window != reviewing?.window || waiting != self.waiting else { return }
       self.waiting = waiting
       reviewShown = Date()
       let host = FirstClickHost(rootView: ReviewCard(job: job, waiting: waiting) { [weak self] go in

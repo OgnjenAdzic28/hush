@@ -123,8 +123,11 @@ def find(edit, outline):
             found.append(Target(name.rstrip(" :"), value, (f'set field "{address}" "{edit.value}"',)))
     for m in elements(outline):
         name, value = m["name"] or "", m["value"] or ""
-        if name and key(name) == label and not m["clipped"] and "\\" not in name:
-            found.append(Target(name.rstrip(" :"), value, (f'set {m["role"]} "{name}" "{edit.value}"',)))
+        if name and key(name) == label:
+            # One that can't be changed safely still makes the label ambiguous.
+            clear = not m["clipped"] and "\\" not in name
+            found.append(Target(name.rstrip(" :"), value,
+                                (f'set {m["role"]} "{name}" "{edit.value}"',) if clear else ()))
         if m["role"] != "textarea" or m["clipped"]:
             continue
         for line in value.split("\\n"):
@@ -148,10 +151,10 @@ def fits(edit, target):
     """The new value has the same kind as the old one, and the old one was as described."""
     if edit.old and not same(edit.old, target.value):
         return False
-    if (number(target.value) is None) != (number(edit.value) is None):
-        # An empty form field has no kind yet.
-        return target.value == ""
-    return bool(target.steps)
+    if not target.steps:
+        return False
+    # An empty form field has no kind yet.
+    return target.value == "" or (number(target.value) is None) == (number(edit.value) is None)
 
 
 def result(edit, target, before, after):

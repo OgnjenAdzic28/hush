@@ -42,7 +42,10 @@ allowed apps for exactly one of these:
 - a number in the cell to the right of that label, such as Capacity | 18
 - a line in a document, such as `Room: Studio A`
 
-It reads the window again just before the change and once more after it. The
+It must read every allowed app that is running. If one does not answer, or
+shows only part of a long text, nothing changes without your approval. It
+reads the window again just before the change and once more after it. If the
+window was busy or hidden, it looks for the value from the start. The
 reply gives the new value and any labeled number in the sheet that changed
 with it. You can join requests with “and also”.
 
@@ -52,8 +55,14 @@ a condition, “the same as last week”, and names such as password, card or
 recipient. Voice cannot tell a formula from its result. If you name a cell
 that holds a formula, the new value replaces it. Undo works in the app.
 
-Waiting, scrolling something into view and selecting text do not need
-approval. They change nothing in the document.
+Every step from a planner or a saved workflow needs approval, including
+waiting and selecting text. The review names the app, the window and the full
+text. Voice reads that window again after you approve. If it is a different
+window, or the step now means something else, it asks again. A replacement
+selects the text you saw and replaces it in one call.
+
+A short answer such as “the April file” goes to a question Hush asked in the
+last 30 seconds. After that, say “change task two, use the April file”.
 
 ## Use your agent for spoken replies
 

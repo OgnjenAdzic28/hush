@@ -58,6 +58,7 @@ import SwiftUI
     // window on screen, launching an agent, or accessing the microphone.
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
+    try savedChoices()
     let desk = Desk()
     desk.listening = true
     desk.overlay.prepare(desk)
@@ -112,9 +113,9 @@ import SwiftUI
     try render("Done", done, done, 1)
     let echo = VoiceStatus(phase: .working, caption: "Set the capacity to 30", echo: true)
     try render("Echo", echo, echo, 1)
-    for (name, note) in [("Review", "Replace “Studio A” with “Studio B”?"),
+    for (name, note) in [("Review", "Replace “Studio A” with “Studio B” in the text?"),
                          ("ReviewLong", "Set “Notes” to “" + String(repeating: "Bring a sketch. ", count: 32) + "”?")] {
-      let proposal = Job(id: 1, goal: "", state: "review", note: note, steps: 0, verified: false, app: "TextEdit")
+      let proposal = Job(id: 1, goal: "", state: "review", note: note, steps: 0, verified: false, app: "TextEdit", window: "Notice")
       let renderer = ImageRenderer(content: ReviewCard(job: proposal, waiting: name == "Review" ? 0 : 1) { _ in })
       renderer.scale = 2
       try NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!
@@ -137,6 +138,32 @@ import SwiftUI
       try render("end-\(i)", working, idle, t)
       try render("LightReply-\(i)", idle, answer, t)
     }
+  }
+
+  /// An update keeps captions as they were and never turns on changes without review.
+  @MainActor
+  static func savedChoices() throws {
+    let name = "hush-voice-check-\(ProcessInfo.processInfo.processIdentifier)"
+    let saved = UserDefaults(suiteName: name)!
+    defer { saved.removePersistentDomain(forName: name) }
+    for (apps, choice, expected) in [(nil, nil, true), ("Notes", nil, false),
+                                     ("Notes", true, true), (nil, false, false)] as [(String?, Bool?, Bool)] {
+      saved.set(apps, forKey: "apps")
+      saved.set(choice, forKey: "voiceCaptions")
+      Desk.keepCaptionChoice(saved)
+      precondition(saved.bool(forKey: "voiceCaptions") == expected)
+    }
+    let mine = UserDefaults.standard
+    for key in ["directEdits", "apps"] { mine.removeObject(forKey: key) }
+    defer { for key in ["directEdits", "apps", "voiceCaptions"] { mine.removeObject(forKey: key) } }
+    let desk = Desk()
+    desk.apps = "Notes, Mail"
+    precondition(!desk.edits && !desk.options.contains("--edits"))
+    desk.edits = true
+    precondition(desk.options.contains("--edits") && desk.options.contains("Mail"))
+    desk.apps = "Notes"
+    desk.edits = false
+    precondition(!desk.options.contains("--edits") && !desk.options.contains("Mail"))
   }
 
   /// The runner's "ready" must arrive while its stderr stays open and empty.
@@ -199,6 +226,18 @@ import SwiftUI
     precondition(desk.overlay.reviewing == nil && status?.phase == .listening)
     desk.receive(#"{"error":"Which task?"}"#)
     precondition(status?.caption == "Which task?")
+    // Failures and questions show with captions and the microphone off. Results do not.
+    try hear("partial", "Hush, go")
+    try hear("partial", "")
+    jobs(row(6, "working"), row(7, "working"))
+    desk.listening = false
+    desk.overlay.refresh(desk)
+    precondition(status?.phase == .working && status?.caption == "")
+    jobs(row(6, "done", "Saved."), row(7, "failed", "Notes is busy."), row(8, "working"))
+    precondition(status?.caption == "Notes is busy.")
+    jobs(row(8, "paused", "Which note?"))
+    precondition(status?.caption == "Notes is busy.\nWhich note?" && status?.phase == .off)
+    desk.listening = true
     // The wake word can come before a pause.
     try hear("transcript", "How many seats?")
     precondition(desk.heard != "How many seats?")

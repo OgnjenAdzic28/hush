@@ -85,9 +85,10 @@ class FollowUps:
         if not control and not correction:
             if re.match(r"^(pause|stop|cancel|resume|change|approve) (task |all$|everything$|[0-9])", clean, re.I):
                 return clean
-            # The question on screen is the latest one. Older ones were passed over.
+            # Only a question Hush just asked takes a short answer. Older ones were passed over.
             last = next((j for j in reversed(jobs.values()) if not j.withdrawn), None)
-            if last and last.state == "paused" and last.note and not reviews and not new_request(clean):
+            if (last and last.state == "paused" and last.asked and not reviews
+                    and time.monotonic() - last.asked <= 30 and not new_request(clean)):
                 return f"change task {last.id}, {text}"
             return text
 

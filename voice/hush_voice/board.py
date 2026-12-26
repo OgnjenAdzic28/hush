@@ -41,12 +41,18 @@ class Job:
     refresh: bool = True
     previous_question: str | None = None
     conversational: bool = False
+    # When Hush asked the question in the note, if the note is one.
+    asked: float | None = None
+    # The last target and its outline, and the window and words on the review card.
+    seen: tuple = (None, "")
+    card: tuple = ("", "")
 
     def describe(self):
-        # The app and exact step let a client show what an approval will run.
+        # The app, window and exact step let a client show what an approval will run.
         proposal = self.pending if self.state == "review" else None
         return {
-            **({"app": proposal["app"], "step": proposal["step"]} if proposal else {}),
+            **({"app": proposal["app"], "window": self.card[0], "step": proposal["step"]}
+               if proposal else {}),
             "id": self.id,
             "goal": self.goal,
             "state": self.state,
