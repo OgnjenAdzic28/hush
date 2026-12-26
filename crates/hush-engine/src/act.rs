@@ -656,6 +656,7 @@ impl<P: Platform> Engine<P> {
                         }
                         _ => None,
                     };
+                    let returning = dialog_parent.is_some();
                     let opened = if let Some(parent) = &dialog_parent {
                         match self.platform.windows(&app) {
                             Ok(list)
@@ -691,7 +692,17 @@ impl<P: Platform> Engine<P> {
                             break;
                         }
                         self.follow(&app, &window, &opened);
-                        moved = Some((i, opened.title.clone()));
+                        if returning {
+                            let _ = writeln!(
+                                gestures,
+                                "# step {} returned to {}",
+                                i + 1,
+                                called(&opened.title)
+                            );
+                            moved = None;
+                        } else {
+                            moved = Some((i, opened.title.clone()));
+                        }
                         window = opened;
                         key = opened_key;
                         dirty = false;
@@ -1587,6 +1598,7 @@ pub(crate) struct Batch {
 }
 
 fn is_field_edit(text: &str) -> bool {
+    let text = hush_core::step::guard(text).map_or(text, |(_, step)| step);
     text.split_whitespace()
         .next()
         .is_some_and(|v| v.eq_ignore_ascii_case("set-exact"))

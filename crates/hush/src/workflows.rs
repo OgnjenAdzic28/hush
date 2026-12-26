@@ -13,8 +13,10 @@ pub fn list(folder: &Path) -> Result<String, String> {
         {
             continue;
         }
-        let source = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        let params = workflow::parameters(&source)?
+        let source =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let params = workflow::parameters(&source)
+            .map_err(|e| format!("{}: {e}", path.display()))?
             .into_iter()
             .collect::<Vec<_>>()
             .join(" ");

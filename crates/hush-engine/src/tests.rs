@@ -1980,6 +1980,10 @@ fn delayed_non_main_dialog_gets_input_then_returns_to_its_parent() {
         .unwrap();
     assert!(report.contains("# 4/4"), "{report}");
     assert_eq!(engine.platform().world.borrow().received, [7, 12, 7]);
+    assert!(
+        report.contains("returned to") && !report.contains("opened window"),
+        "{report}"
+    );
 }
 
 #[test]
@@ -2008,4 +2012,20 @@ fn conditional_steps_are_checked_skipped_and_saved() {
     let saved = engine.save().unwrap();
     assert!(saved.contains(absent) && saved.contains(present), "{saved}");
     assert!(hush_core::test_file::parse(&saved).is_ok());
+}
+
+#[test]
+fn guarded_missing_field_hides_the_value_in_the_failure() {
+    let mut engine = Engine::new(Fake::new());
+    let report = engine
+        .act(
+            "Editor",
+            None,
+            &steps(&[r#"if-present button "Save" then set-exact field "PIN" 128712"#]),
+        )
+        .unwrap();
+    assert!(
+        report.contains("edit field") && !report.contains("128712"),
+        "{report}"
+    );
 }
