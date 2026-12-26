@@ -5,6 +5,42 @@ and the controls from a single window. It returns one reference or abstains.
 It has no desktop access. The caller owns window selection, user authorization,
 prompt interpretation and checking the effect of each action.
 
+## Standalone planner
+
+Build a single offline Python archive in a fresh location. It needs Python
+3.11 or later with the standard library. The build leaves existing files
+alone. It never connects to Hush.
+
+```sh
+out="$(mktemp -d)/hush-local.pyz"
+scripts/quiet python3 model/bundle.py "$out"
+scripts/quiet python3 "$out" --demo
+scripts/quiet python3 model/test_bundle.py
+```
+
+Keep `python3 "$out"` running for repeated requests. Write one UTF-8 JSON
+object per line on standard input. Each reply is one line, in order.
+Combine `instruction` with exactly one of the following fields.
+
+| Field | Input | Reply |
+|---|---|---|
+| `controls` | A complete list of current named controls | One suggested action |
+| `observation` | One full Hush outline | One suggested action |
+| `observations` | Full outlines with distinct titles | A list of sections in request order |
+
+Pass `--example` to see a request spanning two windows. The planner replies
+`null` on an invalid or unresolved request. A proposal grants no permission
+to act. Verify app, window, label and current state before each step and
+check the result afterwards.
+
+The builder runs the trained tagger on every supported instruction pattern
+and role. It stores the resulting decisions, including refusals. Rebuild
+after training. Labels, references and quoted values are bound separately
+for each request. The archive omits the training code and does not expose
+the lower level token model.
+
+## Training and evaluating the selector
+
 Run from the repository root with Python 3.11 or newer. The standard library
 is sufficient.
 

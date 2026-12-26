@@ -3,7 +3,7 @@
 import json
 import re
 from functools import cache
-from pathlib import Path
+from pkgutil import get_data
 from unicodedata import normalize
 
 from windows import Control
@@ -22,7 +22,10 @@ def words(text: str) -> tuple[str, ...]:
 
 @cache
 def suffixes() -> frozenset[tuple[str, ...]]:
-    data = json.loads(Path(__file__).with_name("weights.json").read_text())
+    raw = get_data(__name__, "weights.json")
+    if raw is None:
+        raise FileNotFoundError("weights.json")
+    data = json.loads(raw)
     return frozenset(tuple(suffix) for suffix in data)
 
 
