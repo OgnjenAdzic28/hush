@@ -62,6 +62,12 @@ decoding restricts the operation at each token to its role. Values come
 from one contiguous span of the request. Quoted strings retain their exact
 contents. Unquoted words in a value are joined with a single space.
 
+Specify a direction when scrolling and a desired state for a toggle. A
+bare toggle name or `click` alone cannot specify its final state. The
+model also abstains on unknown words outside a value in a field or picker
+instruction. Quote literal text that could be read as a negation. The CLI
+returns one JSON answer per input line, including null for a malformed request.
+
 The caller owns parsing multi-step requests, scoping controls, checking
 permissions and verifying results. Treat every prediction as untrusted.
 This experiment cannot authorize a click or a text edit. It does not launch

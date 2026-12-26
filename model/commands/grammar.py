@@ -172,6 +172,23 @@ for direction in ("up", "down", "left", "right"):
         f"page {direction} in $A",
         f"scroll $A to the {direction}",
     ]
+# Positive intent can be expressed without an imperative verb.
+for kind in (("field", "SET"), ("picker", "PICK")):
+    for speaker in ("i", "we"):
+        for intent in ("need", "want", "prefer", "require"):
+            phrase = f"{speaker} {intent}"
+            FRAMES[kind] += [
+                f"{phrase} $A set to $V",
+                f"{phrase} $V as the $A",
+                f"for $A {phrase} $V",
+            ]
+    for noun in ("content", "contents", "selection", "value", "text", "option"):
+        FRAMES[kind].append(f"set the {noun} of $A to $V")
+    for adverb in ("please", "kindly"):
+        FRAMES[kind].append(f"for $A {adverb} use $V")
+    for verb in ("belongs", "goes"):
+        FRAMES[kind].append(f"$V {verb} in $A")
+
 NEGATIVES = [
     "do not press $A",
     "never click $A",
