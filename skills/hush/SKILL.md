@@ -10,11 +10,23 @@ front; nothing comes to the front, the pointer doesn't move, the clipboard isn't
 command answers as soon as the app has settled, so there is nothing to sleep for. Hush runs on
 macOS and Linux, with Windows next.
 
-## Check once
+## Start with the task
+
+If you know the running app, window and controls, send the authorized steps together.
+For example, fill and verify a form with one call.
 
 ```sh
-hush apps            # running apps; fails if hush is missing or lacks permission
+hush act Editor --window "Draft" 'set-exact field "Title" "Q4"' 'wait field "Title" = "Q4"'
 ```
+
+Use `act --full` when you need the final outline to decide what comes next.
+Read an unfamiliar app with `hush observe APP`. Use `hush apps QUERY` for discovery or
+permission troubleshooting. Check the target before any consequential action.
+
+For repeated work, `hush workflows DIR` lists saved tasks and parameters.
+Review the file, then use `hush run DIR/rename.hush 'title=Q4'`. To make one,
+use `hush save` and replace a changing final quoted value with `"@{title}"`.
+Add an `expect` line for the result. On failure, check which steps already ran.
 
 If `hush` isn't on PATH, ask the user to install it:
 
@@ -27,7 +39,7 @@ running you, in System Settings > Privacy & Security. On Linux, if it says Xvfb,
 accessibility bus is missing, ask the user to run `hush setup`, which says what to install. If it says it is inside a sandbox, ask the
 user to run `hush setup` or let `hush` run outside your sandbox. Don't try to work around either.
 
-## The loop
+## Exploring an unfamiliar app
 
 1. **Find the app.** `hush apps notes`. Use the name it prints.
 2. **Read it.** `hush observe Notes`. One line per element, each with a ref (`b3` button, `t1`
@@ -98,6 +110,8 @@ scrolling to find them. In a spreadsheet, name a cell by its address, even one o
 | `ask [until COND] [within 5m]` | hand the window to the user (sign-in, captcha, 2FA, payment) and wait till they're done. First tell them in chat what you need and to switch to the app; Hush won't bring it forward |
 | `keep NAME REF`, then `{NAME}` | carry a value to a later step in any app (`type t1 "{total}"`) without reading it yourself or touching the clipboard |
 | `wait change [REF] within 10m` | sleep until the window (or that element) changes: a reply arrives, a build ends, a dialog opens. Returns what changed |
+| `wait-dialog` | after opening a prompt, wait for its attached sheet or unique new dialog, even if it never becomes main |
+| `if-present button "Dismiss" then click button "Dismiss"` | check the exact name now and skip if absent. Use only for known optional controls |
 | `lane`, `unlane` | move the window off screen, where it still renders and takes input; put it back. In an app the user is using, `lane` opens your own window of it there instead, and the steps after it run in that window. You rarely need it: a window the user can't see (covered by others, minimized, or in a hidden app) goes there by itself when a step needs it, and comes back when the user switches to its app |
 
 ## The other commands
@@ -151,7 +165,7 @@ for what should be true, and run it.
 
 ## Good habits
 
-- Read before acting, then trust the diffs. A second `observe` right after an `act` is wasted.
+- Use the result of `act` directly. Look again only if you need new information.
 - Batch. Five steps in one `act` is one round trip; five calls is five.
 - Prefer `set` over `type` for fields, `menu` over hunting for buttons, `script` for apps that
   have a dictionary.

@@ -321,6 +321,19 @@ mod tests {
     }
 
     #[test]
+    fn attached_sheet_can_extend_past_a_narrow_document() {
+        let mut sheet = framed(node(2, Role::Sheet, "Open", Some(0)), 200., 20.);
+        sheet.frame.as_mut().unwrap().w = 900.;
+        let text = outline(&snapshot(vec![
+            node(1, Role::Window, "Doc", None),
+            sheet,
+            framed(node(3, Role::Button, "Choose", Some(1)), 920., 20.),
+            framed(node(4, Role::Button, "Other", Some(0)), 920., 20.),
+        ]));
+        assert!(text.contains("Choose") && !text.contains("Other"), "{text}");
+    }
+
+    #[test]
     fn counts_rows_past_the_limit_and_elements_outside_the_window() {
         let mut nodes = vec![
             node(1, Role::Window, "W", None),

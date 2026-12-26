@@ -44,12 +44,12 @@ impl Plan {
         let mut walk = Walk {
             snapshot,
             options,
-            bounds,
             plan: &mut plan,
         };
         walk.visit(
             0,
             Context {
+                bounds,
                 anchor: None,
                 depth: 0,
                 parent_name: "",
@@ -105,13 +105,13 @@ impl Plan {
 struct Walk<'a, H> {
     snapshot: &'a Snapshot<H>,
     options: &'a OutlineOptions,
-    bounds: Rect,
     plan: &'a mut Plan,
 }
 
 /// What a node inherits from the lines above it.
 #[derive(Clone, Copy)]
 struct Context<'n> {
+    bounds: Rect,
     /// The nearest included ancestor, which elision counts attach to.
     anchor: Option<usize>,
     depth: u16,
@@ -137,7 +137,7 @@ impl<H> Walk<'_, H> {
         let outside = node.states.has(States::OFFSCREEN)
             || node
                 .frame
-                .is_some_and(|f| !f.is_empty() && !f.intersects(&self.bounds));
+                .is_some_and(|f| !f.is_empty() && !f.intersects(&context.bounds));
         if !is_root && outside {
             if let Some(anchor) = anchor {
                 self.plan.offscreen[anchor] += 1;
@@ -170,8 +170,13 @@ impl<H> Walk<'_, H> {
             self.plan.hidden_rows[owner.unwrap_or(index)] += node.unread;
         }
 
+        let bounds = match (node.role, node.frame) {
+            (Role::Sheet, Some(rect)) if !rect.is_empty() => rect,
+            _ => context.bounds,
+        };
         let inner = if include {
             Context {
+                bounds,
                 anchor: Some(index),
                 depth: context.depth + 1,
                 parent_name: &name,
@@ -181,6 +186,7 @@ impl<H> Walk<'_, H> {
         } else {
             Context {
                 in_control: context.in_control || node.role.is_control(),
+                bounds,
                 ..context
             }
         };

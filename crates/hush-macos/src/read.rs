@@ -194,6 +194,10 @@ fn tree(
         }
 
         let (child_clip, child_scrolling) = match (role, screen) {
+            // Attached panels have their own bounds. A native Open sheet
+            // on a narrow document places its action buttons outside the
+            // document rectangle, while keeping them in the sheet.
+            (Role::Sheet, Some(f)) if !f.is_empty() => (f, false),
             // A web page scrolls itself, with no scroll area around it.
             (Role::ScrollArea | Role::WebArea, Some(f)) => (intersect(clip, f), true),
             _ => (clip, scrolling),

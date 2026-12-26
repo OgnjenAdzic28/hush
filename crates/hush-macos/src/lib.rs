@@ -20,6 +20,8 @@ mod cursor_art;
 #[cfg(target_os = "macos")]
 mod hover;
 #[cfg(target_os = "macos")]
+mod input;
+#[cfg(target_os = "macos")]
 mod keys;
 #[cfg(target_os = "macos")]
 mod lane;

@@ -272,7 +272,12 @@ impl<P: Platform> Engine<P> {
             return Err(Error::Failed("act needs at least one step".into()));
         }
 
-        if window.is_none() && parsed.iter().all(|s| matches!(s, Step::Menu { .. })) {
+        if window.is_none()
+            && !steps
+                .iter()
+                .any(|s| s.trim_start().starts_with("if-present "))
+            && parsed.iter().all(|s| matches!(s, Step::Menu { .. }))
+        {
             let found = self.find_app(app)?;
             self.limits.check(&found, Access::Act)?;
             for ((step, agreed), text) in parsed.iter().zip(&agreed).zip(steps) {
@@ -374,6 +379,18 @@ impl<P: Platform> Engine<P> {
             .iter()
             .any(|(step, _)| follows(step))
             .then(|| self.window_ids(&app));
+        let dialog_baseline = if parsed.contains(&Step::WaitDialog) {
+            Some(
+                self.platform
+                    .windows(&app)?
+                    .into_iter()
+                    .map(|w| w.id)
+                    .collect::<HashSet<_>>(),
+            )
+        } else {
+            None
+        };
+        let mut dialog_parent: Option<WindowInfo> = None;
         let mut moved = None;
 
         let started = Instant::now();
@@ -407,6 +424,75 @@ impl<P: Platform> Engine<P> {
             // `{name}`; a step that has one is parsed again with it.
             let text = hush_core::step::fill(&steps[i], &|name| self.kept.get(name).cloned());
             filled[i] = text != steps[i];
+            let (guard, text) = match hush_core::step::guard(&text) {
+                Ok(parts) => parts,
+                Err(error) => {
+                    stopped = Some((i, Error::Failed(error)));
+                    break;
+                }
+            };
+            if let Some(guard) = guard {
+                if let Err(error) = self.refresh(&app, &window, &mut dirty) {
+                    stopped = Some((i, error));
+                    break;
+                }
+                let mirror = self.mirror(&app, &window);
+                let count = mirror
+                    .nodes()
+                    .filter(|(_, n)| {
+                        Some(n.role) == guard.role && Some(&n.name) == guard.name.as_ref()
+                    })
+                    .count();
+                if count > 1 {
+                    stopped = Some((i, Error::Failed(format!("ambiguous guard: {guard}"))));
+                    break;
+                }
+                if count == 0 {
+                    done += 1;
+                    let _ = writeln!(gestures, "# step {} skipped: {guard} absent", i + 1);
+                    let lines = mirror.current.lines.clone();
+                    self.journal
+                        .note_text(&app.name, window_title, &steps[i], (&lines, &lines));
+                    continue;
+                }
+            }
+            if matches!(step, Step::WaitDialog) {
+                let found = self.wait_dialog(
+                    &app,
+                    &window,
+                    dialog_baseline.as_ref().expect("dialog baseline"),
+                );
+                let next = match found.and_then(|w| {
+                    self.claim(&app, &w)?;
+                    Ok(w)
+                }) {
+                    Ok(w) => w,
+                    Err(error) => {
+                        stopped = Some((i, error));
+                        break;
+                    }
+                };
+                if next.id != window.id {
+                    let snapshot = match self.platform.read(&app, &next) {
+                        Ok(s) => s,
+                        Err(error) => {
+                            stopped = Some((i, error));
+                            break;
+                        }
+                    };
+                    dialog_parent = Some(window.clone());
+                    self.follow(&app, &window, &next);
+                    moved = Some((i, next.title.clone()));
+                    window = next;
+                    key = crate::key(&app, &window);
+                    self.mirrors
+                        .insert(key, Mirror::new(snapshot, &self.options));
+                    if let Some(known) = &mut known {
+                        known.insert(window.id);
+                    }
+                }
+                dirty = true;
+            }
             let step = match (located, filled[i]) {
                 _ if native_button.is_some() => {
                     let mut matches = self.mirror(&app, &window).nodes().filter(|(_, node)| {
@@ -423,7 +509,7 @@ impl<P: Platform> Engine<P> {
                         )),
                     }
                 }
-                (true, _) | (_, true) => self.locate(&app, &window, &text, &mut dirty),
+                (true, _) | (_, true) => self.locate(&app, &window, text, &mut dirty),
                 (false, false) => Ok(step.clone()),
             };
             let before = self.mirror(&app, &window).current.lines.clone();
@@ -524,7 +610,8 @@ impl<P: Platform> Engine<P> {
                     // then; its locators stay locators.
                     // Preserve exact targeting and literal braces. Serializing
                     // the resolved Set would lose both when a test is replayed.
-                    let exact = is_field_edit(&steps[i]);
+                    let exact = is_field_edit(&steps[i])
+                        || steps[i].trim_start().starts_with("if-present ");
                     let written = (filled[i] && !exact)
                         .then(|| as_written(&steps[i]))
                         .flatten();
@@ -559,11 +646,30 @@ impl<P: Platform> Engine<P> {
                     }
                     let opened = match (&mut known, &step) {
                         (Some(known), step)
-                            if !matches!(step, Step::Wait { .. } | Step::Ask { .. }) =>
+                            if !matches!(
+                                step,
+                                Step::Wait { .. } | Step::Ask { .. } | Step::WaitDialog
+                            ) && !matches!(parsed.get(i + 1), Some(Step::WaitDialog))
+                                && dialog_parent.is_none() =>
                         {
                             self.opened(&app, known).filter(|_| follows(step))
                         }
                         _ => None,
+                    };
+                    let returning = dialog_parent.is_some();
+                    let opened = if let Some(parent) = &dialog_parent {
+                        match self.platform.windows(&app) {
+                            Ok(list)
+                                if !list.iter().any(|w| w.id == window.id)
+                                    && list.iter().any(|w| w.id == parent.id) =>
+                            {
+                                self.mirrors.remove(&crate::key(&app, parent));
+                                dialog_parent.take()
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        opened
                     };
                     if let Some(opened) = opened {
                         let opened_key = crate::key(&app, &opened);
@@ -586,7 +692,17 @@ impl<P: Platform> Engine<P> {
                             break;
                         }
                         self.follow(&app, &window, &opened);
-                        moved = Some((i, opened.title.clone()));
+                        if returning {
+                            let _ = writeln!(
+                                gestures,
+                                "# step {} returned to {}",
+                                i + 1,
+                                called(&opened.title)
+                            );
+                            moved = None;
+                        } else {
+                            moved = Some((i, opened.title.clone()));
+                        }
                         window = opened;
                         key = opened_key;
                         dirty = false;
@@ -922,6 +1038,7 @@ impl<P: Platform> Engine<P> {
         dirty: &mut bool,
     ) -> Result<Option<String>> {
         match step {
+            Step::WaitDialog => Ok(None),
             Step::Wait { until, within } => {
                 self.wait_for(app, window, until, *within, dirty)?;
                 Ok(None)
@@ -1481,6 +1598,7 @@ pub(crate) struct Batch {
 }
 
 fn is_field_edit(text: &str) -> bool {
+    let text = hush_core::step::guard(text).map_or(text, |(_, step)| step);
     text.split_whitespace()
         .next()
         .is_some_and(|v| v.eq_ignore_ascii_case("set-exact"))
