@@ -24,12 +24,40 @@ this runner makes. It does not sandbox external programs. Choose apps by
 their exact unambiguous names. Observing an app can open it in the background.
 
 A custom planner reads the instructions and task on stdin and writes one JSON
-object to stdout. See RULES in hush_voice/driver.py. A proposed step waits for
+object to stdout. See RULES in hush_voice/driver.py. By default a proposed step waits for
 typed `approve N`. Read the target and step before approving. A reported
 result needs a fresh outline containing the proposed evidence. A match
 verifies visible text only. Check consequential outcomes independently.
 Jobs and transcripts stay in memory until exit, subject to your planner's
 own logging. Run `python3 -m unittest` for offline tests.
+
+## Automatic actions
+
+The Mac app enables **Handle routine actions automatically** on first setup.
+Existing installations keep their previous settings. In the CLI use
+`--automatic`. It includes `--edits` and adds these shortcuts.
+
+* Say “set the capacity to 30 and also change the room to Studio A”. When
+  two successive transcripts agree on the first number and the second
+  includes “and also”, Voice can change the first cell while you speak.
+  It requires one match and a formula bar showing the literal number.
+  A correction or cancellation triggers a check before restoring the
+  previous number. Check the sheet if the window or cell changed meanwhile.
+  The temporary value can affect formulas and other people in a shared sheet.
+* “In Calculator, type 84 divided by 7 and hit equals” uses the keypad
+  and reads back the result. This clears the current calculation.
+* Navigation and drafting in an empty editor can run without a click.
+  Voice checks the actual control and reads the window again before acting.
+  Other planner steps and saved workflows still go through review.
+* A standalone final command such as “in Mail, send this draft” or
+  “in Files, delete the selected file named Notes” can click one exact
+  native button in a matching window. Name the app if several are allowed.
+  A missing target needs clarification. “Write a draft” never gives a
+  planner permission to send it. A click receipt confirms only the click.
+  Hush's own confirmation rules still apply.
+
+The wake word cannot identify the speaker. Keep automatic actions off in
+shared spaces or when someone else could dictate commands.
 
 ## Changes you spell out
 
@@ -49,13 +77,13 @@ window was busy or hidden, it looks for the value from the start. The
 reply gives the new value and any labeled number in the sheet that changed
 with it. You can join requests with “and also”.
 
-Everything else goes to your planner, and its changes wait for approval. That
+With just `--edits`, other changes go to your planner for review. That
 includes a label that matches twice or not at all, a word where a number was,
 a condition, “the same as last week”, and names such as password, card or
 recipient. Voice cannot tell a formula from its result. If you name a cell
 that holds a formula, the new value replaces it. Undo works in the app.
 
-Every step from a planner or a saved workflow needs approval, including
+By default each planner or workflow step needs approval, including
 waiting and selecting text. The review names the app, the window and the full
 text. Voice reads that window again after you approve. If it is a different
 window, or the step now means something else, it asks again. A replacement
@@ -161,8 +189,7 @@ Microphone input is opt-in. While listening, a local level detector keeps
 320 ms of context and ends a phrase after 640 ms of quiet. After four loud blocks, Voice starts a local
 Whisper worker during speech. It exits after 20 seconds without a decode
 request. The next phrase may take longer while the model reloads. Cache
-the model before listening. A missing model is reported on first use. Treat JSON `partial` events as temporary
-display text. Only a finished turn can reach a planner. A new word during the
+the model before listening. A missing model is reported on first use. With automatic actions off, partial transcripts are for display. Only a finished turn can reach a planner. A new word during the
 pause invalidates the tentative ending. A dropped audio block discards the
 turn. Run `python bench_stream.py` on a Mac with ffmpeg and cached base.en
 to compare warmed batch and streaming recognition on the same eight clips. Adjust
