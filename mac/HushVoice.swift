@@ -272,7 +272,7 @@ final class Desk: ObservableObject {
   func mute() {
     epoch += 1
     talkWhenReady = false
-    if mic != nil { send("/withdraw") }
+    if mic != nil { send("/end-speech") }
     mic?.cancelCapture()
     mic = nil
     listening = false
@@ -311,12 +311,14 @@ final class Desk: ObservableObject {
     let addressed = parts.first.map {
       String($0).trimmingCharacters(in: .punctuationCharacters).lowercased() == phrase.lowercased()
     } ?? false
+    let withdrawal = update.transcript == nil ? "/withdraw" : "/end-speech"
     if spoken.isEmpty {
+      if update.transcript != nil { send(withdrawal) }
       draft = ""
       return
     }
     guard !requireWake || addressed || Date() < attentiveUntil else {
-      if automatic { send("/withdraw") }
+      if automatic { send(withdrawal) }
       draft = ""
       return
     }
@@ -332,7 +334,7 @@ final class Desk: ObservableObject {
     // Replacing a partial must never insert an idle frame between words.
     draft = update.proposal == nil && update.transcript == nil ? command : ""
     if command.isEmpty {
-      if automatic { send("/withdraw") }
+      if automatic { send(withdrawal) }
       return
     }
     if update.proposal != nil {

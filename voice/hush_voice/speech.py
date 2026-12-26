@@ -186,29 +186,34 @@ class Stream:
         self.draft = None
         self.emit({"partial": ""})
 
+    def abort(self, message):
+        self.clear()
+        # No decoder result will follow. End this utterance before the
+        # next one can inherit a pending action from its partials.
+        self.emit({"transcript": ""})
+        self.emit({"error": message})
+
     def push(self, block, broken=False):
         gate = self.gate
         if broken:
             gate.reset()
             gate.dropping = True
-            self.clear()
-            self.emit({"error": "Audio overflow. Pause and repeat."})
+            self.abort("Audio overflow. Pause and repeat.")
             return
         self.block += 1
         try:
             chunk = gate.feed(block)
         except ValueError as e:
-            self.clear()
-            self.emit({"error": str(e)})
+            self.abort(str(e))
             return
         if chunk is not None:
             if len(self.finals) < 3:
                 self.proposed = False  # The final transcript owns this proposal now.
                 self.finals.append((self.turn, self.block - 20, chunk))
                 self.ready.set()
+                self.clear()
             else:
-                self.emit({"error": "Transcription busy. Repeat the last command."})
-            self.clear()
+                self.abort("Transcription busy. Repeat the last command.")
         elif gate.frames and gate.loud >= 4:
             # Use the existing four-block speech threshold. Bridge short gaps
             # between words without waiting for a decoder or a final transcript.
@@ -267,6 +272,9 @@ class Stream:
                 cached = None
                 if text:
                     self.callback(text)
+                else:
+                    # End any partial without submitting an empty task.
+                    self.emit({"transcript": ""})
             elif self.draft is not None:
                 turn, end, chunk, candidate = self.draft
                 self.draft = None

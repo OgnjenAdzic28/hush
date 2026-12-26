@@ -44,6 +44,15 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asyncio.wait_for(self.results.get(), 2), "draft")
         self.decoder.transcribe.assert_called_once()
 
+    async def test_empty_final_ends_the_draft_without_a_command(self):
+        self.decoder.transcribe.side_effect = ["draft", ""]
+        await self.preview()
+        self.feed(5, 20)
+        async with asyncio.timeout(2):
+            while (await self.events.get()).get("transcript") != "":
+                pass
+        self.assertTrue(self.results.empty())
+
     async def test_activity_tracks_audio_before_decoding_and_clears_on_overflow(self):
         self.stream.activity = True
         self.feed(0, 5000)
@@ -63,6 +72,9 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
     async def test_broken_turn_cannot_leak_to_next_turn(self):
         await self.preview()
         self.stream.push(None, broken=True)
+        events = [self.events.get_nowait() for _ in range(self.events.qsize())]
+        self.assertIn({"transcript": ""}, events)
+        self.assertTrue(any("error" in event for event in events))
         self.feed(5, 20)
         self.feed(5, 20)
         self.assertEqual(await asyncio.wait_for(self.results.get(), 2), "complete")
@@ -71,7 +83,9 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
     async def test_slow_decoder_preserves_order_and_rejects_overload(self):
         for _ in range(4):
             self.feed(6, 20)
-        self.assertTrue(any("error" in self.events.get_nowait() for _ in range(self.events.qsize())))
+        events = [self.events.get_nowait() for _ in range(self.events.qsize())]
+        self.assertTrue(any("error" in event for event in events))
+        self.assertEqual(events.count({"transcript": ""}), 1)
         self.assertEqual([await asyncio.wait_for(self.results.get(), 2) for _ in range(3)],
                          ["draft", "complete", "next"])
 

@@ -102,6 +102,32 @@ class Speaking(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.acts), 1)
         self.assertEqual(len(self.prompts), 1)
 
+    async def test_missing_wake_word_does_not_repeat_a_dispatched_scroll(self):
+        self.screen += '\ne3 web "Guide"'
+        words = "In Atlas scroll down"
+        self.board.partial(words)
+        self.board.partial(words + " and")
+        await self.board.live_plan.task
+        self.assertEqual(len(self.acts), 1)
+        self.board.withdraw()
+        self.board.partial(words)
+        self.board.partial(words + " and")
+        if task := self.board.live_plan.task:
+            await task
+        self.assertEqual(len(self.acts), 1)
+        with patch.object(self.board, "schedule"):
+            self.board.finish_speech(words)
+        self.assertTrue(self.board.jobs[1].draft.performed)
+
+    async def test_abandoned_utterance_does_not_swallow_the_next_request(self):
+        self.screen += '\ne3 web "Guide"'
+        for count in (1, 2):
+            self.board.partial("In Atlas scroll down")
+            self.board.partial("In Atlas scroll down and")
+            await self.board.live_plan.task
+            self.assertEqual(len(self.acts), count)
+            self.board.withdraw(final=True)
+
     async def test_planner_cannot_automatically_repeat_a_scroll(self):
         self.screen += '\ne3 web "Guide"'
         self.board.partial("In Atlas scroll down")
