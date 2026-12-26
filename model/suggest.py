@@ -4,10 +4,9 @@ import json
 import re
 import sys
 from dataclasses import asdict, dataclass
-from functools import cache
 
-from commands.grammar import FRAMES
-from commands.predict import QUALIFIERS, QUESTIONS, Role, Token, instruction, predict
+from commands.phrases import frames
+from commands.predict import QUALIFIERS, QUESTIONS, Role, Token, instruction
 from selector import matches, words
 from windows import Control
 
@@ -41,25 +40,6 @@ def split(text: str) -> list[Token]:
         else:
             result.append(Token(raw))
     return result
-
-
-@cache
-def frames():
-    # The training grammar supplies the possible boundaries of the name.
-    # Leave the action and value to the decoder. None marks a quoted literal.
-    index = {}
-    lengths = set()
-    for (role, _), phrases in FRAMES.items():
-        for phrase in phrases:
-            if phrase == "$A" or "@word" in phrase:
-                continue
-            parts = tuple(None if w == "$V" else w for w in phrase.split())
-            i = parts.index("$A")
-            for left in (parts[:i], parts[:i] + ("the",)):
-                right = parts[i + 1 :]
-                index.setdefault((left, right), set()).add(role)
-                lengths.add((len(left), len(right)))
-    return index, lengths
 
 
 def spans(tokens: list[Token]):
@@ -122,15 +102,21 @@ def suggest(text: str, controls: tuple[Control, ...]) -> Suggestion | None:
                 continue
             if bound is not None or not c.enabled or ROLES[c.role] not in roles:
                 return None
-            bound = start, end, c
+            bound = start, end, c, roles[ROLES[c.role]]
     if bound is None:
         return None
-    start, end, c = bound
-    target = Token(c.label, ROLES[c.role])
-    proposal = predict([*tokens[:start], target, *tokens[end:]])
-    if not proposal or proposal.target != start:
+    start, end, c, phrase = bound
+    operation = phrase.operation
+    if operation is None:
         return None
-    return Suggestion(proposal.operation, c.ref, proposal.value)
+    value = None
+    if operation in ("SET", "PICK"):
+        # A quoted control name is distinct from the one quoted argument.
+        values = [t.text for t in (*tokens[:start], *tokens[end:]) if t.quoted]
+        if len(values) != 1 or not values[0].strip() or len(values[0]) > 1024:
+            return None
+        value = values[0]
+    return Suggestion(operation, c.ref, value)
 
 
 def decode_line(line: str) -> Suggestion | None:

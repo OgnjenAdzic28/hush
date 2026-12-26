@@ -100,11 +100,14 @@ escaping. The supported roles are `field`, `popup`, `button`, `link`, `row`,
 can rule out ambiguous matches.
 
 The training phrases constrain where the label can begin and end. The
-selector checks the label against the window, then the command model
-predicts the operation and copies the value. Unknown instructions, bare
-names, duplicate references and competing interpretations can produce
-`null`. This entry point only proposes operations with a reference. It
-cannot tell whether an action is authorized or safe to execute.
+selector checks the label against the current window on every request.
+The command model predicts the operation once per phrase and role. The
+cache contains only grammar words, placeholders and decisions. Each
+response uses the current reference and copies the current quoted value.
+Unknown instructions, bare names, duplicate references and competing
+interpretations can produce `null`. This entry point only proposes operations
+with a reference. It cannot tell whether an action is authorized or safe to
+execute.
 
 ## Reading a Hush observation
 

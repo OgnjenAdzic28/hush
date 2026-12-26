@@ -3,11 +3,46 @@
 import json
 import unittest
 
+from commands.phrases import frames
+from commands.predict import Token, predict
 from suggest import Suggestion, decode_line, suggest
 from windows import Control
 
 
 class SuggestTests(unittest.TestCase):
+    def test_every_phrase_agrees_with_the_token_model(self):
+        def tokens(words):
+            return [Token(w) if w else Token("  Kōhī 5 ", quoted=True) for w in words]
+
+        index, _ = frames()
+        for (left, right), roles in index.items():
+            for role, phrase in roles.items():
+                with self.subTest(left=left, right=right, role=role):
+                    target = Token("Do not click", role)
+                    answer = predict([*tokens(left), target, *tokens(right)])
+                    self.assertEqual(
+                        phrase.operation, answer.operation if answer else None
+                    )
+                    if answer:
+                        self.assertEqual(answer.target, len(left))
+                        expected = "  Kōhī 5 " if None in left + right else None
+                        self.assertEqual(answer.value, expected)
+
+    def test_a_reused_phrase_copies_only_the_current_value_and_ref(self):
+        for i, text in enumerate(
+            ["one", "", "   ", "x" * 1025, 'a "new" title', "x" * 1024]
+        ):
+            ref = f"t{i + 1}"
+            label = f"Section {i}"
+            controls = (Control(ref, "field", label),)
+            goal = f'Set "{label}" to {json.dumps(text)}'
+            expected = (
+                Suggestion("SET", ref, text)
+                if text.strip() and len(text) <= 1024
+                else None
+            )
+            self.assertEqual(suggest(goal, controls), expected)
+
     def test_name_and_value_have_different_jobs(self):
         controls = (
             Control("e2", "button", "Click Save"),
