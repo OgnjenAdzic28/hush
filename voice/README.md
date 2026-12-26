@@ -63,6 +63,8 @@ selects the text you saw and replaces it in one call.
 
 A short answer such as “the April file” goes to a question Hush asked in the
 last 30 seconds. After that, say “change task two, use the April file”.
+Without a planner, a label alone is not enough to change a value. Repeat the
+full request with the exact label and new value.
 
 ## Use your agent for spoken replies
 

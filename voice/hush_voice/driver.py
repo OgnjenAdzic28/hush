@@ -345,10 +345,11 @@ class Runner:
             plan = {"app": self.apps[0], "step": step}
         elif self.planner:
             plan = await self.planner(job, self.apps)
-        elif edit:
-            apps = " or ".join(self.apps)
+        elif edit or (self.edits and edit_request(job.goal.partition("\nCorrection: ")[0])):
+            # A short answer never picks another place for the earlier value.
             job.asked = time.monotonic()
-            return "paused", f"I can’t find one “{edit.label}” to change in {apps}. What is it called?"
+            missing = f"I can’t find one “{edit.label}” to change in {' or '.join(self.apps)}. " if edit else ""
+            return "paused", missing + "Repeat the full request with the exact label and new value."
         else:
             return "paused", "Choose an agent in Settings for that request."
         if (

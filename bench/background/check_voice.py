@@ -123,14 +123,14 @@ def voice(root, env, a, b, field_value):
     jobs = events[-1]["jobs"]
     if [(j["id"], j["state"]) for j in jobs] != [(1, "done"), (2, "done")]:
         raise RuntimeError("Expected two finished jobs")
-    notes = [j["note"] for j in jobs]
+    evidence = [j.get("evidence", "") for j in jobs]
     if bundle:
         if (
-            notes[0].split(" · ")[-1] not in ("Count 0", "0")
-            or "First target" not in notes[1]
+            evidence[0] not in ("Count 0", "0")
+            or "First target" not in evidence[1]
         ):
             raise RuntimeError("Expected the current count and window title")
-    elif notes != ["Read window · First target", "Read window · Second target"]:
+    elif [j["note"] for j in jobs] != ["Read window"] * 2 or evidence != ["First target", "Second target"]:
         raise RuntimeError("Both tasks must independently verify their target")
     if not any(
         [j["state"] for j in e.get("jobs", [])] == ["working", "working"]

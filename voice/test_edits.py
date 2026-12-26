@@ -162,14 +162,29 @@ class Spoken(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.desktop.acts)
         self.assertEqual(len(self.asked), 5)
 
-    async def test_without_a_planner_it_asks_what_to_change(self):
+    async def test_without_a_planner_only_a_full_request_picks_another_target(self):
         self.runner.planner = None
+        again = "Repeat the full request with the exact label and new value."
         job = await self.say("Set the budget to 30")
-        self.assertIn("I can’t find one “budget”", job.note)
-        await self.say("capacity")
-        self.assertEqual(self.board.serial, 1, "A short reply answers the open question")
-        await self.say("Set the capacity to 30")
-        self.assertEqual((self.board.serial, self.desktop.capacity), (2, "30"))
+        self.assertEqual(job.note, "I can’t find one “budget” to change in LibreOffice or TextEdit. " + again)
+        job = await self.say("capacity")
+        self.assertEqual((job.id, job.state, job.note), (1, "paused", again))
+        self.assertFalse(self.desktop.acts, "A label alone never reuses the earlier value")
+        job = await self.say("Set the capacity to 30")
+        self.assertEqual((job.id, job.state, self.desktop.capacity), (2, "done", "30"))
+        self.assertEqual(self.desktop.acts, [("LibreOffice", 'set field "B3" "30"')])
+
+    async def test_a_result_carries_its_evidence_apart_from_the_note(self):
+        async def plan(job, apps):
+            return {"app": "TextEdit", **({"done": "Read window", "evidence": "Studio A"}
+                                          if job.history else {"read": True})}
+
+        self.runner.planner = plan
+        await self.say("Read the notice")
+        row = self.events[-1]["jobs"][0]
+        self.assertEqual((row["note"], row["verified"], row["evidence"]), ("Read window", True, "Studio A"))
+        self.assertTrue(all("evidence" not in e["jobs"][0] for e in self.events
+                            if not e["jobs"][0]["verified"]))
 
     async def test_correction_makes_the_new_edit(self):
         self.board.finish_speech("Set the capacity to 30")
