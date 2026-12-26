@@ -58,3 +58,26 @@ This separate test deliberately makes a disposable app take focus three times.
 Each time it checks that the app activated, received its keyboard shortcut in
 the lane and returned focus to the previous app. It also checks the pointer
 and clipboard counters. The ordinary benchmark still fails on any activation.
+
+## File panels and switching apps
+
+Run `scripts/live background --everyday` to exercise real AppKit Open and
+Save sheets on a disposable app that was already running when the test
+host started. The target has two documents with identical Attach buttons.
+The app checks the full URL of the selected file against a same-name decoy.
+The harness checks exported bytes, overwrite refusal and two parameterized
+workflow runs against the app's own field value. Use column view for the
+native panels. The test leaves the system's view preference alone.
+
+Only with explicit permission to interrupt typing, run
+`scripts/live background --everyday --switch`. This version briefly brings
+the fixture forward. The first click returns focus to the previous app.
+The same batch waits for the fixture to observe that change before opening
+the file picker. The test requires both transitions, the original app back
+in front, and no subsequent focus changes. It sends no app-switch shortcut.
+
+`request_to_attach_ms` measures the interval from invoking the CLI to the
+app's Attach callback, including the initial click and handoff in switch
+mode. The three `callback_gaps_ms` intervals cover choosing the file,
+starting the next command and saving the file. These times exclude model
+latency. The same sampling limitations as the ordinary suite apply.
