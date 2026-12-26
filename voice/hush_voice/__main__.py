@@ -80,8 +80,11 @@ def options():
 async def serve(args):
 
     def emit(record):
-        if args.automatic and not args.dictate and "error" in record:
-            board.withdraw()
+        if args.automatic and not args.dictate:
+            if "error" in record:
+                board.withdraw()
+            if record.get("transcript") == "":
+                board.withdraw(final=True)
         if args.automatic and not args.dictate and record.get("partial"):
             board.partial(addressed(record["partial"], args.wake) or "")
         if record.get("partial") and addressed(record["partial"], args.wake) is None:
@@ -128,7 +131,7 @@ async def serve(args):
         if spoken:
             command = addressed(text, args.wake)
             if command is None:
-                board.withdraw()
+                board.withdraw(final=True)
                 return
             emit({"transcript": text})
             text = command
@@ -173,8 +176,8 @@ async def serve(args):
                     board.prepare(agent if args.agent else None)
                 elif text.startswith("/partial "):
                     board.partial(addressed(text[9:], args.wake) or "")
-                elif text == "/withdraw":
-                    board.withdraw()
+                elif text in ("/withdraw", "/end-speech"):
+                    board.withdraw(final=text == "/end-speech")
                     preview("")
                 elif text.startswith("/preview "):
                     preview(text[9:])

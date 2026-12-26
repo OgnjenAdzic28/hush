@@ -267,6 +267,9 @@ class Stream:
                 cached = None
                 if text:
                     self.callback(text)
+                else:
+                    # End any partial without submitting an empty task.
+                    self.emit({"transcript": ""})
             elif self.draft is not None:
                 turn, end, chunk, candidate = self.draft
                 self.draft = None

@@ -193,7 +193,7 @@ class Board:
         if not self.follow_ups.pending and all(j.state in TERMINAL for j in self.jobs.values()):
             self.live_plan.partial(text)
         else:
-            self.live_plan.finish()
+            self.live_plan.withdraw()
         edit, boundary = candidate(text)
         if self.early:
             if not boundary or edit != self.early.live.edit:
@@ -207,15 +207,22 @@ class Board:
             self.schedule(self.early)
         self.last_edit = edit
 
-    def withdraw(self):
+    def withdraw(self, *, final=False):
         self.opening.finish()
-        self.live_plan.finish()
+        if final:
+            self.live_plan.finish()
+        else:
+            self.live_plan.withdraw()
         if self.early:
             self.early.live.resolve(False)
         self.early = self.last_edit = None
 
     def finish_speech(self, text):
-        draft = self.live_plan.finish(text)
+        try:
+            draft = self.live_plan.finish(text)
+        except ValueError:
+            self.withdraw(final=True)
+            raise
         if getattr(self.runner, "automatic", False):
             self.opening.finish(text)
         self.last_edit = None

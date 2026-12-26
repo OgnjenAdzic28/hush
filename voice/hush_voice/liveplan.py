@@ -156,6 +156,12 @@ class LivePlan:
             self.task.cancel()
         self.task = None
 
+    def withdraw(self):
+        # A partial can briefly lose the wake word. Keep an in-flight
+        # action or its receipt until this utterance actually ends.
+        if not (self.draft and self.draft.dispatched):
+            self.finish()
+
     def finish(self, text=""):
         draft = self.draft
         self.cancel()

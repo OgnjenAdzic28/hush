@@ -44,6 +44,15 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asyncio.wait_for(self.results.get(), 2), "draft")
         self.decoder.transcribe.assert_called_once()
 
+    async def test_empty_final_ends_the_draft_without_a_command(self):
+        self.decoder.transcribe.side_effect = ["draft", ""]
+        await self.preview()
+        self.feed(5, 20)
+        async with asyncio.timeout(2):
+            while (await self.events.get()).get("transcript") != "":
+                pass
+        self.assertTrue(self.results.empty())
+
     async def test_activity_tracks_audio_before_decoding_and_clears_on_overflow(self):
         self.stream.activity = True
         self.feed(0, 5000)
