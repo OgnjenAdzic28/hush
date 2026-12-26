@@ -16,6 +16,7 @@ mod report;
 mod setup;
 mod signals;
 mod test_cmd;
+mod workflows;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -46,6 +47,8 @@ usage:
                                             run .hush test files, each in a fresh session;
                                             --report writes junit.xml and report.html to DIR
   HUSH_SESSION=NAME hush end-session          release a named shell session and its saved values
+  hush workflows [DIR]                     list .hush files and their parameters
+  hush run FILE.hush [NAME=VALUE ...]      replay a saved workflow
   hush save APP FILE                        write what was done in APP as a test file
 
 steps: ";
@@ -63,6 +66,19 @@ fn main() -> ExitCode {
     if args[0] == "-V" || args[0] == "--version" {
         println!("hush {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args[0] == "workflows" {
+        let path = args.get(1).map_or(".", String::as_str);
+        return match workflows::list(std::path::Path::new(path)) {
+            Ok(text) => {
+                print!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("hush: {error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if args[0] == "setup" {
         return match setup::run(&args[1..]) {
