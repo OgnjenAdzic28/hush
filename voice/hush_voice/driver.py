@@ -357,7 +357,7 @@ class Runner:
             async with self.hold(job, app):
                 before = await self.read(self.session(job), app)
             step = authorized_click(request, before)
-            if not step:
+            if not step or clipped(before):
                 return "paused", f"Name the exact item to {request[1].lower()} in {app}."
             job.seen = {"app": app}, before
             plan = {"app": app, "step": step}
@@ -429,7 +429,9 @@ class Runner:
             await asyncio.sleep(wait)
             async with self.hold(job, app):
                 if step:
-                    current = await session.call("observe", **target, full=True, **native)
+                    # Compare the same expanded text, including changes past a clipped preview.
+                    current = (await self.read(session, app) if request else
+                               await session.call("observe", **target, full=True, **native))
                     if job.revision != revision:
                         return "paused", "Request changed before the click."
                     if button and resolve_button(button, current) != step:

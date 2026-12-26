@@ -180,8 +180,8 @@ final class Desk: ObservableObject {
       return (automatic || edits ? "Reads and simple changes stay" : "Reads stay")
         + " on this Mac. Choose an agent to ask questions or do more."
     case "On this Mac":
-      return
-        "Apple Intelligence • Ask questions or propose clicks and field edits. Unclear changes need review."
+      return "Apple Intelligence • Ask questions or propose clicks and field edits. "
+        + (automatic ? "Unclear changes need review." : "Each proposed step needs review.")
     case "Custom":
       return "Use a trusted Hush planner executable. It receives requests and app text."
     default:

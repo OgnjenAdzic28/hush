@@ -159,3 +159,20 @@ class Review(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.say("In Calculator, type 84 divided by 7 and press equals."), "done")
         self.assertEqual(self.calls, [[f'click button "{key}"'] for key in keys])
         self.assertEqual(self.board.jobs[1].note, "84 ÷ 7 = 12")
+
+    async def test_long_draft_rechecks_the_hidden_suffix_before_sending(self):
+        prefix = "A" * 79
+        self.outline = DRAFT.replace('"Hello"', f'"{prefix}…" (100 chars)')
+        suffixes = iter(["a", "a", "b", "c"])
+
+        async def read(verb, **args):
+            if args.get("focus") == "t1":
+                return f't1 textarea = "{prefix}{next(suffixes) * 21}"'
+            return await self.call(verb, **args)
+
+        device = Desktop()
+        device.call = read
+        self.board.runner.factory = lambda _: device
+        self.assertEqual(await self.say("Send this draft."), "done")
+        self.assertEqual(await self.say("Send this draft."), "paused")
+        self.assertEqual(self.calls, [['click button "Send"']])
