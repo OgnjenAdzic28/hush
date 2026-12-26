@@ -44,11 +44,11 @@ class Opening:
 
     def __init__(self, runner):
         self.runner = runner
-        self.previous = self.app = self.task = self.latest = None
+        self.previous = self.app = self.task = None
         self.tasks = set()
 
     def partial(self, text):
-        request = self.latest = launch(text, self.runner.apps)
+        request = launch(text, self.runner.apps)
         app = request.app if request else None
         if self.task:
             if self.app != app and not self.task.done():
@@ -64,28 +64,18 @@ class Opening:
         async with self.runner.lock(app):
             session = self.runner.factory(0)
             try:
-                screen = await session.call("observe", app=app, full=True)
-                # The query itself can still change. Only prepare a native search
-                # box, and leave the text and any submission to the final turn.
-                if self.searching(app) and (ref := search_field(screen)):
-                    fresh = await session.call("observe", app=app, full=True, native=True)
-                    if (self.searching(app) and title(screen) == title(fresh)
-                            and ref == search_field(fresh)):
-                        await session.call("act", app=app, steps=[f"focus {ref}"])
+                # Even focusing an existing control could redirect the user's typing.
+                await session.call("observe", app=app, full=True)
             except (OSError, ValueError, TimeoutError):
                 pass  # The final request reads again and reports any real failure.
             finally:
                 await session.close()
 
-    def searching(self, app):
-        return (self.task is asyncio.current_task() and self.latest and self.latest.app == app
-                and re.match(r"(?:look up|search for|find)\b", self.latest.rest, re.I))
-
     def finish(self, text=""):
         request = launch(text, self.runner.apps) if text else None
         if self.task and (not request or request.app != self.app):
             self.task.cancel()
-        self.app = self.previous = self.task = self.latest = None
+        self.app = self.previous = self.task = None
 
     async def close(self):
         self.finish()
@@ -93,9 +83,11 @@ class Opening:
             await asyncio.gather(*self.tasks, return_exceptions=True)
 
 
-def named_edit(words):
+def named_edit(opening):
     """Keep the stated old value as a precondition on requests to move a named entry."""
-    words = re.sub(r"^(?:let's |let’s )", "", words, flags=re.I)
+    words = re.sub(r"^(?:let's |let’s )", "", opening.rest, flags=re.I)
+    if re.search(r"\b(?:in|on|into|using|inside|within|via|over to|at|for)\b", words, re.I):
+        return None
     if edit := edit_request(words):
         return edit
     moved = re.sub(r"^((?:(?:can|could|would) you )?(?:please )?)move ", r"\1change ", words, flags=re.I)
@@ -120,12 +112,18 @@ async def search(runner, job, request, screen):
         return None
     app, query = request.app, match[1]
     revision, session = job.revision, runner.session(job)
+    deadline, wait = runner.deadline(), 0
     async with runner.hold(job, app):
-        before = await runner.read(session, app)
-        if revision != job.revision or search_field(before) != ref or title(before) != title(screen):
-            return "paused", "The search box changed. Repeat the request."
         step = f'set {ref} "{query}"'
-        receipt, _ = await runner.send(job, {"app": app}, [step], runner.deadline())
+        while True:
+            if wait:
+                await asyncio.sleep(wait)
+            before = await runner.read(session, app)
+            if revision != job.revision or search_field(before) != ref or title(before) != title(screen):
+                return "paused", "The search box changed. Repeat the request."
+            receipt, wait = await runner.send(job, {"app": app}, [step], deadline)
+            if receipt is not None:
+                break
         if not receipt or not receipt.startswith("# 1/1 steps"):
             return "paused", f"I couldn’t enter the search in {app}."
         job.acted = True

@@ -270,8 +270,13 @@ class Runner:
             finally:
                 self.release(job)
 
-    async def answer(self, job, history, source=None):
-        window = ""
+    async def answer(self, job, history):
+        window, source = "", job.source_app
+        if source:
+            async with self.hold(job, source):
+                await self.session(job).call("observe", app=source, full=True)
+            if job.state != "working":
+                return ""
         if self.context or source:
             window = window_text(await self.question_window(job, source or self.apps[0]))
         data = request(job.goal, window, history)
@@ -280,6 +285,7 @@ class Runner:
                 data["source_app"] = source
             elif not self.context:
                 data["allowed_apps"] = self.apps
+            if source or not self.context:
                 # An earlier reading may be out of date, most of all after an
                 # edit. Without its value the agent has to read the app again.
                 data["history"] = [
@@ -345,8 +351,6 @@ class Runner:
                     if title(screen):
                         return "done", f"{app} is open."
                     return "paused", f"I couldn’t verify a window in {app}."
-                if callable(self.conversation) and re.match(r"tell me\b", opening.rest, re.I):
-                    return "done", await self.answer(job, [], source=app)
                 if (day := requested_day(opening.rest, date.today())) and (shown(screen) or app == "Calendar"):
                     return await navigate(self, job, app, day)
                 if searched := await search(self, job, opening, screen):
@@ -356,8 +360,8 @@ class Runner:
         request = explicit(job.goal, self.apps) if automatic and job.standalone and not job.acted else None
         button = button_request(job.goal) if self.buttons and not request else None
         edit = edit_request(job.goal) if self.edits and not job.previous_question else None
-        if automatic:
-            edit = named_edit(opening.rest if opening else job.goal)
+        if opening:
+            edit = named_edit(opening)
         if edit and job.refresh and not (job.pending or job.workflow):
             if finished := await change(self, job, edit, opening.app if opening else None):
                 return finished

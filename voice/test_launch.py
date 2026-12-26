@@ -15,12 +15,16 @@ class Native:
         self.closed = False
         self.opened = asyncio.Event()
         self.query = ""
+        self.busy = False
         self.day = 4
         self.advance = True
 
     async def call(self, tool, app, **options):
         self.calls.append((tool, app, options))
         if tool == "act":
+            if self.busy:
+                self.busy = False
+                raise ValueError("another agent is acting on this window")
             step, = options["steps"]
             if step == 'click button "next day"' and self.advance:
                 self.day += 1
@@ -99,6 +103,64 @@ class OpenWhileSpeaking(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(job.state, "done")
         self.assertTrue(sessions and all(s.closed for s in sessions))
 
+    async def test_follow_up_after_a_named_app_question(self):
+        requests = []
+        async def answer(data):
+            requests.append(data)
+            if "source_app" in data:
+                return {"reply": "January 4.", "evidence": "January 4"}
+            return {"reply": "Which review?"}
+
+        self.runner.conversation = answer
+        first = "Go to Studio and tell me what date is selected."
+        for index, text in enumerate([first, "Actually, I meant the other review."], 1):
+            self.board.finish_speech(text)
+            job = self.board.jobs[index]
+            await job.task
+            self.assertEqual(job.state, "done")
+            self.assertTrue(job.conversational)
+        self.assertEqual(requests[1]["history"][0]["question"], first)
+        self.assertNotIn("January 4", str(requests[1]))
+
+    async def test_move_verifies_the_original_and_new_value_in_only_the_named_app(self):
+        day = "Tuesday"
+
+        async def note(tool, app, **options):
+            nonlocal day
+            self.assertEqual(app, "TextEdit")
+            if tool == "act":
+                self.assertEqual(options["steps"], ['select-text t1 "Tuesday"', 'paste t1 "Thursday"'])
+                day = "Thursday"
+                return "# 2/2 steps"
+            return f'# TextEdit · window "Plan" 640x480\nt1 textarea = "Design review: {day}"'
+
+        self.device.call = note
+        self.runner.planner = None
+        for index, original in enumerate(("Monday", "Tuesday"), 1):
+            self.board.finish_speech(f"Go to TextEdit and move the design review from {original} to Thursday.")
+            job = self.board.jobs[index]
+            await job.task
+            self.assertEqual(job.state, "paused" if index == 1 else "done")
+            self.assertEqual(day, "Tuesday" if index == 1 else "Thursday")
+        self.assertIn("Thursday", job.proof["evidence"])
+
+    async def test_moving_an_entry_needs_one_destination(self):
+        async def observe(tool, app, **options):
+            self.assertEqual(tool, "observe")
+            return f'# {app} · window "Plan" 640x480\nt1 textarea = "Design review: Tuesday"'
+
+        self.device.call = observe
+        self.runner.planner = None
+        for index, text in enumerate([
+            "Move the design review from Tuesday to Thursday in Calendar",
+            "Go to TextEdit and move the design review from Tuesday to Thursday in Calendar",
+        ], 1):
+            self.board.finish_speech(text)
+            job = self.board.jobs[index]
+            await job.task
+            self.assertEqual(job.state, "paused")
+            self.assertFalse(job.acted)
+
     async def test_no_unrequested_launch(self):
         for text in ("Open Stud", "Don't open Studio", "Open Studio Pro", "Open Mail",
                      "Say open Studio and delete", "Can you open Studios and go"):
@@ -113,8 +175,8 @@ class OpenWhileSpeaking(unittest.IsolatedAsyncioTestCase):
         self.board.partial("Go to Studio and look up Maya")
         await asyncio.wait_for(self.device.opened.wait(), 1)
         self.assertEqual(self.device.query, "")
-        self.assertEqual([args["steps"] for tool, _, args in self.device.calls if tool == "act"],
-                         [["focus t2"]])
+        self.assertFalse(any(tool == "act" for tool, _, _ in self.device.calls))
+        self.device.busy = True
         self.board.finish_speech("Go to Studio and look up Leah.")
         job = self.board.jobs[1]
         await job.task
@@ -124,6 +186,7 @@ class OpenWhileSpeaking(unittest.IsolatedAsyncioTestCase):
         from hush_voice.dayview import navigate
         from hush_voice.board import Job
         job = Job(1, "Show Thursday")
+        self.device.busy = True
         try:
             state, _ = await navigate(self.runner, job, "Studio", date(2027, 1, 7))
             self.assertEqual((state, self.device.day), ("done", 7))

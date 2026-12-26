@@ -41,8 +41,8 @@ Existing installations keep their previous settings. In the CLI use
   while you speak. “Go to” and “pull up” also work with an allowed app.
   Voice waits for a repeated name or a continuation like “and find”.
   A new request can cancel a queued launch. A window already opened stays
-  open. When a native search box is unambiguous, Voice can focus it early.
-  It waits for the finished query before entering any text.
+  open. For “open Notes and find the budget”, Voice waits for the
+  finished query before touching a unique native search box.
 * “Go to TextEdit and move the design review from Tuesday to Thursday”
   updates a matching line such as `Design review: Tuesday` in TextEdit.
   The old value must match. This edits the note only.

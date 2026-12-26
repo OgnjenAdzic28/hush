@@ -1,5 +1,6 @@
 """Navigate a native day view without reading appointment details into the planner."""
 
+import asyncio
 import re
 from datetime import date, datetime, timedelta
 
@@ -37,7 +38,8 @@ async def navigate(runner, job, app, day):
     target = {"app": app}
     async with runner.hold(job, app):
         screen = await runner.read(session, app)
-        for _ in range(8):
+        deadline, wait, moves = runner.deadline(), 0, 0
+        while moves < 8:
             current = shown(screen)
             if revision != job.revision or not current:
                 break
@@ -50,7 +52,15 @@ async def navigate(runner, job, app, day):
             if not unique_button(screen, label):
                 break
             step = f'click button "{label}"'
-            receipt, _ = await runner.send(job, target, [step], runner.deadline(), native=True)
+            receipt, wait = await runner.send(job, target, [step], deadline, native=True)
+            if receipt is None:
+                if wait:
+                    await asyncio.sleep(wait)
+                screen = await runner.read(session, app)
+                if shown(screen) != current:
+                    break
+                continue
+            moves += 1
             if not receipt or not receipt.startswith("# 1/1 steps"):
                 break
             job.acted = True
