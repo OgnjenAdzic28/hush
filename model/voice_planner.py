@@ -102,7 +102,11 @@ def local_first(fallback=None):
         if answer is not None:
             return answer
         if eligible and any(r.get("step") for r in recent):
-            return {"ask": "Check the view. The change could not be verified."}
+            # The first observation determines who proposed the action. An
+            # agent that took over an unsupported view still owns its next turn.
+            first = proposal(job.goal, apps, recent[:1], listening=listening)
+            if (draft and draft.dispatched) or (first and "step" in first):
+                return {"ask": "Check the view. The change could not be verified."}
         if fallback:
             return await fallback(job, apps)
         return {"ask": "Check the view or use a general planner for this request."}

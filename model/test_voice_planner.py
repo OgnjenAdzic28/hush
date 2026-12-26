@@ -87,6 +87,28 @@ class VoicePlanner(IsolatedAsyncioTestCase):
         self.assertEqual(await local_first(fallback)(job, ["Viewer"]), {"ask": "Which page?"})
         fallback.assert_awaited_once_with(job, ["Viewer"])
 
+    async def test_agent_can_finish_an_action_the_local_planner_declined(self):
+        step = {"app": "Viewer", "step": "click b1"}
+        done = {"app": "Viewer", "done": "Map is larger"}
+        fallback = AsyncMock(side_effect=[step, done])
+        planner = local_first(fallback)
+        first = view()
+        first["outline"] = first["outline"].replace('field "Zoom"', 'field "Scale"')
+        job = SimpleNamespace(goal="Zoom in", history=[first], previous_question=None)
+        self.assertEqual(await planner(job, ["Viewer"]), step)
+        job.history.append(view(110, "click b1"))
+        self.assertEqual(await planner(job, ["Viewer"]), done)
+        self.assertEqual(fallback.await_count, 2)
+
+    async def test_unverified_local_click_never_reaches_the_agent(self):
+        fallback = AsyncMock()
+        planner = local_first(fallback)
+        job = SimpleNamespace(goal="Zoom in", history=[view()], previous_question=None)
+        self.assertIn("step", await planner(job, ["Viewer"]))
+        job.history.append(view(100, "click b1"))
+        self.assertIn("ask", await planner(job, ["Viewer"]))
+        fallback.assert_not_awaited()
+
 
 if __name__ == "__main__":
     main()
