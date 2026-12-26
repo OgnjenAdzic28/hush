@@ -26,8 +26,6 @@ struct VoiceStatus: Equatable {
   let phase: Phase
   var speaking = false
   var caption = ""
-  /// The caption repeats finished words rather than giving a result.
-  var echo = false
   var slowConnection = false
 
   static func current(loading: Bool, listening: Bool, jobs: [Job], draft: String,
@@ -147,7 +145,7 @@ struct VoiceSpin {
   var moving: Bool { target != 0 }
 }
 
-// Only the glass needs display ticks. The cursor, controls and transcripts
+// Only the glass needs display ticks. The cursor, controls and replies
 // stay outside this timeline, and a still frame has no schedule.
 private struct RotateGlass: ViewModifier {
   let spin: VoiceSpin
@@ -234,15 +232,20 @@ struct VoiceArtwork: View {
     Text(phase.rawValue).font(.system(size: 11, weight: .semibold))
       .foregroundStyle(ink).fixedSize()
   }
-  private func caption(_ text: String, echo: Bool) -> some View {
-    Text(text).font(.system(size: 20, weight: .regular)).tracking(-0.21)
-      .lineSpacing(7).foregroundStyle(.white.opacity(echo ? 0.62 : 1)).multilineTextAlignment(.leading)
-      .lineLimit(8).fixedSize(horizontal: false, vertical: true)
-      .padding(.horizontal, 14).padding(.vertical, 9)
-      .background(.black, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-      .shadow(color: .black.opacity(0.11), radius: 7, y: 2)
+  private func reply(_ text: String, progress: CGFloat) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+    return Text(text).font(.system(size: 17, weight: .medium)).tracking(-0.16)
+      .lineSpacing(4).foregroundStyle(.white).multilineTextAlignment(.leading)
+      .lineLimit(9).fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 16).padding(.vertical, 11)
+      .background(Color(white: 0.055).opacity(0.96), in: shape)
+      .overlay(shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.75))
+      .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
       .frame(maxWidth: 357)
+      .scaleEffect(0.94 + progress * 0.06, anchor: .top)
+      .opacity(progress)
   }
+
   var body: some View {
     let width = from.phase.width + (to.phase.width - from.phase.width) * mix
     let change = from.phase != to.phase
@@ -281,10 +284,14 @@ struct VoiceArtwork: View {
       }
     }
     .overlay(alignment: .top) {
+      if !from.caption.isEmpty && from.caption != to.caption && mix < 1 {
+        reply(from.caption, progress: 1 - mix)
+          .offset(y: (from.slowConnection ? 158.5 : Self.captionY) - 8 * mix)
+      }
       if !to.caption.isEmpty {
-        let show = from.caption.isEmpty ? mix : 1
-        caption(to.caption, echo: to.echo).opacity(show)
-          .offset(y: (to.slowConnection ? 158.5 : Self.captionY) + 5 * (1 - show))
+        let show = from.caption == to.caption ? 1 : mix
+        reply(to.caption, progress: show)
+          .offset(y: (to.slowConnection ? 158.5 : Self.captionY) - 9 * (1 - show))
       }
     }
     .frame(width: Self.size.width, height: Self.size.height)
@@ -298,7 +305,7 @@ private struct Transition: View {
   private let start = Date()
   var body: some View {
     let animate = old.phase != new.phase || old.bright != new.bright ||
-      old.caption.isEmpty != new.caption.isEmpty || old.slowConnection != new.slowConnection
+      old.caption != new.caption || old.slowConnection != new.slowConnection
     if reduceMotion || !animate {
       VoiceArtwork(from: new, to: new, elapsed: 1, spin: reduceMotion ? VoiceSpin() : spin)
     } else {
@@ -359,11 +366,9 @@ final class VoiceOverlay {
   private var spin = VoiceSpin()
   private var display: NSHostingView<Transition>?
   private var dismiss: Task<Void, Never>?
-  private var forget: Task<Void, Never>?
   /// Results follow the captions setting. Questions and failures always show.
   private var replies = [(text: String, always: Bool)]()
   private var notice = ""
-  private var showHeard = false
   private var slow = false
   private weak var desk: Desk?
   private var visible = false
@@ -463,24 +468,12 @@ final class VoiceOverlay {
 
   /// Something the user needs to know, shown even with captions off.
   func notify(_ desk: Desk, _ text: String) {
-    showHeard = false
     notice = text
     scheduleDismissal(desk)
     if self.desk == nil { show(desk) } else { refresh(desk) }
   }
 
-  /// Leave the request up until its result, or briefly if it starts no task.
-  func keepHeard(_ desk: Desk) {
-    showHeard = true
-    forget?.cancel()
-    forget = Task { [weak self, weak desk] in
-      try? await Task.sleep(for: .seconds(2.5))
-      guard !Task.isCancelled, let self, let desk else { return }
-      self.showHeard = false
-      self.refresh(desk)
-    }
-    refresh(desk)
-  }
+  func beginRequest() { resetCaption() }
 
   func updateJobs(_ desk: Desk, previous: [Job]) {
     let finished = desk.jobs.filter { current in
@@ -489,7 +482,6 @@ final class VoiceOverlay {
     }
     if !finished.isEmpty {
       notice = ""
-      showHeard = false
       for job in finished {
         if job.state == "failed" && job.note.localizedCaseInsensitiveContains("connection timed out") {
           slow = true
@@ -510,16 +502,13 @@ final class VoiceOverlay {
     }
   }
 
-  private func caption(_ desk: Desk) -> (text: String, echo: Bool) {
-    if desk.captions && !desk.draft.isEmpty { return (String(desk.draft.prefix(320)), false) }
-    if !notice.isEmpty { return (notice, false) }
+  private func caption(_ desk: Desk) -> String {
+    if !notice.isEmpty { return notice }
+    guard desk.draft.isEmpty else { return "" }
     let shown = replies.filter { desk.captions || $0.always }.map(\.text)
-    if !shown.isEmpty { return (shown.joined(separator: "\n"), false) }
-    if let job = desk.jobs.last, job.asking, desk.listening { return (job.note, false) }
-    if desk.captions && !desk.heard.isEmpty && (showHeard || desk.jobs.contains(where: \.working)) {
-      return (String(desk.heard.prefix(320)), true)
-    }
-    return ("", false)
+    if !shown.isEmpty { return shown.joined(separator: "\n") }
+    if let job = desk.jobs.last, job.asking, desk.listening { return job.note }
+    return ""
   }
 
   // A review belongs to a finished request, so it steps aside during speech.
@@ -548,16 +537,14 @@ final class VoiceOverlay {
 
   func refresh(_ desk: Desk) {
     guard self.desk != nil else { return }
-    if !desk.draft.isEmpty { resetCaption() }
     let reviews = desk.jobs.filter { $0.state == "review" }
     let review = desk.draft.isEmpty ? reviews.first : nil
-    let line = review == nil ? caption(desk) : ("", false)
+    let line = review == nil ? caption(desk) : ""
     guard var next = VoiceStatus.current(loading: desk.micBusy, listening: desk.listening,
-          jobs: desk.jobs, draft: desk.draft, caption: line.0, slowConnection: slow) else {
+          jobs: desk.jobs, draft: desk.draft, caption: line, slowConnection: slow) else {
       hide()
       return
     }
-    next.echo = line.1
     if let speechActivity { next.speaking = speechActivity }
     stop.setAccessibilityLabel(desk.talking ? "Mute microphone" : desk.active > 0 ? "Stop tasks" : "Close")
     if next != status {

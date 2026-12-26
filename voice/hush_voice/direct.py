@@ -6,10 +6,10 @@ from .edits import clipped, find, fits, result, same
 from .wording import problem
 
 
-async def scan(runner, job, edit):
+async def scan(runner, job, edit, scope):
     """Each value the label could mean, and any allowed app that could not be read in full."""
     revision, found, unread = job.revision, [], None
-    for app in runner.apps:
+    for app in ([scope] if scope else runner.apps):
         async with runner.hold(job, app):
             try:
                 outline = await runner.read(runner.session(job), app)
@@ -27,13 +27,13 @@ async def scan(runner, job, edit):
     return found, unread
 
 
-async def change(runner, job, edit):
+async def change(runner, job, edit, scope=None):
     """Return the finished turn. None means the request needs a planner."""
     revision, session = job.revision, runner.session(job)
     deadline, wait = runner.deadline(), 0
     while True:
         await asyncio.sleep(wait)
-        found, unread = await scan(runner, job, edit)
+        found, unread = await scan(runner, job, edit, scope)
         if job.revision != revision:
             return "paused", ""
         if unread and not runner.planner:

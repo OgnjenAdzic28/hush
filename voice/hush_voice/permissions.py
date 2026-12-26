@@ -3,6 +3,7 @@
 import re
 
 from .edits import elements
+from .launch import launch
 from .wording import title
 
 
@@ -74,7 +75,8 @@ def routine(goal, apps, app, step, outline):
             ref = unique_button(outline, label)
             if ref and step in (f"click {ref}", f'click button "{label}"'):
                 return True
-    target, words = scoped(goal, apps)
+    opening = launch(goal, apps)
+    target, words = (opening.app, opening.rest) if opening else scoped(goal, apps)
     if target != app or not re.match(r"(?:please )?(?:type|draft|write|compose|create|add|insert|paste)\b",
                                      words, re.I):
         return False

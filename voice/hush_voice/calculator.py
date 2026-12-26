@@ -12,16 +12,38 @@ OPERATORS = {
 }
 
 
-def calculation(goal, apps):
+def calculation(goal, apps, opening=None):
     if "Calculator" not in apps:
         return None
-    match = re.fullmatch(
-        r"(?:in ?calculator,? (?:type|calculate|enter|what is)|calculate) "
-        r"(\d{1,8}) (plus|minus|times|multiplied by|divided by) (\d{1,8})"
-        r"(?:,? and (?:hit|press|click) equals)?[.?!]?", goal, re.I)
-    if not match:
+    if opening:
+        if opening.app != "Calculator":
+            return None
+        goal = "calculate " + opening.rest
+    words = re.sub(r"^(?:in ?calculator,? |calculate )", "", goal, flags=re.I)
+    if words == goal:
         return None
-    a, op, b = match.groups()
+    words = re.sub(r"^(?:type(?: in)?|calculate|enter|what is|work out) ", "", words, flags=re.I)
+    words = re.sub(r"(?:,? and (?:hit|press|click) equals| for me)?[.?!]?$", "", words, flags=re.I)
+    match = re.fullmatch(
+        r"(\d{1,8}) (plus|minus|times|multiplied by|divided by) (\d{1,8})", words, re.I)
+    if match:
+        a, op, b = match.groups()
+    elif division := re.fullmatch(
+        r"(?:divide (\d{1,8}) by |(\d{1,8}),? (?:and )?(?:then )?divide (?:it |that )?by )(\d{1,8})",
+        words, re.I,
+    ):
+        a, op, b = division[1] or division[2], "divided by", division[3]
+    elif split := re.fullmatch(
+        r"split (?:the )?\$?(\d{1,8})(?: dollars)? "
+        r"(?:(?:for (?:the )?[a-z -]{1,32} )?(?:between|among) (?:the )?)?"
+        r"(\d{1,4}|two|three|four|five|six|seven|eight|nine|ten) (?:ways|of us|people)",
+        words, re.I,
+    ):
+        count = split[2].lower()
+        names = "zero one two three four five six seven eight nine ten".split()
+        a, op, b = split[1], "divided by", count if count.isdecimal() else str(names.index(count))
+    else:
+        return None
     key, symbol = OPERATORS[op.lower()]
     return [*a, key, *b, "Equals"], f"{a} {symbol} {b}"
 

@@ -53,7 +53,7 @@ def options():
     parser.add_argument("--context", action="store_true",
                         help="Read the sole allowed app before planning each request")
     parser.add_argument("--automatic", action="store_true",
-                        help="Start stable spreadsheet requests during speech and handle routine actions")
+                        help="Open named apps and start routine actions during speech")
     parser.add_argument("--edits", action="store_true",
                         help="Make a named change with a stated value without review")
     parser.add_argument("--buttons", action="store_true",

@@ -7,10 +7,13 @@ import re
 import signal
 import tempfile
 import time
+from datetime import date
 from contextlib import asynccontextmanager
 from .buttons import button_request, resolve_button
 from .direct import change
+from .dayview import navigate, requested_day, shown
 from .permissions import authorized_click, explicit, routine
+from .launch import launch, named_edit, search
 from .calculator import calculate, calculation
 from .edits import clipped, edit_request
 from .workflows import Workflows
@@ -213,7 +216,7 @@ class Runner:
                 try:
                     await session.call("observe", app=app, full=True, native=True)
                 except ValueError:
-                    pass  # Not running. Speech in progress never opens an app.
+                    pass  # The general warm-up only reads running apps.
         finally:
             await session.close()
 
@@ -267,14 +270,15 @@ class Runner:
             finally:
                 self.release(job)
 
-    async def answer(self, job, history):
+    async def answer(self, job, history, source=None):
         window = ""
-        if self.context:
-            window = window_text(await self.question_window(job, self.apps[0]))
+        if self.context or source:
+            window = window_text(await self.question_window(job, source or self.apps[0]))
         data = request(job.goal, window, history)
-        source = None
         if callable(self.conversation):
-            if not self.context:
+            if source:
+                data["source_app"] = source
+            elif not self.context:
                 data["allowed_apps"] = self.apps
                 # An earlier reading may be out of date, most of all after an
                 # edit. Without its value the agent has to read the app again.
@@ -285,7 +289,7 @@ class Runner:
                     for turn in data["history"]
                 ]
             result = await self.conversation(data)
-            if not self.context and isinstance(result, dict) and set(result) == {"app", "read"}:
+            if not source and not self.context and isinstance(result, dict) and set(result) == {"app", "read"}:
                 source = result["app"]
                 if result["read"] is not True or source not in self.apps:
                     raise ValueError("Expected one allowed app read")
@@ -327,21 +331,35 @@ class Runner:
             if any(item["app"] not in self.apps for item in job.workflow):
                 raise ValueError("Workflow uses apps outside the allowed list")
         automatic = self.automatic and not (job.workflow or job.revision or job.previous_question or job.provisional)
+        opening = launch(job.goal, self.apps) if automatic else None
         if automatic and not job.pending and job.refresh:
-            if op := calculation(job.goal, self.apps):
+            if op := calculation(job.goal, self.apps, opening):
                 return await calculate(self, job, op)
-            for app in self.apps:
-                if re.fullmatch(r"(?:please )?(?:open|launch) " + re.escape(app) + r"[.!]?", job.goal, re.I):
-                    async with self.hold(job, app):
-                        screen = await self.session(job).call("observe", app=app, full=True)
+            if opening:
+                app = opening.app
+                async with self.hold(job, app):
+                    screen = await self.session(job).call("observe", app=app, full=True)
+                if revision != job.revision:
+                    return "stopped", ""
+                if not opening.rest:
                     if title(screen):
                         return "done", f"{app} is open."
                     return "paused", f"I couldn’t verify a window in {app}."
+                if callable(self.conversation) and re.match(r"tell me\b", opening.rest, re.I):
+                    return "done", await self.answer(job, [], source=app)
+                if (day := requested_day(opening.rest, date.today())) and (shown(screen) or app == "Calendar"):
+                    return await navigate(self, job, app, day)
+                if searched := await search(self, job, opening, screen):
+                    return searched
+                job.seen = {"app": app}, screen
+                job.history.append({"app": app, "outline": screen[:9000], "step": None})
         request = explicit(job.goal, self.apps) if automatic and job.standalone and not job.acted else None
         button = button_request(job.goal) if self.buttons and not request else None
         edit = edit_request(job.goal) if self.edits and not job.previous_question else None
+        if automatic:
+            edit = named_edit(opening.rest if opening else job.goal)
         if edit and job.refresh and not (job.pending or job.workflow):
-            if finished := await change(self, job, edit):
+            if finished := await change(self, job, edit, opening.app if opening else None):
                 return finished
             if job.revision != revision:
                 return "paused", ""
@@ -365,7 +383,7 @@ class Runner:
             plan = job.workflow[len(job.steps)]
         elif direct:
             plan = {"read": True, "app": direct}
-        elif job.refresh and (button or (self.planner and (self.context or job.previous_question))):
+        elif job.refresh and not opening and (button or (self.planner and (self.context or job.previous_question))):
             plan = {"app": self.apps[0], "read": True}
         elif button:
             step = resolve_button(button, job.history[-1]["outline"])
