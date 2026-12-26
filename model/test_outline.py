@@ -2,7 +2,7 @@
 
 import unittest
 
-from outline import propose
+from outline import propose, title
 from suggest import Suggestion
 
 HEADER = '# Example · window "New file" 420x322\n'
@@ -53,6 +53,16 @@ class OutlineTests(unittest.TestCase):
             FORM + siblings,
         ]:
             self.assertIsNone(propose("Click Add", notes + FORM), notes)
+
+    def test_title_for_plan(self):
+        self.assertEqual(
+            title("# started Example in the background\n" + FORM), "New file"
+        )
+        self.assertEqual(title(HEADER.replace("New file", r"A \"draft\"")), 'A "draft"')
+        for name in ("", " ", "A" * 60 + "…", r"A\nB"):
+            self.assertIsNone(title(HEADER.replace("New file", name)))
+        self.assertIsNone(title("# warning\n" + FORM))
+        self.assertIsNone(title("e1 window"))
 
     def test_modal_scope(self):
         text = (
