@@ -290,7 +290,9 @@ class Board:
                 job.standalone = not (reply or provisional or continuation) and goals == [text]
                 opening = launch(goal, self.runner.apps) if getattr(self.runner, "automatic", False) else None
                 if (conversation and callable(self.runner.conversation) and opening
-                        and re.match(r"tell me\b", opening.rest, re.I)):
+                        and re.match(r"(?:tell me|explain|summari[sz]e|read me|"
+                                     r"(?:check )?(?:what|when|where|who|whose|which|how|why|whether|"
+                                     r"is|are|does|did))\b", opening.rest, re.I)):
                     job.source_app = opening.app
                 job.conversational = reply or bool(job.source_app) or (
                     conversation and not opening and question(goal))

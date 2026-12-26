@@ -103,6 +103,29 @@ class OpenWhileSpeaking(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(job.state, "done")
         self.assertTrue(sessions and all(s.closed for s in sessions))
 
+    async def test_follow_up_uses_the_new_day_with_window_context_enabled(self):
+        prompts = []
+
+        async def answer(data):
+            prompts.append(data)
+            if "source_app" in data:
+                return {"reply": "January 4.", "evidence": "January 4"}
+            return {"reply": "January 5."}
+
+        self.runner.apps = ["Studio"]
+        self.runner.context = True
+        self.runner.conversation = answer
+        first = "Open Studio and summarize the current day."
+        self.board.finish_speech(first)
+        await self.board.jobs[1].task
+        self.assertEqual(self.board.jobs[1].note, "January 4.")
+        self.device.day = 5
+        self.board.finish_speech("What about now?")
+        await self.board.jobs[2].task
+        self.assertEqual(prompts[-1]["history"][0]["question"], first)
+        self.assertNotIn("January 4", str(prompts[-1]))
+        self.assertIn("January 5", prompts[-1]["window"])
+
     async def test_follow_up_after_a_named_app_question(self):
         requests = []
         async def answer(data):

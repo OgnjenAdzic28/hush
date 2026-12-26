@@ -285,15 +285,14 @@ class Runner:
                 data["source_app"] = source
             elif not self.context:
                 data["allowed_apps"] = self.apps
-            if source or not self.context:
-                # An earlier reading may be out of date, most of all after an
-                # edit. Without its value the agent has to read the app again.
-                data["history"] = [
-                    {"question": turn["question"], "answer": (
-                        f"(Answered from {turn['source']}. Read it again for current facts.)"
-                        if turn.get("source") else turn["answer"])}
-                    for turn in data["history"]
-                ]
+            # An earlier reading may be out of date, most of all after an
+            # edit. Without its value the agent has to read the app again.
+            data["history"] = [
+                {"question": turn["question"], "answer": (
+                    f"(Answered from {turn['source']}. Read it again for current facts.)"
+                    if turn.get("source") else turn["answer"])}
+                for turn in data["history"]
+            ]
             result = await self.conversation(data)
             if not source and not self.context and isinstance(result, dict) and set(result) == {"app", "read"}:
                 source = result["app"]
