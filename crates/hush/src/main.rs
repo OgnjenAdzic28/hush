@@ -36,7 +36,7 @@ usage:
                                             bundle id or absolute .app path); if it takes
                                             the user's focus, Hush gives it back
   hush observe APP [--window W] [--focus REF] [--full] [--menus]
-  hush act APP [--window W] STEP...         each STEP is one quoted step
+  hush act APP [--window W] [--full] STEP...  return changes or the full final outline
   hush timeline APP [--window W] EVENT...   events on a schedule; - reads them from stdin
   hush script APP SOURCE [--js]
   hush see APP [--window W] [--ref REF] [--width N] [--out FILE]
