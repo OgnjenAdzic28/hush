@@ -24,16 +24,26 @@ class Example:
 # No shared nouns between fitting, development and the last test.
 VOCAB = {
     "train": "branch period supplier booking article coupon category phone channel "
-             "discount minutes attendees rating store partner policy location invoice "
-             "credit hours points file bank user project case region folder",
+    "discount minutes attendees rating store partner policy location invoice "
+    "credit hours points file bank user project case region folder",
     "dev": "channelled feed warehouse customer lens festival event version recipient "
-           "division rental vendor total album request campaign asset interval",
+    "division rental vendor total album request campaign asset interval",
     "test": "playlist parcel destination journal product ticket profile enrollment "
-            "shipment recipient_id seat contract schedule series topic transport",
+    "shipment recipient_id seat contract schedule series topic transport",
 }
 TYPES = ("field", "button", "row", "checkbox", "link", "popup")
-KINDS = ("plain", "punctuation", "modifier", "required", "number", "missing",
-         "ambiguous", "disabled", "opposite", "out_of_role")
+KINDS = (
+    "plain",
+    "punctuation",
+    "modifier",
+    "required",
+    "number",
+    "missing",
+    "ambiguous",
+    "disabled",
+    "opposite",
+    "out_of_role",
+)
 QUALIFIERS = ("primary", "backup", "regional", "local", "current", "new", "old")
 ATTRIBUTES = ("name", "identifier", "description", "code", "status", "date", "number")
 
@@ -52,7 +62,9 @@ def generate(split: str, size: int, seed: int):
         nearby = [f"{noun} {wrong}", f"{decoy} {attr}", f"{qualifier} {query}"]
         copies = 1
         if kind == "punctuation":
-            label = rng.choice([f"{noun}-{attr}", f"{noun.upper()} / {attr}", f"{noun}_{attr}"])
+            label = rng.choice(
+                [f"{noun}-{attr}", f"{noun.upper()} / {attr}", f"{noun}_{attr}"]
+            )
         elif kind == "modifier":
             query = f"{qualifier} {query}"
             nearby = [label, f"{alt} {label}", f"{qualifier} {noun} {wrong}"]
@@ -76,7 +88,9 @@ def generate(split: str, size: int, seed: int):
         rows = [(role, text, True, False) for text in nearby]
         rows += [(other, label, True, False)]
         for _ in range(rng.randrange(1, 10)):
-            rows.append((rng.choice(TYPES), rng.choice(words) + " " + wrong, True, False))
+            rows.append(
+                (rng.choice(TYPES), rng.choice(words) + " " + wrong, True, False)
+            )
         positive = copies == 1 and kind not in ("opposite", "disabled")
         rows += [(role, label, kind != "disabled", positive)] * copies
         rng.shuffle(rows)

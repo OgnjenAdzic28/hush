@@ -1,32 +1,39 @@
-"""Fit a logistic control matcher on synthetic windows. Never read desktop data."""
+"""Learn which endings preserve a control's meaning from synthetic pairs."""
 
 import json
-from math import sqrt
+from collections import Counter
 
-from selector import features, probability, words
+from selector import words
 from windows import generate
 
 
-def fit(n=12000):
-    weights = None
-    for i, window in enumerate(generate("train", n, seed=191)):
+def fit(windows, min_support=25):
+    hits = Counter()
+    misses = set()
+    for window in windows:
         if window.kind in ("ambiguous", "disabled"):
-            # A label alone cannot determine whether the control is available.
+            # Availability is a property of the window, not of its labels.
             continue
         target = words(window.query)
         for control in window.controls:
             if control.role != window.role:
                 continue
-            x = features(target, words(control.label))
-            if weights is None:
-                weights = [0.0] * len(x)
-            correct = control.ref == window.answer
-            error = correct - probability(weights, x)
-            step = 0.4 * error / sqrt(1 + i / 5000)
-            for j, val in enumerate(x):
-                weights[j] += step * val
-    return [round(w, 4) for w in weights]
+            label = words(control.label)
+            if label[: len(target)] != target:
+                continue
+            suffix = (control.role, *label[len(target) :])
+            if control.ref == window.answer:
+                hits[suffix] += 1
+                if window.kind == "plain" and control.role == "button":
+                    # Native buttons that open a further dialog often use an ellipsis.
+                    for ending in ("…", "..."):
+                        hits[(control.role, *words(ending))] += 1
+            else:
+                misses.add(suffix)
+    return sorted(
+        s for s, count in hits.items() if count >= min_support and s not in misses
+    )
 
 
 if __name__ == "__main__":
-    print(json.dumps(fit()))
+    print(json.dumps(fit(generate("train", 24000, seed=191)), ensure_ascii=False))
