@@ -61,6 +61,8 @@ struct World {
     second: Option<String>,
     /// An untitled dialog is open that the app doesn't make its main window.
     dialog: bool,
+    dialog_after: usize,
+    received: Vec<u64>,
     /// The document saves by itself (an autosave, another person's edit)
     /// after this many event count checks, and reports an event.
     saves_after_polls: u32,
@@ -217,6 +219,13 @@ impl Platform for Fake {
                 ..window()
             });
         }
+        {
+            let mut world = self.world.borrow_mut();
+            if world.dialog_after > 0 {
+                world.dialog_after -= 1;
+                world.dialog = world.dialog_after == 0;
+            }
+        }
         if self.world.borrow().dialog {
             windows.push(WindowInfo {
                 id: 12,
@@ -268,6 +277,9 @@ impl Platform for Fake {
             return Err(Error::Stale("window \"Doc\" is gone".into()));
         }
         let mut nodes = vec![element(H::Window, Role::Window, "Doc", None)];
+        if window.id == 12 {
+            nodes[0].role = Role::Dialog;
+        }
         if world.stray_item {
             nodes.push(element(H::Stray, Role::MenuItem, "Helvetica", Some(0)));
         }
@@ -383,6 +395,7 @@ impl Platform for Fake {
         let text = format!("{op:?}");
         {
             let mut world = self.world.borrow_mut();
+            world.received.push(window.id);
             if world.reads_at_first_op.is_none() {
                 world.reads_at_first_op = Some(world.reads);
             }
@@ -410,6 +423,12 @@ impl Platform for Fake {
             Op::Key { combo, .. } => {
                 let mut world = self.world.borrow_mut();
                 world.menu_open = false;
+                if combo.to_string() == "cmd+o" {
+                    world.dialog_after = 2;
+                }
+                if combo.to_string() == "enter" && window.id == 12 {
+                    world.dialog = false;
+                }
                 if combo.to_string() == "down" && world.message.is_some() {
                     world.message = Some(format!(
                         "{}{}",
@@ -1947,4 +1966,46 @@ fn test_reuses_its_shells_window_but_does_not_release_it_to_other_agents() {
     assert!(other.claim(&app(), &window()).is_err());
     drop(shell);
     other.claim(&app(), &window()).unwrap();
+}
+
+#[test]
+fn delayed_non_main_dialog_gets_input_then_returns_to_its_parent() {
+    let mut engine = Engine::new(Fake::new());
+    let report = engine
+        .act(
+            "Editor",
+            Some("Doc"),
+            &steps(&["key cmd+o", "wait-dialog", "key enter", "type done"]),
+        )
+        .unwrap();
+    assert!(report.contains("# 4/4"), "{report}");
+    assert_eq!(engine.platform().world.borrow().received, [7, 12, 7]);
+}
+
+#[test]
+fn conditional_steps_are_checked_skipped_and_saved() {
+    let mut engine = Engine::new(Fake::new());
+    let absent = r#"if-present button "Sav" then click button "Save""#;
+    let present = r#"if-present button "Save" then click button "Save""#;
+    assert!(
+        engine
+            .act(
+                "Editor",
+                None,
+                &steps(&[present, r#"if-present button "X" then bogus"#])
+            )
+            .is_err()
+    );
+    assert!(engine.platform().ops().is_empty());
+    let report = engine
+        .act("Editor", None, &steps(&[absent, present, "wait-dialog"]))
+        .unwrap();
+    assert!(
+        report.contains("# 3/3") && report.contains("skipped"),
+        "{report}"
+    );
+    assert_eq!(engine.platform().ops().len(), 1);
+    let saved = engine.save().unwrap();
+    assert!(saved.contains(absent) && saved.contains(present), "{saved}");
+    assert!(hush_core::test_file::parse(&saved).is_ok());
 }

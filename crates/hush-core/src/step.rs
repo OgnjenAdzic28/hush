@@ -57,6 +57,7 @@ pub enum Condition {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
+    WaitDialog,
     Click {
         target: Target,
         button: Button,
@@ -145,7 +146,7 @@ pub const DEFAULT_WAIT: Duration = Duration::from_secs(5);
 pub const DEFAULT_ASK: Duration = Duration::from_secs(300);
 
 /// Syntax help for tool descriptions. Kept short: it rides on every request.
-pub const SYNTAX: &str = "click REF|X,Y · double REF · right REF · set REF VALUE · type [REF] TEXT · \
+pub const SYNTAX: &str = "wait-dialog · if-present ROLE \"NAME\" then STEP · click REF|X,Y · double REF · right REF · set REF VALUE · type [REF] TEXT · \
 key COMBO [xN] · menu A > B · pick REF OPTION · hover REF|X,Y · select-text REF TEXT · paste REF TEXT (macOS) · select REF · focus REF · \
 scroll REF up|down|left|right [N] · show REF · drag REF|X,Y to REF|X,Y (to a ref: takes its place) · wait gone REF|REF|REF = V|text \"T\"|change [REF]|500ms [within 10s, up to 10m] · \
 ask [until COND] [within 5m] (hand the window to the user and wait till they switch to the app and back; tell them in chat what you need) · \
@@ -155,6 +156,26 @@ REF can also be an outline line's head: button \"Save\", field[2]; click, double
 
 /// Finds the ref a locator names, in the window the step will run on.
 pub type Resolve<'a> = dyn FnMut(&Locator) -> Result<Ref, String> + 'a;
+
+/// A guard names a single control exactly. Its step is checked even
+/// when that control is absent, before anything in the batch runs.
+pub fn guard(line: &str) -> Result<(Option<Locator>, &str), String> {
+    let Some(rest) = line.trim_start().strip_prefix("if-present ") else {
+        return Ok((None, line));
+    };
+    let (loc, tail) = Locator::parse(rest)
+        .filter(|(loc, _)| {
+            loc.role.is_some()
+                && loc.name.as_ref().is_some_and(|s| !s.is_empty())
+                && loc.nth.is_none()
+        })
+        .ok_or("if-present needs a named control")?;
+    let step = tail
+        .trim_start()
+        .strip_prefix("then ")
+        .ok_or("expected then STEP")?;
+    Ok((Some(loc), step))
+}
 
 impl Step {
     /// Parses a step that names elements by ref only; a locator is an error.
@@ -301,6 +322,7 @@ impl Step {
                 }
             }
             "ask" => ask(rest)?,
+            "wait-dialog" if rest.is_empty() => Step::WaitDialog,
             "lane" if rest.is_empty() => Step::Lane,
             "unlane" if rest.is_empty() => Step::Unlane,
             "" => return Err("empty step".into()),
@@ -336,6 +358,7 @@ impl Step {
     /// ref. Says whether it has locators, which [`Step::parse_with`] must
     /// resolve against the window just before the step runs.
     pub fn check(line: &str) -> Result<(Step, bool), String> {
+        let (_, line) = guard(line)?;
         let stand_in = Ref::parse("e1").expect("a valid ref");
         let mut used = false;
         let step = Step::parse_with(line, &mut |_| {
@@ -435,6 +458,7 @@ impl Step {
                     format!("wait {condition} within {}ms", within.as_millis())
                 }
             }
+            Step::WaitDialog => "wait-dialog".into(),
             Step::Lane => "lane".into(),
             Step::Unlane => "unlane".into(),
             Step::Keep { name: kept, r } => format!("keep {kept} {}", name(*r)),

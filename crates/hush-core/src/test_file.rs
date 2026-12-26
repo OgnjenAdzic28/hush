@@ -111,6 +111,9 @@ const REFS_ARE_SESSION_ONLY: &str = "refs like b3 only work in the session that 
 /// Whether a step names an element by ref rather than by locator: it has
 /// more element places than locators filled them.
 pub fn uses_ref(line: &str) -> bool {
+    let Ok((_, line)) = crate::step::guard(line) else {
+        return true;
+    };
     let mut locators = 0;
     let Ok(step) = Step::parse_with(line, &mut |_| {
         locators += 1;

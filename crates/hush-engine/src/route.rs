@@ -143,6 +143,7 @@ pub(crate) fn route<'a, H: 'a>(
             Route::only(Op::Scroll { x, y, dx, dy })
         }
         Step::Pick { .. }
+        | Step::WaitDialog
         | Step::Wait { .. }
         | Step::Hover { .. }
         | Step::Drag { .. }
