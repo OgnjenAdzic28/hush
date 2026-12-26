@@ -49,6 +49,11 @@ async def change(runner, job, edit):
                 return None
             if same(expected.value, edit.value):
                 return "done", f"{expected.label} is already {expected.value}."
+            live = job.live
+            if live and not live.final.done() and not await live.eligible(runner, job, app, expected, before):
+                return None
+            if job.revision != revision or (live and live.final.done() and not live.final.result()):
+                return "stopped", "Request changed."
             receipt, wait = await runner.send(job, {"app": app}, expected.steps, deadline)
             if receipt is None:
                 continue  # Busy or just moved, so look everywhere again.
@@ -56,6 +61,10 @@ async def change(runner, job, edit):
                 raise ValueError(problem(receipt))
             job.acted = True
             job.steps += [{"app": app, "step": step} for step in expected.steps]
+            if live:
+                await live.settle(runner, job, app, expected, before)
+                if not live.final.result():
+                    return "stopped", "Request changed. Restored the original value."
             after = await runner.read(session, app)
         now = find(edit, after)
         if len(now) != 1 or not same(now[0].value, edit.value):

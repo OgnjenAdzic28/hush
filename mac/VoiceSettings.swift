@@ -40,10 +40,15 @@ struct VoiceSettings: View {
     Form {
       Section("Apps") {
         TextField("Apps Hush can use", text: $desk.apps, prompt: Text("Notes, Mail"))
-        Toggle("Make simple changes without asking", isOn: $desk.edits)
-        note(desk.edits
-          ? "“Set the capacity to 30” changes that value right away when these apps show one match. Everything else waits for your click."
-          : "Every change waits for your click. Turn this on to let “set the capacity to 30” change that value right away.")
+        Toggle("Handle routine actions automatically", isOn: $desk.automatic)
+        if desk.automatic {
+          note("Hush can start a spreadsheet change while you speak. To send, post or delete, name the action and item explicitly. Unclear actions wait for your click.")
+        } else {
+          Toggle("Make simple changes without asking", isOn: $desk.edits)
+          note(desk.edits
+            ? "A unique label and value can change after you finish speaking. Other changes wait for your click."
+            : "Every change waits for your click.")
+        }
         note("Changing apps or the agent stops the microphone and any running tasks.")
       }
       Section("Agent") {

@@ -10,6 +10,7 @@ from .dialogue import question
 from .buttons import button_request
 from .edits import edit_request
 from .wording import problem
+from .streaming import LiveEdit, candidate
 
 NUMBER = dict(
     zip(
@@ -33,6 +34,9 @@ class Job:
     confirmation: bool = False
     task: asyncio.Task | None = None
     acted: bool = False
+    provisional: bool = False
+    standalone: bool = False
+    live: LiveEdit | None = None
     dispatching: bool = False
     withdrawn: bool = False
     steps: list = field(default_factory=list)
@@ -143,6 +147,7 @@ class Board:
         self.follow_ups = FollowUps()
         self.preview: tuple[str, Job] | None = None
         self.warming: asyncio.Task | None = None
+        self.last_edit = self.early = None
 
     def prepare(self, agent=None):
         """Get ready while the user is still speaking. Never starts or changes a task."""
@@ -175,7 +180,43 @@ class Board:
             return
         self.submit(text, provisional=True)
 
+    def partial(self, text):
+        if not self.runner.automatic:
+            return
+        edit, boundary = candidate(text)
+        if self.early:
+            if not boundary or edit != self.early.live.edit:
+                self.withdraw()
+            return
+        if (boundary and edit == self.last_edit and not self.follow_ups.pending
+                and all(j.state in TERMINAL for j in self.jobs.values())):
+            self.serial += 1
+            goal = re.split(r",?\s+and also\b", text, maxsplit=1, flags=re.I)[0]
+            self.early = self.jobs[self.serial] = Job(self.serial, goal, live=LiveEdit(edit))
+            self.schedule(self.early)
+        self.last_edit = edit
+
+    def withdraw(self):
+        if self.early:
+            self.early.live.resolve(False)
+        self.early = self.last_edit = None
+
     def finish_speech(self, text):
+        self.last_edit = None
+        if self.early:
+            job, self.early = self.early, None
+            try:
+                goals = split_goals(text)
+            except ValueError:
+                job.live.resolve(False)
+                raise
+            keep = edit_request(goals[0]) == job.live.edit and not job.live.final.done()
+            job.live.resolve(keep)
+            if keep:
+                if len(goals) == 1:
+                    return
+                self.submit(" and also ".join(goals[1:]), spoken=True, continuation=True)
+                return
         if self.preview and self.preview[0] == text:
             # Keep any manual edits or decisions made while the mic was open.
             self.preview = None
@@ -194,7 +235,7 @@ class Board:
             jobs.append(job.describe())
         self.emit({"jobs": jobs})
 
-    def submit(self, text, *, spoken=False, provisional=False):
+    def submit(self, text, *, spoken=False, provisional=False, continuation=False):
         if text.startswith("/save "):
             parts = text.split(maxsplit=2)
             if (
@@ -238,6 +279,8 @@ class Board:
             for goal in goals:
                 self.serial += 1
                 job = self.jobs[self.serial] = Job(self.serial, goal, previous_question=previous)
+                job.provisional = provisional
+                job.standalone = not (reply or provisional or continuation) and goals == [text]
                 job.conversational = reply or (conversation and question(goal))
                 if provisional:
                     self.preview = (text, job)
@@ -266,6 +309,10 @@ class Board:
                         continue
                     job.refresh = True
                 else:
+                    if job.live:
+                        job.live.resolve(False)
+                        if job is self.early:
+                            self.early = None
                     job.revision += 1
                     asked = job.note if job.state == "paused" else ""
                     job.pending, job.approved, job.confirmation = None, False, False
@@ -300,6 +347,10 @@ class Board:
 
     def finished(self, job, task):
         job.task = None
+        if job.revision:
+            job.live = None
+            if job is self.early:
+                self.early = None
         if job.state == "queued":
             self.schedule(job)
         elif job.state == "stopping":
@@ -351,8 +402,11 @@ class Board:
         except Exception as e:
             if job.revision == revision:
                 job.state, job.note = "failed", problem(str(e) or type(e).__name__)
+            elif job.live:
+                self.emit({"error": problem(str(e))})
 
     async def close(self):
+        self.withdraw()
         self.submit("stop all")
         if self.warming:
             await asyncio.wait([self.warming], timeout=5)

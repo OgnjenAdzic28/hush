@@ -105,6 +105,7 @@ final class Desk: ObservableObject {
   @AppStorage("voiceCaptions") var captions = true {
     didSet { overlay.refresh(self) }
   }
+  @AppStorage("automaticActions") var automatic = true
   /// Off until the user turns it on. An update must not start changing things unasked.
   @AppStorage("directEdits") var edits = false
   @Published var info = ""
@@ -176,11 +177,11 @@ final class Desk: ObservableObject {
   var explanation: String {
     switch agent {
     case "Local reads":
-      return (edits ? "Reads and simple changes stay" : "Reads stay")
+      return (automatic || edits ? "Reads and simple changes stay" : "Reads stay")
         + " on this Mac. Choose an agent to ask questions or do more."
     case "On this Mac":
       return
-        "Apple Intelligence • Ask questions or propose clicks and field edits. Each change needs review."
+        "Apple Intelligence • Ask questions or propose clicks and field edits. Unclear changes need review."
     case "Custom":
       return "Use a trusted Hush planner executable. It receives requests and app text."
     default:
@@ -196,7 +197,14 @@ final class Desk: ObservableObject {
     !allowed.isEmpty && (agent != "Custom" || plannerPath.hasPrefix("/"))
       && (!requireWake || !wake.isEmpty && !wake.contains(where: \.isWhitespace))
   }
-  init() { Self.keepCaptionChoice(.standard) }
+  init() {
+    Self.keepCaptionChoice(.standard)
+    // Existing installations keep their previous review policy.
+    let saved = UserDefaults.standard
+    if saved.object(forKey: "automaticActions") == nil {
+      saved.set((saved.string(forKey: "apps") ?? "").isEmpty, forKey: "automaticActions")
+    }
+  }
 
   /// Captions used to be off unless turned on. Keep that for a Mac that is already set up.
   static func keepCaptionChoice(_ saved: UserDefaults) {
@@ -212,6 +220,7 @@ final class Desk: ObservableObject {
     let readWindow = context && allowed.count == 1 && (conversation || agent != "Local reads")
     return allowed.flatMap { ["--allow", $0] }
       + planner + replies + (readWindow ? ["--context"] : []) + (edits ? ["--edits"] : [])
+      + (automatic ? ["--automatic"] : [])
   }
   func receive(_ text: String) {
     guard let event = try? JSONDecoder().decode(Update.self, from: Data(text.utf8)) else {
@@ -312,6 +321,7 @@ final class Desk: ObservableObject {
       return
     }
     guard !requireWake || addressed || Date() < attentiveUntil else {
+      if automatic { send("/withdraw") }
       draft = ""
       return
     }
@@ -328,11 +338,16 @@ final class Desk: ObservableObject {
     }
     // Replacing a partial must never insert an idle frame between words.
     draft = update.proposal == nil && update.transcript == nil ? command : ""
-    if command.isEmpty { return }
+    if command.isEmpty {
+      if automatic { send("/withdraw") }
+      return
+    }
     if update.proposal != nil {
       send("/preview " + command)
     } else if update.transcript != nil {
       send("/spoken " + command)
+    } else if automatic {
+      send("/partial " + command)
     }
   }
   func talk() {
@@ -366,7 +381,7 @@ final class Desk: ObservableObject {
     let token = epoch
     let phrase = wake.trimmingCharacters(in: .whitespaces)
     let requireWake = self.requireWake
-    let early = agent == "On this Mac" && allowed.count == 1
+    let early = !automatic && agent == "On this Mac" && allowed.count == 1
     problem = ""
     do {
       mic = try Channel(
@@ -383,7 +398,10 @@ final class Desk: ObservableObject {
             self.micBusy = false
             self.overlay.refresh(self)
           }
-          if let error = update.error { self.overlay.notify(self, error) }
+          if let error = update.error {
+            self.send("/withdraw")
+            self.overlay.notify(self, error)
+          }
           self.receiveSpeech(update, requireWake: requireWake, phrase: phrase)
         },
         onExit: { [weak self] _ in

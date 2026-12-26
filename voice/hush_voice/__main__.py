@@ -52,6 +52,8 @@ def options():
                         help="Trusted answer executable for spoken questions")
     parser.add_argument("--context", action="store_true",
                         help="Read the sole allowed app before planning each request")
+    parser.add_argument("--automatic", action="store_true",
+                        help="Start stable spreadsheet requests during speech and handle routine actions")
     parser.add_argument("--edits", action="store_true",
                         help="Make a named change with a stated value without review")
     parser.add_argument("--buttons", action="store_true",
@@ -78,6 +80,10 @@ def options():
 async def serve(args):
 
     def emit(record):
+        if args.automatic and not args.dictate and "error" in record:
+            board.withdraw()
+        if args.automatic and not args.dictate and record.get("partial"):
+            board.partial(addressed(record["partial"], args.wake) or "")
         if record.get("partial") and addressed(record["partial"], args.wake) is None:
             return
         if args.json:
@@ -115,13 +121,14 @@ async def serve(args):
         raise ValueError("Choose --allow APP or --dictate")
     runner = Runner(args.allow, planner, instant=args.instant,
                     buttons=args.buttons, context=args.context, conversation=conversation,
-                    edits=args.edits)
+                    edits=args.edits, automatic=args.automatic)
     board = Board(runner, emit, args.workers)
 
     def submit(text, spoken=False):
         if spoken:
             command = addressed(text, args.wake)
             if command is None:
+                board.withdraw()
                 return
             emit({"transcript": text})
             text = command
@@ -164,7 +171,10 @@ async def serve(args):
                         emit({"error": str(error)})
                 elif text == "/prepare":
                     board.prepare(agent if args.agent else None)
+                elif text.startswith("/partial "):
+                    board.partial(addressed(text[9:], args.wake) or "")
                 elif text == "/withdraw":
+                    board.withdraw()
                     preview("")
                 elif text.startswith("/preview "):
                     preview(text[9:])
@@ -191,7 +201,7 @@ async def serve(args):
             listeners.append(
                 asyncio.create_task(
                     listen(speech, lambda t: submit(t, True), emit, args.floor,
-                           preview if runner.buttons or (args.dictate and args.buttons) else None,
+                           preview if (runner.buttons and not args.automatic) or (args.dictate and args.buttons) else None,
                            activity=args.json and args.dictate and args.activity)
                 )
             )
