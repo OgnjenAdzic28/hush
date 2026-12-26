@@ -209,3 +209,25 @@ These are proposals. Refresh and validate the target before each action.
 Check the current state of a toggle before clicking it. Stop and replan if
 the view changes. Verify the intended effect independently. Planning all
 sections at once provides no rollback for actions the caller performs.
+
+## Hush Voice
+
+For a viewer with a named Zoom or Page field and the corresponding buttons,
+try a local view change. Enable Voice's existing context read for a single app
+and pass the absolute path to the planner from the repository root.
+
+```sh
+PYTHONPATH=voice python3 -m hush_voice --allow Viewer --context --planner "$PWD/model/voice_planner.py"
+```
+
+Replace Viewer with the allowed app name. This example accepts typed requests
+such as "Zoom in" and retains manual review. The executable handles Zoom In,
+Zoom Out, Next Page and Previous Page. It asks for help if it cannot verify
+the change in the same window. It has no app access of its own.
+
+An embedding that already runs Voice can keep the selector in memory. With
+`model` and `voice` on the Python import path, pass
+`planner=local_first(agent.plan)` to `hush_voice.driver.Runner` after importing
+`local_first` from `voice_planner`. Other requests go to the existing agent.
+A host that supplies speech drafts can request a tentative view change after
+the speaker starts a separate edit. Voice still decides whether to act.
