@@ -24,6 +24,7 @@ def calculation(goal, apps, opening=None):
         return None
     words = re.sub(r"^(?:type(?: in)?|calculate|enter|what is|work out) ", "", words, flags=re.I)
     words = re.sub(r"(?:,? and (?:hit|press|click) equals| for me)?[.?!]?$", "", words, flags=re.I)
+    words = re.sub(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])", lambda m: m[0].replace(",", ""), words)
     match = re.fullmatch(
         r"(\d{1,8}) (plus|minus|times|multiplied by|divided by) (\d{1,8})", words, re.I)
     if match:
@@ -35,7 +36,7 @@ def calculation(goal, apps, opening=None):
         a, op, b = division[1] or division[2], "divided by", division[3]
     elif split := re.fullmatch(
         r"split (?:the )?\$?(\d{1,8})(?: dollars)? "
-        r"(?:(?:for (?:the )?[a-z -]{1,32} )?(?:between|among) (?:the )?)?"
+        r"(?:(?:(?:for|from) (?:the )?[a-z -]{1,32} )?(?:between|among) (?:the )?)?"
         r"(\d{1,4}|two|three|four|five|six|seven|eight|nine|ten) (?:ways|of us|people)",
         words, re.I,
     ):
