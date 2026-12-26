@@ -5,6 +5,7 @@ import time
 from dataclasses import dataclass
 
 from .dialogue import new_request, question
+from .edits import spoken_edit
 
 ACTIVE = {"working", "queued", "review", "paused"}
 ORDINALS = ["first", "second", "third", "fourth"]
@@ -38,6 +39,10 @@ class FollowUps:
     def resolve(self, text, jobs, conversation, numbers):
         """Return a command, or an Answer for a read-only conversational turn."""
         pending, self.pending = self.pending, None
+        # Repair a number in its own clause. Keep the original boundaries
+        # for the board, including a first edit that may already be running.
+        parts = re.split(r"(\s+and also\s+)", text, flags=re.I)
+        text = "".join(spoken_edit(part) if i % 2 == 0 else part for i, part in enumerate(parts))
         clean = clean_command(text)
         choice = re.fullmatch(r"(?:the )?task[ ,.]+(\w+)", clean, re.I)
         answer = clean.casefold() in ("my question", "the question", "the answer")

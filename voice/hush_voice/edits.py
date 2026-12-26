@@ -13,6 +13,22 @@ REQUEST = re.compile(
     r"(?P<label>[^\W_][\w '/&-]{0,60}?)(?: from (?P<old>.{1,60}?))? to (?P<value>.{1,120}?)"
     r"(?:,? (?:instead|please|now))*[.!?]?", re.I,
 )
+# A single word like "stop" can be part of "Bus stop". Only treat it
+# as a cancellation after a spoken break or a standalone number.
+WITHDRAWN = re.compile(
+    r"(?<=\S)(?:[,.] +(?:stop|wait|cancel|hold on|don['’]?t|do not)|"
+    r"[,. ]+(?:never ?mind|scratch that|undo that|no[,. ]+wait|"
+    r"(?:cancel|stop|don['’]?t|do not) (?:do )?(?:it|that|this)))[.!?]*$", re.I,
+)
+REVISION = re.compile(
+    r"^[+-]?[0-9][0-9.,]*%?[.,]? +(?:sorry|actually|no|wait|not|cancel|stop|hold on|"
+    r"don['’]?t|do not|I mean|I meant|make that)\b|(?<=\S), +sorry, ", re.I,
+)
+DECIMAL = r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,8})?"
+REPLACEMENT = re.compile(
+    rf"{DECIMAL}[.,]? +(?:(?:no|sorry|actually)(?:[.,]? +(?:I mean|I meant|make that))?"
+    rf"|I mean|I meant|make that)[.,]? +({DECIMAL})", re.I,
+)
 # A second clause, a condition or a character Hush's step syntax would interpret.
 COMPOUND = re.compile(r'\b(?:and|then|or|but|if|unless|except|actually|to|from)\b|[;,=\\"“”{}]', re.I)
 # "The same as last week" describes a value instead of giving it.
@@ -70,9 +86,28 @@ def edit_request(goal):
     label = re.sub(r" (?:field|cell|box|line|value)$", "", match["label"].strip(), flags=re.I)
     value, old = match["value"].strip(" ."), match["old"]
     if (not value or not value.isprintable() or COMPOUND.search(value) or INDIRECT.match(value)
+            or WITHDRAWN.search(value) or REVISION.search(value)
+            or re.search(r"(?<=\S) +(?:sorry|I mean|I meant|make that)\b", value, re.I)
             or COMPOUND.search(label) or SENSITIVE.search(label)):
         return None
     return Edit(label, value, old)
+
+
+def spoken_edit(text):
+    """Only a finished utterance can replace one literal number with another."""
+    words = text.strip(" .,")
+    request = REQUEST.fullmatch(words)
+    if not request:
+        return text
+    value = request["value"].strip()
+    if not (WITHDRAWN.search(value) or REVISION.search(value)):
+        return text
+    if replacement := REPLACEMENT.fullmatch(value):
+        # Preserve the label and the original 'from' precondition.
+        corrected = words[:request.start("value")] + replacement[1]
+        if edit_request(corrected):
+            return corrected
+    raise ValueError("Repeat the full edit with just the final value.")
 
 
 def next_column(column):
