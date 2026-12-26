@@ -243,6 +243,19 @@ impl Platform for Fake {
         Ok(windows)
     }
 
+    fn file_panel(
+        &self,
+        _app: &AppInfo,
+        _window: &WindowInfo,
+        path: &str,
+        save: bool,
+        check: &dyn Fn(&str) -> Result<()>,
+    ) -> Result<()> {
+        check(if save { "Export" } else { "Attach" })?;
+        self.changed(format!("file {path}"));
+        Ok(())
+    }
+
     fn menus(&self, _app: &AppInfo) -> Result<Vec<hush_core::MenuEntry>> {
         self.world.borrow_mut().menu_reads += 1;
         let entry = |path: &[&str], enabled| hush_core::MenuEntry {
@@ -2027,5 +2040,35 @@ fn guarded_missing_field_hides_the_value_in_the_failure() {
     assert!(
         report.contains("edit field") && !report.contains("128712"),
         "{report}"
+    );
+}
+
+#[test]
+fn file_panels_require_approval_for_the_actual_button_and_never_replay_the_opener() {
+    let mut engine = Engine::new(Fake::new());
+    engine.set_limits(hush_core::Limits::parse("confirm Editor: Attach").unwrap());
+    let report = engine
+        .act(
+            "Editor",
+            None,
+            &steps(&["click Save", r#"choose-file "/tmp/file one""#]),
+        )
+        .unwrap();
+    assert!(
+        report.contains("asked before") && report.contains("Attach"),
+        "{report}"
+    );
+    assert_eq!(engine.platform().ops(), ["Press(Save)"]);
+    let report = engine
+        .act(
+            "Editor",
+            None,
+            &steps(&[r#"confirm choose-file "/tmp/file one""#]),
+        )
+        .unwrap();
+    assert!(report.contains("file panel closed"), "{report}");
+    assert_eq!(
+        engine.platform().ops(),
+        ["Press(Save)", "file /tmp/file one"]
     );
 }

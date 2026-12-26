@@ -110,6 +110,7 @@ scrolling to find them. In a spreadsheet, name a cell by its address, even one o
 | `ask [until COND] [within 5m]` | hand the window to the user (sign-in, captcha, 2FA, payment) and wait till they're done. First tell them in chat what you need and to switch to the app; Hush won't bring it forward |
 | `keep NAME REF`, then `{NAME}` | carry a value to a later step in any app (`type t1 "{total}"`) without reading it yourself or touching the clipboard |
 | `wait change [REF] within 10m` | sleep until the window (or that element) changes: a reply arrives, a build ends, a dialog opens. Returns what changed |
+| `choose-file "/absolute/file"`, `save-file "/absolute/new-file"` | macOS native column view. Put after the opener in the same batch. Waits for the panel, checks the path and presses its action. Refuses overwrites. Verify the app result |
 | `wait-dialog` | after opening a prompt, wait for its attached sheet or unique new dialog, even if it never becomes main |
 | `if-present button "Dismiss" then click button "Dismiss"` | check the exact name now and skip if absent. Use only for known optional controls |
 | `lane`, `unlane` | move the window off screen, where it still renders and takes input; put it back. In an app the user is using, `lane` opens your own window of it there instead, and the steps after it run in that window. You rarely need it: a window the user can't see (covered by others, minimized, or in a hidden app) goes there by itself when a step needs it, and comes back when the user switches to its app |

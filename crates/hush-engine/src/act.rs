@@ -379,7 +379,8 @@ impl<P: Platform> Engine<P> {
             .iter()
             .any(|(step, _)| follows(step))
             .then(|| self.window_ids(&app));
-        let dialog_baseline = if parsed.contains(&Step::WaitDialog) {
+        let needs_panel = |step: &Step| matches!(step, Step::WaitDialog | Step::FilePanel { .. });
+        let dialog_baseline = if parsed.iter().any(needs_panel) {
             Some(
                 self.platform
                     .windows(&app)?
@@ -413,6 +414,9 @@ impl<P: Platform> Engine<P> {
             if let Some((j, was_in, earlier)) = last_step.take()
                 && dirty
                 && was_in == key
+                // A file step reads the native panel itself. Don't walk a
+                // second time to print its transient sidebar and filenames.
+                && !matches!(step, Step::FilePanel{..})
                 && self.refresh(&app, &window, &mut dirty).is_ok()
             {
                 let mirror = self.mirror(&app, &window);
@@ -456,7 +460,7 @@ impl<P: Platform> Engine<P> {
                     continue;
                 }
             }
-            if matches!(step, Step::WaitDialog) {
+            if needs_panel(step) {
                 let found = self.wait_dialog(
                     &app,
                     &window,
@@ -648,8 +652,11 @@ impl<P: Platform> Engine<P> {
                         (Some(known), step)
                             if !matches!(
                                 step,
-                                Step::Wait { .. } | Step::Ask { .. } | Step::WaitDialog
-                            ) && !matches!(parsed.get(i + 1), Some(Step::WaitDialog))
+                                Step::Wait { .. }
+                                    | Step::Ask { .. }
+                                    | Step::WaitDialog
+                                    | Step::FilePanel { .. }
+                            ) && !parsed.get(i + 1).is_some_and(needs_panel)
                                 && dialog_parent.is_none() =>
                         {
                             self.opened(&app, known).filter(|_| follows(step))
@@ -1038,6 +1045,21 @@ impl<P: Platform> Engine<P> {
         dirty: &mut bool,
     ) -> Result<Option<String>> {
         match step {
+            Step::FilePanel { path, save } => {
+                let (agreed, text) = self
+                    .gate
+                    .as_ref()
+                    .ok_or_else(|| Error::Failed("missing file panel approval context".into()))?;
+                self.platform
+                    .file_panel(app, window, path, *save, &|label| {
+                        if !*agreed && let Some(word) = self.limits.confirm_word(app, label) {
+                            return Err(crate::confirm::refusal(app, label, word, text));
+                        }
+                        Ok(())
+                    })?;
+                *dirty = true;
+                Ok(Some("file panel closed".into()))
+            }
             Step::WaitDialog => Ok(None),
             Step::Wait { until, within } => {
                 self.wait_for(app, window, until, *within, dirty)?;
