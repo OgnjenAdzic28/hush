@@ -31,6 +31,7 @@ class Desktop:
         self.capacity, self.room = "18", "Studio A"
         self.running = {"LibreOffice", "TextEdit"}
         self.hidden = False
+        self.busy = 0
         self.selected = None
         self.acts = []
         self.before_read = lambda: None
@@ -46,6 +47,9 @@ class Desktop:
             return SHEET.replace("{capacity}", self.capacity).replace(
                 "{left}", str(int(self.capacity) - 16))
         self.acts.append((app, *steps))
+        if self.busy:
+            self.busy -= 1
+            raise ValueError(f"unsupported: Hush Voice task 1 is acting on this {app} window (last step 1 s ago)")
         if "lane" in steps:
             self.hidden = False
         if self.hidden:
@@ -175,6 +179,24 @@ class Spoken(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.say("Set the capacity to 30")).state, "done")
         self.assertEqual(self.desktop.acts[-1], ("LibreOffice", "lane", 'set field "B3" "30"'))
 
+    async def test_waits_for_another_task_to_free_the_window(self):
+        self.desktop.busy = 1
+        self.assertEqual((await self.say("Set the capacity to 30")).state, "done")
+        self.assertEqual(self.desktop.capacity, "30")
+        self.desktop.busy, self.runner.busy_seconds = 9, 0
+        job = await self.say("Set the capacity to 24")
+        self.assertEqual((job.state, job.note),
+                         ("failed", "LibreOffice is busy with another task. Try again in a moment."))
+
+    async def test_stop_while_waiting_prevents_the_change(self):
+        self.desktop.busy = 1
+        self.board.finish_speech("Set the capacity to 30")
+        while not self.desktop.acts:
+            await asyncio.sleep(0)
+        self.board.submit("stop all")
+        await asyncio.wait_for(asyncio.gather(self.board.jobs[1].task, return_exceptions=True), 2)
+        self.assertEqual((len(self.desktop.acts), self.desktop.capacity), (1, "18"))
+
     async def test_off_by_default(self):
         self.start(edits=False)
         self.assertEqual((await self.say("Set the capacity to 30")).note, "Which one?")
@@ -249,6 +271,9 @@ class Words(unittest.TestCase):
             "drag b3 to t1": "drag b3 to t1",
         }.items():
             self.assertEqual(explain(step, outline), words)
+        self.assertEqual(explain('type "Hi"', outline), "Type “Hi”?")
+        self.assertEqual(explain('type "Hi"', outline, 'select-text t1 "Yo"'), "Replace “Yo” with “Hi”?")
+        self.assertEqual(explain('type "Hi"', outline, "click b3"), "Type “Hi”?")
         long = "x" * 400
         self.assertIn(long, explain(f'set t2 "{long}"', outline))
 

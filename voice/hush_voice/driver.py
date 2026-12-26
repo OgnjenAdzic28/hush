@@ -147,7 +147,13 @@ def local_read(goal, apps):
     return None
 
 
+# From Hush's window reservations.
+BUSY = "acting on this"
+
+
 class Runner:
+    busy_seconds = 22
+
     def __init__(self, apps, planner=None, *, instant=False, buttons=False,
                  context=False, conversation=None, edits=False, factory=Session):
         self.edits = edits
@@ -215,18 +221,32 @@ class Runner:
                 outline = re.sub(rf"^(\s*){ref} .*$", lambda m: m[1] + line, outline, flags=re.M)
         return outline
 
-    async def act(self, session, target, steps, **options):
-        """Send steps, moving a hidden window to Hush's off-screen lane first if it needs one."""
-        try:
-            receipt = await session.call("act", **target, steps=steps, **options)
-        except ValueError as error:
-            receipt = str(error)
-            if "run lane first" not in receipt:
-                raise
-        # Hidden apps take no input. Nothing ran yet, so this is not a repeat.
-        if "run lane first" in receipt and not re.match(r"# [1-9]", receipt):
-            receipt = await session.call("act", **target, steps=["lane", *steps], **options)
-        return receipt
+    async def act(self, job, target, steps, **options):
+        """Send steps once the window can take them. A refused step never ran."""
+        session, revision = self.session(job), job.revision
+        deadline = asyncio.get_running_loop().time() + self.busy_seconds
+        while True:
+            try:
+                receipt = await session.call("act", **target, steps=steps, **options)
+            except ValueError as error:
+                receipt = str(error)
+                if "run lane first" not in receipt and BUSY not in receipt:
+                    raise
+            if re.match(r"# [1-9]", receipt):
+                return receipt
+            if BUSY in receipt:
+                # Hush reserves a window for 20 seconds after another task's step,
+                # such as one waiting for review. Retry until it frees.
+                if asyncio.get_running_loop().time() > deadline:
+                    raise ValueError(f"{target['app']} is busy with another task. Try again in a moment.")
+                await asyncio.sleep(0.5)
+                if job.revision != revision:
+                    raise ValueError("Stopped before the change.")
+            elif "run lane first" in receipt and steps[0] != "lane":
+                # Hidden apps take no input until their window is off screen in the lane.
+                steps = ["lane", *steps]
+            else:
+                return receipt
 
     async def edit(self, job, edit):
         """Make a change the user spelled out. None means it needs a planner."""
@@ -253,7 +273,7 @@ class Runner:
                 return "done", f"{expected.label} is already {expected.value}."
             job.dispatching = True
             try:
-                receipt = await self.act(session, {"app": app}, list(expected.steps))
+                receipt = await self.act(job, {"app": app}, list(expected.steps))
             finally:
                 job.dispatching = False
             if "# stopped at" in receipt:
@@ -416,7 +436,7 @@ class Runner:
                     job.dispatching = True
                     try:
                         receipt = await self.act(
-                            session,
+                            job,
                             target,
                             [("confirm " if confirmed else "") + step],
                             **({"native": True} if button else {}),

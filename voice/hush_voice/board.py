@@ -9,6 +9,7 @@ from .conversation import Answer, FollowUps
 from .dialogue import question
 from .buttons import button_request
 from .edits import edit_request
+from .wording import problem
 
 NUMBER = dict(
     zip(
@@ -341,7 +342,7 @@ class Board:
             raise
         except Exception as e:
             if job.revision == revision:
-                job.state, job.note = "failed", str(e)[:240] or type(e).__name__
+                job.state, job.note = "failed", problem(str(e) or type(e).__name__)
 
     async def close(self):
         self.submit("stop all")

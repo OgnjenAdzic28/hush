@@ -24,15 +24,19 @@ def explain(step, outline="", previous=None):
     if match := re.fullmatch(rf"(click|double|right) {TARGET}", step):
         name = named(match["target"], outline)
         return f"{VERBS[match[1]]} {name}?" if name else step
+    selected = re.fullmatch(rf"select-text {TARGET} {TEXT}", previous or "")
+    selection = selected and (selected["quoted"] or selected["bare"])
+    if match := re.fullmatch(r'type "([^"\\]*)"', step):
+        # Typing goes to the current selection or insertion point.
+        return f"Replace “{selection}” with “{match[1]}”?" if selection else f"Type “{match[1]}”?"
     if match := re.fullmatch(rf"(set|type|paste|pick) {TARGET} {TEXT}", step):
         name = named(match["target"], outline)
         text = match["quoted"] if match["quoted"] is not None else match["bare"]
         if not name:
             return step
         if match[1] == "paste":
-            selected = re.fullmatch(rf"select-text {TARGET} {TEXT}", previous or "")
-            if selected and selected["target"] == match["target"]:
-                return f"Replace “{selected['quoted'] or selected['bare']}” with “{text}”?"
+            if selection and selected["target"] == match["target"]:
+                return f"Replace “{selection}” with “{text}”?"
             return f"Insert “{text}” in {name}?"
         return {"set": f"Set {name} to “{text}”?", "type": f"Type “{text}” in {name}?",
                 "pick": f"Choose “{text}” in {name}?"}[match[1]]
