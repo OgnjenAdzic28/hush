@@ -11,7 +11,7 @@ from .buttons import button_request
 from .edits import edit_request
 from .wording import problem
 from .launch import Opening, launch
-from .liveplan import Draft, LivePlan
+from .liveplan import Draft, LivePlan, instruction
 from .streaming import LiveEdit, candidate
 
 NUMBER = dict(
@@ -292,10 +292,10 @@ class Board:
                         or any(j.state not in TERMINAL for j in self.jobs.values())):
                     raise ValueError("Ask the full question and name one app.")
                 previous = last.previous_question or last.goal
-            for goal in goals:
+            for index, goal in enumerate(goals):
                 self.serial += 1
                 job = self.jobs[self.serial] = Job(self.serial, goal, previous_question=previous)
-                if draft and not reply and goals == [text]:
+                if draft and not reply and index == 0 and (goals == [text] or draft.dispatched):
                     job.draft = draft
                 job.provisional = provisional
                 job.standalone = not (reply or provisional or continuation) and goals == [text]
@@ -306,8 +306,8 @@ class Board:
                                      r"is|are|does|did))\b", opening.rest, re.I)):
                     job.source_app = opening.app
                 # A question after an operation still needs the desktop planner to verify it.
-                operation = self.runner and getattr(self.runner, "automatic", False) and re.search(
-                    r"\b(?:scroll|switch to|zoom in|zoom out)\b", goal, re.I)
+                operation = self.runner and getattr(self.runner, "automatic", False) and re.match(
+                    r"(?:scroll|switch to|zoom in|zoom out)\b", instruction(goal, self.runner.apps), re.I)
                 job.conversational = reply or bool(job.source_app) or (
                     conversation and not opening and not operation and question(goal))
                 if provisional:

@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass, field
 import re
 
+from .dialogue import polite
 from .launch import launch
 from .wording import title
 
@@ -43,16 +44,34 @@ def background(listing, app):
     return listing.strip() == f"{app} · running"
 
 
+def instruction(text, apps):
+    text = polite(text)
+    opening = launch(text, apps)
+    if opening:
+        return polite(opening.rest)
+    if re.match(r"^(?:in|using) ", text, re.I) and (app := named_app(text, apps)):
+        text = re.sub(r"^(?:in|using) " + re.escape(app) + r"[,.:]? +", "", text, flags=re.I)
+    return polite(text)
+
+
+def scroll_request(goal, screen):
+    direction = re.match(r"scroll (?:back )?(down|up)\b", goal, re.I)
+    if direction:
+        for role in ("web", "scroll", "list", "textarea"):
+            refs = re.findall(rf"^ *([a-z]\d+) {role}\b", screen, re.M)
+            if refs:
+                if len(refs) == 1:
+                    return f"scroll {refs[0]} {direction[1].lower()} 16"
+                return None
+
+
 def navigation(goal, step, screen):
     """Bind a model proposal to a spoken view change, never to arbitrary input."""
     if (not title(screen) or " also has window " in screen or
             re.search(r"^ *\w+ (?:sheet|dialog|popover) ", screen, re.M)):
         return None
-    goal = re.sub(r"\bscroll back ", "scroll ", goal, flags=re.I)
-    scroll = re.fullmatch(r"scroll (?:([a-z]\d+) )?(down|up|left|right)(?: ([1-6]))?", step)
-    if scroll and re.search(rf"\bscroll {scroll[2]}\b", goal, re.I):
-        if not scroll[1] or re.search(rf"^ *{scroll[1]} (?:scroll|group|list|table|web|textarea)\b", screen, re.M):
-            return step
+    if step == scroll_request(goal, screen):
+        return step
     for ref, role, label in re.findall(
             r'^ *([bp]\d+) (tab|button) "([\w -]{2,40})"(?: = "0")? *$', screen, re.M):
         if step not in (f"click {ref}", f'click {role} "{label}"', f"select {ref}"):
@@ -62,12 +81,11 @@ def navigation(goal, step, screen):
             "Today", "next day", "previous day", "next month", "previous month",
         ):
             continue
-        if role == "tab" and not re.search(
-                rf"\b(?:switch to|go to|show|open|select|use|bring up) (?:the )?{re.escape(label)}\b",
-                goal, re.I):
-            continue
+        verb = r"(?:switch to|go to|show|open|select|use|bring up|click|press) (?:the )?"
+        if label in ("Zoom In", "Zoom Out", "Show Sidebar", "Hide Sidebar"):
+            verb = f"(?:{verb})?"
         if (screen.count(f'{role} "{label}"') == 1 and
-                re.search(rf"(?<!\w){re.escape(label)}(?!\w)", goal, re.I)):
+                re.match(rf"{verb}{re.escape(label)}\b", goal, re.I)):
             return f"click {ref}"
     return None
 
@@ -159,6 +177,7 @@ class LivePlan:
     async def run(self, draft, session):
         apps = self.runner.apps
         app = named_app(draft.goal, apps)
+        goal = instruction(draft.goal, apps)
         for _ in range(2):
             if not self.current(draft):
                 return
@@ -170,8 +189,11 @@ class LivePlan:
                 draft.history.append({"app": app, "outline": screen[:9000], "step": None})
             if not self.current(draft):
                 return
-            self.emit({"planning": "started"})
-            plan = await self.runner.planner(draft, apps)
+            if app and (direct := scroll_request(goal, screen)):
+                plan = {"app": app, "step": direct}
+            else:
+                self.emit({"planning": "started"})
+                plan = await self.runner.planner(draft, apps)
             if not self.current(draft) or not isinstance(plan, dict):
                 return
             kind = next((key for key in ("step", "read", "ask", "done") if key in plan), "none")
@@ -188,13 +210,13 @@ class LivePlan:
                 return
             if plan["step"].isprintable():
                 draft.suggestion = plan["step"][:512]
-            step = navigation(draft.goal, plan["step"], screen)
+            step = navigation(goal, plan["step"], screen)
             if not step or not self.current(draft) or re.search(
                     r"\b(?:say|dictate|repeat|write|draft|type|quote)\b", self.latest, re.I):
                 return
             async with self.runner.lock(app):
                 fresh = await session.call("observe", app=app, full=True, native=True)
-                if (title(fresh) != title(screen) or navigation(draft.goal, plan["step"], fresh) != step
+                if (title(fresh) != title(screen) or navigation(goal, plan["step"], fresh) != step
                         or not background(await session.call("apps", query=app), app)):
                     return
                 if not self.current(draft) or named_app(self.latest, apps) != app:

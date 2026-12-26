@@ -87,7 +87,8 @@ async def replace(runner, job, edit):
         if not await act(f'type "{value}"'):
             return pause
         job.acted = True
-        job.steps.append({**target, "step": f'type "{value}"'})
+        # Replaying a bare type step would bypass Find and its uniqueness check.
+        job.steps.clear()
         after = await runner.read(session, APP)
         if title(after) != title(screen) or document(after) != (doc[0], expected):
             return pause

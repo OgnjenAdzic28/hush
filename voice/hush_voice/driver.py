@@ -364,6 +364,8 @@ class Runner:
                     else:
                         job.seen = {"app": app}, screen
                         job.history.append({"app": app, "outline": screen[:9000], "step": None})
+                if revision != job.revision:
+                    return "stopped", ""
             if op := calculation(job.goal, self.apps, opening):
                 return await calculate(self, job, op)
             if opening:
@@ -387,7 +389,7 @@ class Runner:
         edit = edit_request(job.goal) if self.edits and not job.previous_question else None
         if opening:
             edit = named_edit(opening)
-        if automatic and job.refresh and not job.pending and editor.APP in self.apps:
+        if automatic and job.refresh and not (job.pending or job.live) and editor.APP in self.apps:
             app, words = (opening.app, opening.rest) if opening else scoped(job.goal, self.apps)
             if app == editor.APP and (literal := edit_request(words)) and literal.old:
                 if changed := await editor.replace(self, job, literal):

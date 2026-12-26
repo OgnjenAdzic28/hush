@@ -1,8 +1,9 @@
 import asyncio
 import unittest
-from hush_voice.board import Board
+from unittest.mock import patch
+from hush_voice.board import Board, Job
 from hush_voice.driver import Runner, plan_prompt
-from hush_voice.liveplan import navigation
+from hush_voice.liveplan import Draft, navigation
 
 
 class Speaking(unittest.IsolatedAsyncioTestCase):
@@ -98,3 +99,51 @@ class Speaking(unittest.IsolatedAsyncioTestCase):
         for step in ("click b1", "click p1", "click p2", "click p2\nclick b1", "key enter",
                      "scroll down 3", 'type "Map"'):
             self.assertIsNone(navigation("In Atlas show the list", step, self.screen))
+
+    def test_questions_do_not_authorize_navigation(self):
+        with patch.object(self.board, "schedule"):
+            self.runner.conversation = True
+            for goal in ("How do I scroll down in Atlas?", "Should I switch to a different account?"):
+                self.board.submit(goal, spoken=True)
+                self.assertTrue(self.board.jobs[self.board.serial].conversational)
+        screen = self.screen + '\nb3 button "Today"'
+        self.assertIsNone(navigation("How many meetings today?", "click b3", screen))
+        self.assertEqual(navigation("Go to today", "click b3", screen), "click b3")
+
+    async def test_scroll_kept_on_first_of_two_goals(self):
+        self.screen += '\ne3 web "Guide"'
+        self.board.partial("In Atlas scroll down")
+        self.board.partial("In Atlas scroll down and")
+        await self.board.live_plan.task
+        self.assertEqual(self.acts[0]["steps"], ["scroll e3 down 16"])
+        with patch.object(self.board, "schedule"):
+            self.board.finish_speech("In Atlas scroll down and also read Other")
+        self.assertTrue(self.board.jobs[1].draft.performed)
+        self.assertIsNone(self.board.jobs[2].draft)
+
+    async def test_stop_during_refresh_prevents_editor_dispatch(self):
+        app = "Visual Studio Code"
+        self.runner.apps = [app]
+        for error in (True, False):
+            job = Job(1, "change retries from 3 to 5", draft=Draft("change retries", [{"app": app}]))
+
+            async def stop(*args, **kwargs):
+                job.revision += 1
+                if error:
+                    raise ValueError("gone")
+                return self.screen
+
+            with patch.object(self, "call", stop), patch("hush_voice.editor.replace") as replace:
+                self.assertEqual(await self.runner.turn(job), ("stopped", ""))
+                replace.assert_not_called()
+
+    async def test_unfinished_edit_cannot_reach_editor(self):
+        self.runner.apps = ["Visual Studio Code"]
+        with patch("hush_voice.editor.replace") as replace:
+            self.board.partial("change retries from 3 to 5")
+            self.board.partial("change retries from 3 to 5 and also")
+            job = self.board.early
+            self.assertIsNotNone(job)
+            self.board.withdraw()
+            await job.task
+            replace.assert_not_called()
