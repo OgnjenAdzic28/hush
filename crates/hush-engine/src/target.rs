@@ -25,34 +25,44 @@ fn in_front(app: &AppInfo, window: &WindowInfo) -> String {
     )
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lookup {
+    Ordinary,
+    Native,
+    Picture,
+}
+
+fn unique_title<'a>(windows: &'a [WindowInfo], title: &str) -> Result<&'a WindowInfo> {
+    let mut matches = windows.iter().filter(|w| w.title == title);
+    match (matches.next(), matches.next()) {
+        (Some(window), None) => Ok(window),
+        _ => Err(Error::NotFound(
+            "Expected one native window with that exact title".into(),
+        )),
+    }
+}
+
 impl<P: Platform> Engine<P> {
     /// `app` is a name, part of a name, a bundle id or a pid. Running apps
     /// win over installed ones, exact names over partial ones.
     pub(crate) fn target(&self, app: &str, window: Option<&str>) -> Result<(AppInfo, WindowInfo)> {
-        self.target_noting(app, window)
+        self.resolve_target(app, window, Lookup::Ordinary)
             .map(|(app, window, _)| (app, window))
     }
 
     /// `target`, with a line for the agent when a call that names no window
     /// stayed in the one it was working in while the app's main window is
     /// another one; empty otherwise.
-    pub(crate) fn target_noting(
-        &self,
-        app: &str,
-        window: Option<&str>,
-    ) -> Result<(AppInfo, WindowInfo, String)> {
-        self.resolve_target(app, window, false)
-    }
-
     pub(super) fn resolve_target(
         &self,
         app: &str,
         window: Option<&str>,
-        picture: bool,
+        lookup: Lookup,
     ) -> Result<(AppInfo, WindowInfo, String)> {
         let app = self.find_app(app)?;
         let mut windows = self.platform.windows(&app)?;
         let chosen = match window {
+            Some(title) if lookup == Lookup::Native => Some(unique_title(&windows, title)?),
             Some(title) => {
                 // An empty name is the window with no title (reports tell
                 // the agent to pass one), written `""` by some agents; part
@@ -115,7 +125,18 @@ impl<P: Platform> Engine<P> {
             && self.platform.show_out_of_sight(&app, hidden).is_ok()
         {
             windows = self.platform.windows(&app)?;
-            chosen = windows.iter().find(|w| w.id == id).cloned();
+            // Showing the window can change the list. A replacement with
+            // the same title is not the window we just selected.
+            chosen = match window {
+                Some(title) if lookup == Lookup::Native => {
+                    let current = unique_title(&windows, title)?;
+                    if current.id != id {
+                        return Err(Error::Stale("The named window was replaced".into()));
+                    }
+                    Some(current.clone())
+                }
+                _ => windows.iter().find(|w| w.id == id).cloned(),
+            };
         }
         let Some(chosen) = chosen else {
             let titles: Vec<String> = windows.iter().map(|w| format!("\"{}\"", w.title)).collect();
@@ -165,7 +186,7 @@ impl<P: Platform> Engine<P> {
         };
         // Use the same window list that selected the image. A second lookup
         // can describe a different dialog and costs another Accessibility trip.
-        if picture {
+        if lookup == Lookup::Picture {
             let titles: Vec<_> = windows
                 .iter()
                 .filter(|w| w.id != chosen.id && !w.minimized && !others(w))

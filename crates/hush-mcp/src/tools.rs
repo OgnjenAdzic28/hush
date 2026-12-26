@@ -47,7 +47,7 @@ pub(crate) fn list() -> Value {
                     "window": {"type": "string", "description": "Part of a window title (default: main window)"},
                     "focus": {"type": "string", "description": "A ref: show only this part, unfolded"},
                     "full": {"type": "boolean", "description": "The whole outline instead of changes"},
-                    "native": {"type": "boolean", "description": "Running app only, skip pixel labels"},
+                    "native": {"type": "boolean", "description": "Running app, no pixel labels. Named window needs a unique full title"},
                     "menus": {"type": "boolean", "description": "Instead: every menu command with its shortcut"}
                 },
                 "required": ["app"]
@@ -72,7 +72,7 @@ pub(crate) fn list() -> Value {
                         ]}
                     },
                     "window": {"type": "string"},
-                    "native": {"type": "boolean", "description": "One exact named button or checkbox click, or one {field,value} edit. Native controls only"},
+                    "native": {"type": "boolean", "description": "One exact native button or checkbox click or {field,value} edit. Named window needs a unique full title"},
                     "full": {"type": "boolean", "description": "Return the final outline with refs instead of only changes. Saves a separate observe call."},
                     "see": see, "width": width
                 },
@@ -163,6 +163,9 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
     };
     let native = || match args.get("native") {
         None => Ok(false),
+        Some(Value::Bool(true)) if args.get("window").is_some_and(|v| !v.is_string()) => {
+            Err("native window must be a title")
+        }
         Some(Value::Bool(enabled)) => Ok(*enabled),
         Some(_) => Err("native must be a boolean"),
     };

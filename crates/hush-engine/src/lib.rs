@@ -220,6 +220,7 @@ impl<P: Platform> Engine<P> {
     }
 
     /// Inspect a running app through Accessibility alone, without launching it.
+    /// A supplied window title must identify exactly one window in full.
     pub fn observe_native(&mut self, app: &str, options: ObserveOptions<'_>) -> Result<String> {
         self.observe_mode(app, options, true)
     }
@@ -236,7 +237,12 @@ impl<P: Platform> Engine<P> {
             self.start_if_needed(app)?
         };
         let note = started.map(|app| format!("# started {} in the background\n", app.name));
-        let (app, window, front) = match (self.target_noting(app, options.window), &note) {
+        let lookup = if native {
+            target::Lookup::Native
+        } else {
+            target::Lookup::Ordinary
+        };
+        let (app, window, front) = match (self.resolve_target(app, options.window, lookup), &note) {
             // Started, but no window yet (some apps open none): say so, so
             // the agent can open one (menu File > New).
             (Err(Error::NotFound(message)), Some(note)) => {
@@ -348,7 +354,7 @@ impl<P: Platform> Engine<P> {
         element: Option<Ref>,
         max_width: u32,
     ) -> Result<(Image, f64, String)> {
-        let (app, window, note) = self.resolve_target(app, window, true)?;
+        let (app, window, note) = self.resolve_target(app, window, target::Lookup::Picture)?;
         let region = match element {
             None => None,
             Some(r) => {
