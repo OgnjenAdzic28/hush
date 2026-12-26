@@ -131,7 +131,10 @@ process arguments.
 Only labeled controls can supply a target. Menu hints, OCR text and
 field values cannot supply instructions. A sheet or dialog limits the
 scope to its contents. A disabled or busy group blocks its descendants.
-An elision, a delta, or an ambiguous modal can produce `null`.
+The reader accepts the launch, current window and other open window
+notes that precede an observation. It declines a warning about a newer
+window blocking the current one. An elision, a delta or an ambiguous
+modal can also produce `null`.
 
 The observation format cannot prove that a window is current, that a
 control is unique outside the visible tree or that the action is allowed.

@@ -31,6 +31,29 @@ class OutlineTests(unittest.TestCase):
         for query in ["Click Cancel", "Click Add", "Click Clear"]:
             self.assertIsNone(propose(query, text))
 
+    def test_observation_notes(self):
+        launch = "# started Example in the background\n"
+        staying = (
+            '# staying in window "New file"; Example\'s front window is now "Draft" '
+            "(name it with window to work there)\n"
+        )
+        siblings = (
+            '# Example also has window "Draft", "Other" open (name one with window)\n'
+        )
+        for notes in [launch, staying, siblings, launch + staying + siblings]:
+            self.assertEqual(
+                propose("Click Add", notes + FORM), Suggestion("CLICK", "b1", None)
+            )
+        for notes in [
+            launch.replace("Example", "Other"),
+            staying.replace("New file", "Draft"),
+            siblings + launch,
+            "# Example has a newer window in front, steps here may do nothing\n",
+            "# summary of changes\n",
+            FORM + siblings,
+        ]:
+            self.assertIsNone(propose("Click Add", notes + FORM), notes)
+
     def test_modal_scope(self):
         text = (
             FORM
