@@ -6,7 +6,7 @@ import sys
 from dataclasses import asdict, dataclass
 
 from commands.phrases import frames
-from commands.predict import QUALIFIERS, QUESTIONS, Role, Token, instruction
+from commands.tokens import QUALIFIERS, QUESTIONS, Role, Token, instruction
 from selector import matches, words
 from windows import Control
 
