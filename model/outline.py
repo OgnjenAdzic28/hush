@@ -81,6 +81,17 @@ def body(lines: list[str]) -> list[str]:
     return []
 
 
+def title(text: str) -> str | None:
+    """A full title for matching across views, subject to Hush's 60 character limit."""
+    lines = body(text.splitlines())
+    if not lines or not (header := HEADER.fullmatch(lines[0])):
+        return None
+    name = header[2][1:-1].replace(r"\"", '"')
+    if not name.strip() or len(name) > 60 or r"\n" in name:
+        return None
+    return name
+
+
 def window(text: str) -> tuple[Control, ...]:
     """Read one complete outline. A delta or an elision can hide a duplicate."""
     lines = body(text.splitlines())

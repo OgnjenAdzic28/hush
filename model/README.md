@@ -141,3 +141,32 @@ control is unique outside the visible tree or that the action is allowed.
 Treat both inputs as untrusted. The caller must check the app, window,
 target, requested effect and actual result. Never turn a proposal into a
 shell command.
+
+## Planning across windows
+
+A caller can resolve a short request against several full observations in
+one pass. Supply a JSON object on each line of standard input. Here the
+editor and the preview both have a Title field.
+
+```sh
+scripts/quiet python3 model/plan.py <<'REQUEST'
+{"instruction":"In \"Preview\"\nCheck Guides\nIn \"Editor\"\nSet Title to \"Lake Mead\"","observations":["# Draft · window \"Editor\" 420x322\ne1 window \"Editor\"\n  t1 field \"Title\" = \"\"","# View · window \"Preview\" 420x322\ne1 window \"Preview\"\n  t1 field \"Title\" = \"\"\n  c1 checkbox \"Guides\" = off"]}
+REQUEST
+scripts/quiet python3 model/test_plan.py
+```
+
+Start each section with `In "window title"` on a line of its own. The title
+must match exactly and occur once among the supplied windows. Use each
+window once, then one line per distinct control. The planner accepts text
+assignments, explicit on or off requests and a final click in each section.
+It returns `null` for the entire request if it cannot resolve a step.
+
+The example proposes `ON` for `c1` at index 1, followed by `SET` for `t1`
+at index 0. Each index belongs to the original observations array. Keep the
+app and window identities alongside that array. A title alone cannot
+establish ownership. Hush can clip a title or replace a tab with a space.
+
+These are proposals. Refresh and validate the target before each action.
+Check the current state of a toggle before clicking it. Stop and replan if
+the view changes. Verify the intended effect independently. Planning all
+sections at once provides no rollback for actions the caller performs.
