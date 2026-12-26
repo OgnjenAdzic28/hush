@@ -59,6 +59,8 @@ class Job:
             "note": self.note,
             "steps": len(self.steps),
             "verified": self.proof is not None,
+            # The note is for people. A client can check the words that proved it.
+            **({"evidence": self.proof["evidence"][:100]} if self.proof else {}),
         }
 
 
