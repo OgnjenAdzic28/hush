@@ -4,6 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
+from .__main__ import decode_line
 from .predict import Proposal, Token, predict
 from .train import fit
 
@@ -28,7 +29,7 @@ class CommandTests(unittest.TestCase):
             tokens = [control, Token(":"), Token("Lake"), Token("Mead")]
             self.assertEqual(predict(tokens), Proposal(op, 0, "Lake Mead"))
         control = Token("Color", role="toggle")
-        for verb, op in (("Enable", "ON"), ("Disable", "OFF")):
+        for verb, op in (("Enable", "ON"), ("Choose", "ON"), ("Disable", "OFF")):
             self.assertEqual(predict([Token(verb), control]), Proposal(op, 1, None))
 
     def test_grounding_and_literal_are_distinct(self):
@@ -86,6 +87,112 @@ class CommandTests(unittest.TestCase):
                 area,
             ]
             self.assertEqual(predict(distant), Proposal(direction.upper(), 4, None))
+
+    def test_state_requires_an_unambiguous_instruction(self):
+        area = Token("Down", "area")
+        toggle = Token("Off", "toggle")
+        for instruction in (
+            [area],
+            [Token("scroll"), Token("the"), area],
+            [Token("scroll"), area, Token("down"), Token("up")],
+            [toggle],
+            [Token("click"), toggle],
+            [Token("enable"), toggle, Token("off")],
+            [Token("turn"), toggle, Token("on"), Token("off")],
+        ):
+            with self.subTest(request=instruction):
+                self.assertIsNone(predict(instruction))
+        self.assertEqual(
+            predict([Token("turn"), toggle, Token("on")]),
+            Proposal("ON", 1, None),
+        )
+
+    def test_unknown_words_can_be_copied_but_not_ignored(self):
+        for role in ("field", "picker"):
+            control = Token("Heading", role)
+            command = [Token("set"), control, Token("to"), Token("York")]
+            for word in ("dont", "no", "refrain", "maybe", "Don‘t"):
+                self.assertIsNone(predict([Token(word), *command]))
+            literal = Token("dont", quoted=True)
+            self.assertEqual(predict([*command[:-1], literal]).value, "dont")
+
+    def test_one_answer_per_input_even_for_malformed_requests(self):
+        bad = [
+            "",
+            "42",
+            "null",
+            "{}",
+            '"test"',
+            "[{}]",
+            "[null]",
+            "[1]",
+            '[{"text":23}]',
+            '[{"text":"foo","role":[]}]',
+            '[{"text":"a","quoted":"false"}]',
+            '[{"text":"a","extra":0}]',
+        ]
+        good = '["click", {"text":"Archive","role":"button"}]'
+        self.assertEqual(
+            [decode_line(line) for line in [*bad, good]],
+            [None] * len(bad) + [Proposal("CLICK", 1, None)],
+        )
+
+    def test_polite_requests_keep_the_control_index_and_literal(self):
+        area = Token("Please", "area")
+        label = Token("Name", "field")
+        self.assertEqual(
+            predict(
+                [
+                    Token("Could"),
+                    Token("you"),
+                    Token("please"),
+                    Token("scroll"),
+                    area,
+                    Token("up"),
+                ]
+            ),
+            Proposal("UP", 4, None),
+        )
+        self.assertEqual(
+            predict(
+                [
+                    Token("I"),
+                    Token("need"),
+                    label,
+                    Token("set"),
+                    Token("to"),
+                    Token("Please", quoted=True),
+                ]
+            ),
+            Proposal("SET", 2, "Please"),
+        )
+        self.assertEqual(
+            predict([Token("set"), label, Token("to"), Token("Please")]),
+            Proposal("SET", 1, "Please"),
+        )
+        for prompt in [
+            [Token("do"), Token("I"), Token("scroll"), area, Token("up")],
+            [
+                Token("please"),
+                Token("never"),
+                Token("set"),
+                label,
+                Token("to"),
+                Token("Elm"),
+            ],
+            [
+                Token("set"),
+                label,
+                Token("to"),
+                Token("Elm"),
+                Token("if"),
+                Token("visible"),
+            ],
+            [Token("set"), label, Token("to"), Token("Elm?")],
+            [Token("could"), Token("you")],
+        ]:
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(predict(prompt))
 
     def test_retraining(self):
         artifact = Path(__file__).with_name("policy.json")
