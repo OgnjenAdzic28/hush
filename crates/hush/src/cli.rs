@@ -16,6 +16,7 @@ pub(crate) fn command<P: Platform>(
         .ok_or("missing command; run hush --help")?;
     let flags = Flags::parse(rest);
     match verb.as_str() {
+        "run" => crate::workflows::run(engine, rest),
         "apps" => engine
             .apps(flags.positional.first().map(String::as_str))
             .map_err(|e| e.to_string()),
@@ -177,6 +178,12 @@ const DEFAULT_VIEW: &str = "hush-view.html";
 /// default), and `record --stop`'s when given.
 pub(crate) fn with_absolute_out(args: &[String], cwd: &Path) -> Vec<String> {
     let mut args = args.to_vec();
+    if args.first().map(String::as_str) == Some("run") {
+        if let Some(file) = args.get_mut(1) {
+            *file = cwd.join(&*file).to_string_lossy().into_owned();
+        }
+        return args;
+    }
     if args.first().map(String::as_str) == Some("save") {
         if let Some(file) = args.get_mut(2) {
             *file = cwd.join(&*file).to_string_lossy().into_owned();

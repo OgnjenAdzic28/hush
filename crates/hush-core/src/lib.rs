@@ -20,6 +20,7 @@ pub mod settle;
 pub mod step;
 pub mod test_file;
 pub mod timeline;
+pub mod workflow;
 
 #[cfg(test)]
 mod test_support;

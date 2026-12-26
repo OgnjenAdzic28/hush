@@ -185,7 +185,10 @@ fn handle<P: Shared>(host: &Host<P>, stream: UnixStream) {
             sessions.get(name, || fresh(host, lease()))?
         } else if end {
             return Err("set HUSH_SESSION to the session to end".into());
-        } else if args.first().is_some_and(|s| s == "test") {
+        } else if args
+            .first()
+            .is_some_and(|s| matches!(s.as_str(), "test" | "run"))
+        {
             fresh(host, Arc::clone(&host.shell_lease))
         } else {
             shell_engine(host, &args)
@@ -193,7 +196,11 @@ fn handle<P: Shared>(host: &Host<P>, stream: UnixStream) {
         let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
         // Serialize named tests with commands from the same session.
         let mut test;
-        let selected = if name.is_some() && args.first().is_some_and(|s| s == "test") {
+        let selected = if name.is_some()
+            && args
+                .first()
+                .is_some_and(|s| matches!(s.as_str(), "test" | "run"))
+        {
             test = engine.for_test();
             &mut test
         } else {
