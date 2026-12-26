@@ -11,6 +11,7 @@ from .buttons import button_request
 from .edits import edit_request
 from .wording import problem
 from .launch import Opening, launch
+from .liveplan import Draft, LivePlan, instruction
 from .streaming import LiveEdit, candidate
 
 NUMBER = dict(
@@ -47,6 +48,7 @@ class Job:
     previous_question: str | None = None
     conversational: bool = False
     source_app: str | None = None
+    draft: Draft | None = None
     # When Hush asked the question in the note, if the note is one.
     asked: float | None = None
     # The last target and its outline, and the window and words on the review card.
@@ -151,6 +153,7 @@ class Board:
         self.warming: asyncio.Task | None = None
         self.last_edit = self.early = None
         self.opening = Opening(runner)
+        self.live_plan = LivePlan(runner, emit)
 
     def prepare(self, agent=None):
         """Get ready while the user is still speaking. Never starts or changes a task."""
@@ -187,6 +190,10 @@ class Board:
         if not self.runner.automatic:
             return
         self.opening.partial(text)
+        if not self.follow_ups.pending and all(j.state in TERMINAL for j in self.jobs.values()):
+            self.live_plan.partial(text)
+        else:
+            self.live_plan.finish()
         edit, boundary = candidate(text)
         if self.early:
             if not boundary or edit != self.early.live.edit:
@@ -202,11 +209,13 @@ class Board:
 
     def withdraw(self):
         self.opening.finish()
+        self.live_plan.finish()
         if self.early:
             self.early.live.resolve(False)
         self.early = self.last_edit = None
 
     def finish_speech(self, text):
+        draft = self.live_plan.finish(text)
         if getattr(self.runner, "automatic", False):
             self.opening.finish(text)
         self.last_edit = None
@@ -230,7 +239,7 @@ class Board:
             self.status()
             return
         self.preview_button("")
-        self.submit(text, spoken=True)
+        self.submit(text, spoken=True, draft=draft)
 
     def status(self):
         jobs = []
@@ -242,7 +251,7 @@ class Board:
             jobs.append(job.describe())
         self.emit({"jobs": jobs})
 
-    def submit(self, text, *, spoken=False, provisional=False, continuation=False):
+    def submit(self, text, *, spoken=False, provisional=False, continuation=False, draft=None):
         if text.startswith("/save "):
             parts = text.split(maxsplit=2)
             if (
@@ -283,9 +292,11 @@ class Board:
                         or any(j.state not in TERMINAL for j in self.jobs.values())):
                     raise ValueError("Ask the full question and name one app.")
                 previous = last.previous_question or last.goal
-            for goal in goals:
+            for index, goal in enumerate(goals):
                 self.serial += 1
                 job = self.jobs[self.serial] = Job(self.serial, goal, previous_question=previous)
+                if draft and not reply and index == 0 and (goals == [text] or draft.dispatched):
+                    job.draft = draft
                 job.provisional = provisional
                 job.standalone = not (reply or provisional or continuation) and goals == [text]
                 opening = launch(goal, self.runner.apps) if getattr(self.runner, "automatic", False) else None
@@ -294,8 +305,11 @@ class Board:
                                      r"(?:check )?(?:what|when|where|who|whose|which|how|why|whether|"
                                      r"is|are|does|did))\b", opening.rest, re.I)):
                     job.source_app = opening.app
+                # A question after an operation still needs the desktop planner to verify it.
+                operation = self.runner and getattr(self.runner, "automatic", False) and re.match(
+                    r"(?:scroll|switch to|zoom in|zoom out)\b", instruction(goal, self.runner.apps), re.I)
                 job.conversational = reply or bool(job.source_app) or (
-                    conversation and not opening and question(goal))
+                    conversation and not opening and not operation and question(goal))
                 if provisional:
                     self.preview = (text, job)
                 self.schedule(job)
@@ -427,5 +441,6 @@ class Board:
         await asyncio.gather(
             *(j.task for j in self.jobs.values() if j.task), return_exceptions=True
         )
+        await self.live_plan.close()
         await self.opening.close()
         await self.runner.close()

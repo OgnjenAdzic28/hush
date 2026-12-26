@@ -49,9 +49,26 @@ Existing installations keep their previous settings. In the CLI use
 * “Open Calendar and show me my meetings on Thursday” navigates an English
   Day view to the upcoming Thursday, including today. It checks each date
   and leaves appointments unchanged.
-* For other tasks in a named app, the planner starts with a fresh outline.
-  Voice sends the finished request to the planner. The available controls
-  and the agent determine which tasks can finish without more input.
+* With an agent and automatic actions enabled, Voice can send stable
+  partial requests and allowed app outlines to the planner **while you
+  speak**. This can use extra model calls. Disable automatic actions to
+  keep partial speech out of the planner. Only allow apps whose contents
+  you want the agent to see.
+* For example, “In Calendar, switch to month view and check the last
+  Thursday” lets the planner choose a tab from the actual window. It can
+  also request another allowed app read, scroll or use simple navigation
+  buttons. Voice rechecks the controls and skips early input in the
+  frontmost app. A request can start up to two planning attempts and
+  dispatch one view change. Corrections stop pending work. A view that
+  already changed stays changed.
+* Other proposals are ideas for the finished request. Voice checks the
+  current window again and tells the planner which navigation already
+  happened. A planner cannot authorize writes with partial speech.
+* In a focused VS Code editor on macOS, try “In Visual Studio Code, change
+  retries from 3 to 5”. Voice waits for the final wording, checks a single
+  named literal in the accessible code, checks Find across the file, then
+  verifies the changed editor text. It leaves saving to the editor and
+  respects its Auto Save setting. This needs screen reader support in VS Code.
 * Say “set the capacity to 30 and also change the room to Studio A”. When
   two successive transcripts agree on the first number and the second
   includes “and also”, Voice can change the first cell while you speak.

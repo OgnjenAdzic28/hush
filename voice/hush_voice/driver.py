@@ -9,10 +9,11 @@ import tempfile
 import time
 from datetime import date
 from contextlib import asynccontextmanager
+from . import editor
 from .buttons import button_request, resolve_button
 from .direct import change
 from .dayview import navigate, requested_day, shown
-from .permissions import authorized_click, explicit, routine
+from .permissions import authorized_click, explicit, routine, scoped
 from .launch import launch, named_edit, search
 from .calculator import calculate, calculation
 from .edits import clipped, edit_request
@@ -95,14 +96,27 @@ A correction supersedes earlier goals but earlier actions may already have happe
 
 def plan_prompt(job, apps):
     task = job.goal
+    if getattr(job, "listening", False):
+        task = ("The user is still speaking. Plan from this stable prefix. Prefer a read "
+                "or a clearly requested view change (click a tab by ref, scroll, next page, zoom). "
+                "Only propose text changes as tentative steps. Never send, post or delete. If uncertain return {}. "
+                "Use an app you have already read if possible. Speech: " + task)
     if job.previous_question:
         task = (
             "Answer only the follow-up using the current window. "
             "Do not perform actions. Previous question for context: "
             + json.dumps(job.previous_question[:500]) + "\nFollow-up: " + task
         )
+    draft = getattr(job, "draft", None)
+    prepared = {}
+    if draft and draft.performed:
+        task = "The navigation in already_performed_while_speaking has run. Do not repeat it. Verify from recent and answer the full request. " + task
+        prepared["already_performed_while_speaking"] = draft.performed
+    elif draft and draft.suggestion and not job.acted and not job.revision:
+        prepared["unverified_idea_from_partial_speech"] = draft.suggestion
+        task = "Reconsider the tentative idea against the full request and fresh screen. " + task
     payload = json.dumps(
-        {"allowed_apps": apps, "task": task, "recent": job.history[-6:]}
+        {"allowed_apps": apps, "task": task, "recent": job.history[-6:], **prepared}
     )
     return RULES + payload
 
@@ -338,6 +352,20 @@ class Runner:
         automatic = self.automatic and not (job.workflow or job.revision or job.previous_question or job.provisional)
         opening = launch(job.goal, self.apps) if automatic else None
         if automatic and not job.pending and job.refresh:
+            if not opening and job.draft and job.draft.history and not job.history:
+                app = job.draft.history[-1]["app"]
+                async with self.hold(job, app):
+                    if revision != job.revision:
+                        return "stopped", ""
+                    try:
+                        screen = await self.session(job).call("observe", app=app, full=True, native=True)
+                    except ValueError:
+                        pass
+                    else:
+                        job.seen = {"app": app}, screen
+                        job.history.append({"app": app, "outline": screen[:9000], "step": None})
+                if revision != job.revision:
+                    return "stopped", ""
             if op := calculation(job.goal, self.apps, opening):
                 return await calculate(self, job, op)
             if opening:
@@ -361,6 +389,13 @@ class Runner:
         edit = edit_request(job.goal) if self.edits and not job.previous_question else None
         if opening:
             edit = named_edit(opening)
+        if automatic and job.refresh and not (job.pending or job.live) and editor.APP in self.apps:
+            app, words = (opening.app, opening.rest) if opening else scoped(job.goal, self.apps)
+            if app == editor.APP and (literal := edit_request(words)) and literal.old:
+                if changed := await editor.replace(self, job, literal):
+                    return changed
+                if revision != job.revision:
+                    return "paused", ""
         if edit and job.refresh and not (job.pending or job.workflow):
             if finished := await change(self, job, edit, opening.app if opening else None):
                 return finished
