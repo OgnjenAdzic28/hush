@@ -25,7 +25,12 @@ final class Harness: NSObject, NSApplicationDelegate {
   let slide = NSSlider(value: 0, minValue: 0, maxValue: 100, target: nil, action: nil)
   let label = NSTextField(labelWithString: "Count 0")
   let focusTrial = FileManager.default.fileExists(atPath: file("focus-trial").path)
-  var activations = 0
+  var previous: NSRunningApplication?
+  var expires: TimeInterval = 0
+  let switchTest = FileManager.default.fileExists(atPath: file("switch-test").path)
+  var activations = 0, handoffs = 0, wrong = 0
+  var sibling: NSWindow?
+  @objc func wrongDocument() { wrong += 1 }
   func applicationDidBecomeActive(_ notification: Notification) { activations += 1 }
   var delivered = 0
   var count = 0, marks = 0, focus = 0, moves = 0, clips = 0, switches = 0, samples = 0
@@ -35,7 +40,46 @@ final class Harness: NSObject, NSApplicationDelegate {
   var last = [String: Int]()
   @objc func increment() {
     count += 1
+    if switchTest && NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
+      label.stringValue = "Switch away"
+      _ = previous?.activate(options: [.activateIgnoringOtherApps])
+      return
+    }
     label.stringValue = "Count \(count)"
+  }
+  var opened = 0, saved = 0
+  var events: [Double] = []
+  func event() {
+    events.append(Date().timeIntervalSince1970)
+    try? JSONSerialization.data(withJSONObject: events).write(to: file("events.json"), options: .atomic)
+  }
+  @objc func choose() {
+    event()
+    let panel = NSOpenPanel()
+    panel.directoryURL = root
+    panel.level = win.level
+    panel.beginSheetModal(for: win) { [self] response in
+      event()
+      if response == .OK, panel.urls.count == 1,
+        panel.url?.resolvingSymlinksInPath() == file("Folder/Input file.txt").resolvingSymlinksInPath() {
+        opened += 1
+      }
+    }
+  }
+  @objc func export() {
+    event()
+    let panel = NSSavePanel()
+    panel.directoryURL = root
+    panel.level = win.level
+    panel.beginSheetModal(for: win) { [self] response in
+      event()
+      if response == .OK,
+        let dest = panel.url, dest.lastPathComponent == "Export file.txt",
+        dest.deletingLastPathComponent().resolvingSymlinksInPath().path == root.resolvingSymlinksInPath().path,
+        FileManager.default.createFile(atPath: dest.path, contents: Data("export".utf8)) {
+        saved += 1
+      }
+    }
   }
   @objc func mark() { marks += 1 }
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -64,6 +108,23 @@ final class Harness: NSObject, NSApplicationDelegate {
     slide.frame = NSRect(x: 15, y: 85, width: 260, height: 28)
     slide.setAccessibilityLabel("Amount")
     for view in [button, label, field, box, slide] as [NSView] { win.contentView!.addSubview(view) }
+    if FileManager.default.fileExists(atPath: file("Input file.txt").path) {
+      let second = NSWindow(contentRect: win.frame, styleMask: [.titled], backing: .buffered, defer: false)
+      second.level = win.level
+      second.title = "Other document"
+      second.hasShadow = false
+      let decoy = NSButton(title: "Attach", target: self, action: #selector(wrongDocument))
+      decoy.frame = NSRect(x: 20, y: 20, width: 120, height: 30)
+      second.contentView!.addSubview(decoy)
+      second.orderBack(nil)
+      sibling = second
+      let chooseButton = NSButton(title: "Attach", target: self, action: #selector(choose))
+      chooseButton.frame = NSRect(x: 170, y: 135, width: 100, height: 28)
+      let exportButton = NSButton(title: "Export", target: self, action: #selector(export))
+      exportButton.frame = NSRect(x: 280, y: 135, width: 100, height: 28)
+      win.contentView!.addSubview(chooseButton)
+      win.contentView!.addSubview(exportButton)
+    }
     win.contentView!.addSubview(pad)
     pad.addTrackingArea(
       NSTrackingArea(
@@ -85,6 +146,30 @@ final class Harness: NSObject, NSApplicationDelegate {
       return
     }
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    if switchTest && FileManager.default.fileExists(atPath: file("restore").path) {
+      try? FileManager.default.removeItem(at: file("restore"))
+      NSApp.unhideWithoutActivation()
+      sibling?.orderBack(nil)
+      win.orderBack(nil)
+      try? Data().write(to: file("ready"))
+    }
+    if switchTest && FileManager.default.fileExists(atPath: file("begin-switch").path) {
+      try? FileManager.default.removeItem(at: file("begin-switch"))
+      if let original = NSWorkspace.shared.frontmostApplication, original.processIdentifier != getpid() {
+        previous = original
+        expires = ProcessInfo.processInfo.systemUptime + 3
+        _ = NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
+      }
+    }
+    if switchTest && front == getpid() && expires > 0 && ProcessInfo.processInfo.systemUptime > expires {
+      expires = 0
+      _ = previous?.activate(options: [.activateIgnoringOtherApps])
+    }
+    if switchTest && label.stringValue == "Switch away" && front != nil && front != getpid() {
+      expires = 0
+      handoffs += 1
+      label.stringValue = "Background"
+    }
     if prev != front {
       switches += 1
       prev = front
@@ -106,7 +191,7 @@ final class Harness: NSObject, NSApplicationDelegate {
     let state: [String: Int] = [
       "hover": pad.moves, "received": delivered, "drag": pad.drags, "click": pad.clicks, "count": count, "mark": marks,
       "agree": box.state == .on ? 1 : 0, "amount": slide.integerValue,
-      "name": code,
+      "wrong": wrong, "handoffs": handoffs, "name": code, "opened": opened, "saved": saved,
       "front": focus, "switch": switches, "pointer": moves, "clipboard": clips,
       "pid": Int(getpid()), "active": Int(front ?? 0), "activations": activations,
     ]
@@ -121,7 +206,7 @@ final class Harness: NSObject, NSApplicationDelegate {
       try? FileManager.default.removeItem(at: file("activate"))
       NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
     }
-    if focus > 0 && !focusTrial { NSApp.terminate(nil) }
+    if focus > 0 && !focusTrial && !switchTest { NSApp.terminate(nil) }
   }
 }
 let harness = Harness()
