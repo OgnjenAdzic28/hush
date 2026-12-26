@@ -13,14 +13,16 @@ REQUEST = re.compile(
     r"(?P<label>[^\W_][\w '/&-]{0,60}?)(?: from (?P<old>.{1,60}?))? to (?P<value>.{1,120}?)"
     r"(?:,? (?:instead|please|now))*[.!?]?", re.I,
 )
-# "Stop by the pharmacy" and "Do not disturb" can be literal values. Look
-# for a trailing cancellation or a correction after a value, not a keyword.
+# A single word like "stop" can be part of "Bus stop". Only treat it
+# as a cancellation after a spoken break or a standalone number.
 WITHDRAWN = re.compile(
-    r"(?:^|[,. ]+)(?:never ?mind|scratch that|undo that|hold on|no[,. ]+wait|"
-    r"(?:cancel|stop|wait|don['’]?t|do not)(?: (?:do )?(?:it|that|this))?)[.!?]*$", re.I,
+    r"(?<=\S)(?:[,.] +(?:stop|wait|cancel|hold on|don['’]?t|do not)|"
+    r"[,. ]+(?:never ?mind|scratch that|undo that|no[,. ]+wait|"
+    r"(?:cancel|stop|don['’]?t|do not) (?:do )?(?:it|that|this)))[.!?]*$", re.I,
 )
 REVISION = re.compile(
-    r"(?:[0-9%.,] +(?:sorry|actually|no|wait|not)\b|(?<=\S)[,. ]+(?:I mean|I meant|make that)\b)", re.I,
+    r"^[+-]?[0-9][0-9.,]*%?[.,]? +(?:sorry|actually|no|wait|not|cancel|stop|hold on|"
+    r"don['’]?t|do not|I mean|I meant|make that)\b|(?<=\S), +sorry, ", re.I,
 )
 DECIMAL = r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,8})?"
 REPLACEMENT = re.compile(
@@ -85,7 +87,7 @@ def edit_request(goal):
     value, old = match["value"].strip(" ."), match["old"]
     if (not value or not value.isprintable() or COMPOUND.search(value) or INDIRECT.match(value)
             or WITHDRAWN.search(value) or REVISION.search(value)
-            or re.search(r"(?<=\S) +sorry\b", value, re.I)
+            or re.search(r"(?<=\S) +(?:sorry|I mean|I meant|make that)\b", value, re.I)
             or COMPOUND.search(label) or SENSITIVE.search(label)):
         return None
     return Edit(label, value, old)

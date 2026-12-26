@@ -45,6 +45,7 @@ class SpeechRepair(unittest.IsolatedAsyncioTestCase):
             "Set capacity to 5 no 15 and send", "Set capacity to 15% sorry 20%",
             "Set capacity to 15 actually change room to 25", "Set capacity to 15. Cancel that.",
             "Set password to 15 sorry 50", "Set capacity to 15 I meant 20 if possible",
+            "Set capacity to 30 stop", "Set room to Hall A, cancel", "Set room to Hall A. Wait.",
         ):
             with self.subTest(words=words), self.assertRaises(ValueError):
                 self.board.finish_speech(words)
@@ -81,7 +82,9 @@ class SpeechRepair(unittest.IsolatedAsyncioTestCase):
 
     async def test_keep_ordinary_words_in_a_literal_value(self):
         for value in ("No Country for Old Men", "Not started", "Sorry for the delay",
-                      "Do not disturb", "say I'm not coming", "stop by the pharmacy"):
+                      "Do not disturb", "say I'm not coming", "stop by the pharmacy",
+                      "Bus stop", "Please wait", "Can't wait", "Hold On", "Done. Not urgent",
+                      "Cancel", "Wait", "Pit stop", "Tap Cancel", "Route 12 bus stop"):
             with self.subTest(value=value):
                 await self.finish("Set room to " + value)
                 self.assertEqual(self.desktop.room, value)
