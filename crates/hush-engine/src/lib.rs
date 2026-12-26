@@ -4,6 +4,7 @@
 
 mod act;
 mod confirm;
+mod dialog;
 mod handoff;
 mod journal;
 mod leases;
