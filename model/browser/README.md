@@ -17,7 +17,6 @@ controls = (
     Control("e8", "textbox", "Destination"),
 )
 print(rank("Enter destination", controls))
-
 ```
 
 Use a complete snapshot from one page. Pass `used=frozenset({"e8"})` only
@@ -42,8 +41,8 @@ cd model
 ../scripts/quiet python3 -m unittest browser.test_model
 out="$(mktemp -d)"
 ../scripts/quiet python3 -m browser.train "$ASIDE_RECORDINGS" > "$out/weights.json"
+cmp "$out/weights.json" browser/weights.json
 ../scripts/quiet python3 -m browser.train --evaluate "$ASIDE_RECORDINGS"
-
 ```
 
 The examples pair a recorded step description with a locator on the
@@ -55,8 +54,11 @@ pages reached later can still occur in both splits.
 
 The fit gives each demonstrated screen its own softmax. It learns how label
 matches, control roles and previous choices affect the next selection.
-Evaluation uses the checked-in weights and counts ties and empty results
-as misses. This measures recovery of a recorded control given a step.
-It does not measure planning or end-to-end website success.
+The shipped weights use all 1,657 eligible decisions in the public recordings.
+For evaluation, `--evaluate` trains a separate model on 1,067 decisions and
+scores it on 590 decisions from held-out starting domains. It counts ties and
+empty results as misses. That score applies only to the separate model. It
+measures recovery of one recorded choice given a step. Planning and task
+completion require separate tests.
 
 [Source license](ASIDE-LICENSE)

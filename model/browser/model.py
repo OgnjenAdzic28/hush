@@ -167,6 +167,11 @@ def rank(
     step: str, controls: tuple[Control, ...], *, used: frozenset[str] = frozenset()
 ) -> tuple[Match, ...]:
     """Rank enabled named controls. Equal evidence gets equal scores."""
+    return rank_with(weights(), step, controls, used)
+
+
+def rank_with(model, step, controls, used) -> tuple[Match, ...]:
+    """Evaluate a specific fit without changing the weights used by callers."""
     refs = {c.ref for c in controls}
     if (
         len(refs) != len(controls)
@@ -182,7 +187,7 @@ def rank(
             (
                 Match(c.ref, s)
                 for c, s in zip(
-                    controls, scores(step, controls, weights(), used), strict=True
+                    controls, scores(step, controls, model, used), strict=True
                 )
                 if c.enabled and c.label.strip()
             ),
