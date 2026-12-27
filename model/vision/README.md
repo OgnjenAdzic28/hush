@@ -24,8 +24,8 @@ python -m pip install mlx==0.33.0 numpy==2.5.5 Pillow==13.0.0 tokenizers==0.22.2
 store=$(mktemp -d)
 hf download HongxinLi/GoClick-Base model.safetensors tokenizer.json \
   --revision 05633a495f9d2ce823372d0c7fd9b0b4bb67c6fa --local-dir "$store/base"
-python -m vision.assets "$store/base" "$store/local"
-python -m vision "$store/local" screenshot.png "the search field"
+../scripts/quiet python -m vision.assets "$store/base" "$store/local"
+../scripts/quiet python -m vision "$store/local" screenshot.png "the search field"
 ```
 
 The command prints the image size and a suggested x, y point as JSON. It
@@ -42,6 +42,7 @@ from pathlib import Path
 from PIL import Image
 from vision import Grounder
 
+
 def locate_fields(model_directory, image_path):
     model = Grounder(Path(model_directory))
     with Image.open(image_path) as image:
@@ -52,7 +53,15 @@ def locate_fields(model_directory, image_path):
 Keep the model loaded. Obtain a fresh observation after every interface
 change. Reusing the frame across clicks risks stale coordinates.
 
-Run `python -m unittest vision.test_vision` for the contract tests. These
-run without a GPU or a model download. To check the real model, convert the
-pinned files and run the example on a screenshot you own. The two returned
-values must lie within the original image dimensions.
+## Check the result
+
+From `model/`, run the contract tests in the background. These need neither
+a GPU nor a model download.
+
+```sh
+../scripts/quiet python -m unittest vision.test_vision
+```
+
+To check the real model, convert the pinned files and run the example on a
+screenshot you own. Verify that each point lands inside the requested
+control. An in-bounds point alone can still select the wrong control.
