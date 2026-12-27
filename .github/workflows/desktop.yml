@@ -1,0 +1,35 @@
+name: Disposable desktop
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/desktop.yml"
+      - "bench/desktop/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check guest and app availability
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sw_vers
+          xcode-select -p
+          find "$(xcode-select -p)/Applications" /System/Applications -name '*.app' -prune | grep -E '(Create ML|Icon Composer|Instruments|Automator|System Information|Keka)\.app$' || true
+      - run: cargo build --locked --release -p hush
+      - name: Check Hush access without requesting permissions
+        run: |
+          export TMPDIR="$(mktemp -d "$RUNNER_TEMP/hush.XXXXXX")"
+          export HUSH_SESSION="desktop-$GITHUB_RUN_ID"
+          target/release/hush apps >/dev/null
