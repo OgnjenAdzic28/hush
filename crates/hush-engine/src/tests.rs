@@ -86,6 +86,7 @@ struct World {
     /// Whole-window reads so far, and how many had happened when the
     /// first op ran.
     reads: u32,
+    native_reads: u32,
     reads_at_first_op: Option<u32>,
     /// The popup's menu shows its items only after this many more reads, as
     /// a real menu comes up a moment after the press.
@@ -390,6 +391,11 @@ impl Platform for Fake {
         Ok(hush_core::Played::default())
     }
 
+    fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<H>> {
+        self.world.borrow_mut().native_reads += 1;
+        self.read(app, window)
+    }
+
     fn activity(&self, _app: &AppInfo) -> Activity {
         let mut world = self.world.borrow_mut();
         if world.saves_after_polls > 0 {
@@ -510,6 +516,29 @@ impl Platform for Fake {
 
 fn steps(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn controls_reads_once_without_pixels_and_keeps_the_outline_refs() {
+    let mut engine = Engine::new(Fake::new());
+    // The fake has no screen and rejects every capture.
+    let view = engine.controls("Editor", Some("Doc")).unwrap();
+    assert_eq!(view.title, "Doc");
+    assert!(
+        view.marks
+            .iter()
+            .any(|mark| mark.line == "b1 button \"Save\"")
+    );
+    assert_eq!(engine.platform().world.borrow().reads, 1);
+    assert_eq!(engine.platform().world.borrow().native_reads, 1);
+    // A private file must not consume the next textual update.
+    let first = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(first.contains("b1 button \"Save\""), "{first}");
+    engine.platform().world.borrow_mut().saved = true;
+    let changed = engine.controls("Editor", None).unwrap();
+    assert!(changed.marks.iter().any(|m| m.line == "e2 sheet \"Saved\""));
+    let diff = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert_eq!(diff, "- b1 button \"Save\"\n+ e2 sheet \"Saved\"\n");
 }
 
 #[test]

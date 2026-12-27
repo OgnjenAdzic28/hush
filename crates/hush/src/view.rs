@@ -1,5 +1,5 @@
-//! A local consumer can map a control to the very picture Hush captured for
-//! it. Keep the window data out of the command's reply and the model context.
+//! Keep window data out of the command reply. A local reader can use
+//! native control bounds alone or map them to an accompanying picture.
 
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Write};
@@ -8,8 +8,15 @@ use hush_engine::XRay;
 use serde_json::{Value, json};
 
 pub(crate) fn write_json(view: &XRay, path: &str) -> Result<String, String> {
-    let data = snapshot(view)?;
-    // A screenshot can contain sensitive text. Don't follow a link, overwrite
+    write_file(snapshot(view)?, path, view.marks.len())
+}
+
+pub(crate) fn write_controls(view: &XRay<()>, path: &str) -> Result<String, String> {
+    write_file(controls(view)?, path, view.marks.len())
+}
+
+fn write_file(data: Value, path: &str, count: usize) -> Result<String, String> {
+    // Even a control label can be sensitive. Don't follow a link, overwrite
     // a previous observation or inherit permissions from an existing file.
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -26,17 +33,23 @@ pub(crate) fn write_json(view: &XRay, path: &str) -> Result<String, String> {
             out.flush()
         })
         .map_err(|e| format!("couldn't write {path}: {e}"))?;
-    Ok(format!("{path} · {} elements\n", view.marks.len()))
+    Ok(format!("{path} · {count} elements\n"))
 }
 
 fn snapshot(view: &XRay) -> Result<Value, String> {
-    let (width, height) = view.size;
-    if ![width, height].iter().all(|n| n.is_finite() && *n > 0.0)
-        || view.picture.width == 0
-        || view.picture.height == 0
-        || view.picture.jpeg.is_empty()
-    {
+    if view.picture.width == 0 || view.picture.height == 0 || view.picture.jpeg.is_empty() {
         return Err("cannot map this window to a screenshot".into());
+    }
+    let mut data = controls(view)?;
+    data["image_pixels"] = json!([view.picture.width, view.picture.height]);
+    data["jpeg_base64"] = Value::String(view.jpeg_base64());
+    Ok(data)
+}
+
+fn controls<Picture>(view: &XRay<Picture>) -> Result<Value, String> {
+    let (width, height) = view.size;
+    if ![width, height].iter().all(|n| n.is_finite() && *n > 0.0) {
+        return Err("cannot map controls to this window".into());
     }
     let mut elements = Vec::with_capacity(view.marks.len());
     for mark in &view.marks {
@@ -56,10 +69,8 @@ fn snapshot(view: &XRay) -> Result<Value, String> {
         "app": view.app,
         "title": view.title,
         "window_points": [width, height],
-        "image_pixels": [view.picture.width, view.picture.height],
     });
     data["elements"] = Value::Array(elements);
-    data["jpeg_base64"] = Value::String(view.jpeg_base64());
     Ok(data)
 }
 
@@ -130,6 +141,23 @@ mod tests {
                 {"ref":"t4", "depth":3, "line":"t4 text \"10%\"", "frame":null}
             ])
         );
+    }
+
+    #[test]
+    fn native_controls_have_the_same_bounds_and_no_image_fields() {
+        let view = window();
+        let mut full = snapshot(&view).unwrap();
+        let fields = full.as_object_mut().unwrap();
+        fields.remove("image_pixels");
+        fields.remove("jpeg_base64");
+        let native = XRay {
+            app: view.app,
+            title: view.title,
+            size: view.size,
+            marks: view.marks,
+            picture: (),
+        };
+        assert_eq!(controls(&native).unwrap(), full);
     }
 
     #[test]

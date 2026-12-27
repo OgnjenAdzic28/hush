@@ -78,6 +78,13 @@ pub(crate) fn command<P: Platform>(
             }
             .map_err(|e| e.to_string())
         }
+        "controls" => {
+            let path = flags.value("--out").ok_or("controls needs --out FILE")?;
+            let view = engine
+                .controls(&flags.app()?, flags.value("--window"))
+                .map_err(|e| e.to_string())?;
+            crate::view::write_controls(&view, path)
+        }
         "view" => {
             let app = flags.app()?;
             let json = flags.switch("--json");
@@ -229,7 +236,7 @@ pub(crate) fn with_absolute_out(args: &[String], cwd: &Path) -> Vec<String> {
     }
     let default = match args.first().map(String::as_str) {
         Some("see") => Some(DEFAULT_OUT),
-        Some("record") => None,
+        Some("record" | "controls") => None,
         Some("view") => (!Flags::parse(&args[1..]).switch("--json")).then_some(DEFAULT_VIEW),
         _ => return args,
     };
@@ -395,6 +402,17 @@ mod tests {
         assert_eq!(
             with_absolute_out(&strings(&["act", "Notes", "--out"]), cwd),
             strings(&["act", "Notes", "--out"])
+        );
+    }
+
+    #[test]
+    fn controls_only_writes_to_the_callers_explicit_path() {
+        let cwd = Path::new("/work");
+        let args = strings(&["controls", "Notes"]);
+        assert_eq!(with_absolute_out(&args, cwd), args);
+        assert_eq!(
+            with_absolute_out(&strings(&["controls", "Notes", "--out", "a.json"]), cwd),
+            strings(&["controls", "Notes", "--out", "/work/a.json"])
         );
     }
 
