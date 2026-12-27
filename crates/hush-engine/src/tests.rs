@@ -57,6 +57,8 @@ struct World {
     stays_minimized: bool,
     /// The app is installed but not running until it is launched.
     stopped: bool,
+    /// Successive window lists during an app launch.
+    launch_windows: std::collections::VecDeque<Vec<WindowInfo>>,
     /// cmd+n opens a second window, which becomes the main one.
     opens_on_cmd_n: bool,
     /// The second window is open; its Name field holds this text.
@@ -210,6 +212,9 @@ impl Platform for Fake {
     }
 
     fn windows(&self, _app: &AppInfo) -> Result<Vec<WindowInfo>> {
+        if let Some(windows) = self.world.borrow_mut().launch_windows.pop_front() {
+            return Ok(windows);
+        }
         if self.world.borrow().windowless {
             return Ok(Vec::new());
         }
@@ -1645,6 +1650,30 @@ fn a_menu_that_opens_nothing_says_so() {
         report.contains("Editor still has no open windows"),
         "{report}"
     );
+}
+
+#[test]
+fn open_reports_a_new_window_that_becomes_main_on_a_later_poll() {
+    let mut engine = Engine::new(Fake::new());
+    let panel = |id, title: &str, main| WindowInfo {
+        id,
+        title: title.into(),
+        main,
+        ..window()
+    };
+    let old = panel(7, "Existing", false);
+    let new = panel(8, "Opening", false);
+    engine.platform().world.borrow_mut().launch_windows = [
+        vec![old.clone()],
+        vec![old.clone(), new.clone()],
+        vec![panel(7, "Existing", true), new],
+        vec![old, panel(8, "Ready", true)],
+        vec![panel(9, "Later", true)],
+    ]
+    .into();
+    let report = engine.open("Editor", &Default::default()).unwrap();
+    assert!(report.contains(r#"window "Ready""#), "{report}");
+    assert_eq!(engine.platform().ops(), ["Launch"]);
 }
 
 #[test]
