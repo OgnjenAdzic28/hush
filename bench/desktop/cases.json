@@ -1,0 +1,67 @@
+[
+  {
+    "goal": "Filter the blank project's templates to images and restore the list",
+    "kind": "filter",
+    "target": "Image",
+    "entry": "new"
+  },
+  {
+    "goal": "Switch platform preview in a new blank icon and switch back",
+    "kind": "choice",
+    "scope": "platform",
+    "options": [
+      "iOS",
+      "macOS",
+      "watchOS",
+      "iPadOS",
+      "tvOS",
+      "visionOS"
+    ],
+    "entry": "new"
+  },
+  {
+    "goal": "Filter the available trace templates by Time Profiler and clear the filter",
+    "kind": "filter",
+    "target": "Time Profiler",
+    "entry": "new"
+  },
+  {
+    "goal": "Visit two workflow types and return to the original",
+    "kind": "visit",
+    "choices": [
+      "Application",
+      "Quick Action",
+      "Folder Action",
+      "Workflow"
+    ],
+    "entry": "new",
+    "count": 2
+  },
+  {
+    "goal": "View Memory and Graphics/Displays and return to the original selection",
+    "kind": "visit",
+    "choices": [
+      "Memory",
+      "Graphics/Displays"
+    ],
+    "count": 2
+  },
+  {
+    "goal": "Change compression format and restore it",
+    "kind": "choice",
+    "scope": "format",
+    "options": [
+      "7Z",
+      "ZIP",
+      "TAR",
+      "GZIP",
+      "BZIP2",
+      "XZ",
+      "LZIP",
+      "DMG",
+      "ISO",
+      "BROTLI",
+      "ZSTD"
+    ]
+  }
+]

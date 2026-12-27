@@ -56,6 +56,7 @@ class Desktop:
         self.env = {name: os.environ[name] for name in ("PATH", "HOME", "USER", "LANG")
                     if name in os.environ}
         self.env.update(TMPDIR=str(self.root), HUSH_SESSION=secrets.token_hex(12))
+        self.times = []
         self._run("apps")
         self.started = False
         self.process_state = {}
@@ -66,11 +67,14 @@ class Desktop:
         if args[0] == "open":
             env = dict(env, HUSH_NO_DAEMON="1")
             del env["HUSH_SESSION"]
+        start = time.monotonic()
         try:
             result = subprocess.run([self.command, *args], env=env, capture_output=True,
                                     text=True, timeout=25)
         except subprocess.TimeoutExpired:
             raise Blocked(f"{args[0]} timed out") from None
+        finally:
+            self.times.append([args[0], round((time.monotonic()-start)*1000, 2)])
         if result.returncode:
             reason = next((reason for reason in ("isn't responding", "no open windows",
                                                    "no windows", "no running app", "no window",
@@ -110,7 +114,21 @@ class Desktop:
                     self.process_state["last"] = state.stdout.split()
                     raise
 
-            yield call
+            try:
+                yield call
+            except Blocked:
+                if "last" in self.process_state and processes(binary)=={pid} and marked(pid, token):
+                    from probe import waiting
+                    self.process_state["wait"] = waiting(pid,self.root)
+                    env=dict(self.env, HUSH_NO_DAEMON="1")
+                    del env["HUSH_SESSION"]
+                    try:
+                        probe=subprocess.run([self.command,"observe",pid,"--full"],env=env,
+                                             capture_output=True,text=True,timeout=15)
+                        self.process_state["independent_read"]=probe.returncode==0 and ' · window "' in probe.stdout
+                    except subprocess.TimeoutExpired:
+                        self.process_state["independent_read"]=False
+                raise
         finally:
             pids = processes(binary)
             if pids:

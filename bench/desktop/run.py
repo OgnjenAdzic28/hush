@@ -1,4 +1,4 @@
-"""Inspect the opening state of six apps without touching a personal desktop."""
+"""Bounded trial on the checked-in goals in one disposable Mac VM."""
 
 import json
 import re
@@ -7,6 +7,9 @@ import time
 from pathlib import Path
 
 from guest import Blocked, Desktop
+from control import Control
+
+HERE = Path(__file__).parent
 
 
 def targets():
@@ -23,74 +26,70 @@ def targets():
 
 
 def safe_read(name, text):
-    # System Information can contain serial numbers and hardware identifiers.
+    # Keep the visible category names without retaining device values.
     if name == "System Information":
         text = "\n".join(line for line in text.splitlines() if re.fullmatch(
-            r' *[a-z]\d+ \w+ "(?:Hardware|Memory|Graphics/Displays|Network|Software)"( \[selected\])?', line))
-    return text[:6200]
+            r' *[a-z]\d+ \w+ "(?:Hardware|Memory|Graphics/Displays|Network|Software)"'
+            r'(?: \[(?:selected|expanded|collapsed)(?:, (?:selected|expanded|collapsed))*\])?',line))
+    return text[:9600]
 
 
 def ready(call, item):
-    deadline = time.monotonic() + 10
+    until = time.monotonic() + 9
     errors = item["waiting"] = []
     while True:
         try:
             screen = call("observe", "--full")
-            if re.search(r'^# .+ · window "', screen, re.M):
+            if re.search(r'^# .+ · window "',screen,re.M):
                 return screen
             raise Blocked("no window")
-        except Blocked as error:
-            if not errors or errors[-1] != str(error):
-                errors.append(str(error))
-            if time.monotonic() > deadline or "needs Accessibility" in str(error):
+        except Blocked as exc:
+            if not errors or errors[-1] != str(exc):
+                errors.append(str(exc))
+            if time.monotonic() > until or "needs Accessibility" in str(exc):
                 raise
 
 
-def switch_and_restore(call, item, screen, options):
-    popup = re.compile(r'^ *([a-z]\d+) popup(?: "[^"]*")? = "([^"]+)"$', re.M)
-    def selected(text):
-        controls = [(ref, value) for ref, value in popup.findall(text) if value in options]
-        if len(controls) != 1:
-            raise Blocked("no unique popup with expected choices")
-        return controls[0]
-    ref, original = selected(screen)
-    alternate = next(value for value in options if value != original)
-    for value in [alternate, original]:
-        reply = call("act", f'pick {ref} "{value}"')
-        screen = call("observe", "--full")
-        item.setdefault("steps", []).append({"pick": value, "reply": reply[:2400], "read": screen[:2400]})
-        ref, actual = selected(screen)
-        if actual != value or "# 1/1 steps" not in reply:
-            raise Blocked("selection not verified")
-    item["completed"] = True
+def attempt(desktop, bundle, task, result):
+    start = time.monotonic()
+    with desktop.launch(bundle) as call:
+        result["launch_ms"] = round((time.monotonic() - start) * 1000)
+        result["new_window"] = desktop.started
+        result["process"] = desktop.process_state
+        result["initial"] = safe_read(bundle.stem, ready(call, result))
+        result["ready_ms"] = round((time.monotonic() - start) * 1000)
+        actor=Control(call, lambda txt: safe_read(bundle.stem,txt),result["events"])
+        desktop.times.clear()
+        hot = time.monotonic()
+        try:
+            actor.execute(task)
+            result["completed"]=True
+        finally:
+            result["wall_ms"] = round((time.monotonic()-hot)*1000,2)
+            result["calls"] = desktop.times.copy()
+            if not result["completed"] and bundle.stem != "System Information":
+                try:
+                    result["menus"] = safe_read(bundle.stem, call("observe","--menus"))
+                except Blocked:
+                    pass
 
 
 def main():
     desktop = Desktop()
-    report = []
-    for bundle in targets():
-        item = {"app": bundle.stem}
-        report.append(item)
-        start = time.monotonic()
+    cases = json.loads((HERE / "cases.json").read_text())
+    trials = [{"app":p.stem, "completed":False, "events":[], "blocked":"not attempted"} for p in targets()]
+    out = desktop.root.parent / "desktop.json"
+    out.write_text(json.dumps(trials, indent=2))
+    for bundle, case, result in zip(targets(),cases,trials,strict=True):
         try:
-            with desktop.launch(bundle) as call:
-                item["launch_ms"] = round((time.monotonic() - start) * 1000)
-                item["new_window"] = desktop.started
-                item["process"] = desktop.process_state
-                item["at_launch"] = [name for name in ("SecurityAgent", "CoreServicesUIAgent",
-                    "System Settings", "UserNotificationCenter", "Installer", "Xcode", "ReportCrash")
-                    if name + " · running" in desktop._run("apps")]
-                initial = ready(call, item)
-                item["ready_ms"] = round((time.monotonic() - start) * 1000)
-                item["initial"] = safe_read(bundle.stem, initial)
-                if bundle.stem != "System Information":
-                    item["menus"] = safe_read(bundle.stem, call("observe", "--menus"))
-                if bundle.stem == "Keka":
-                    switch_and_restore(call, item, initial, ["7Z", "ZIP", "TAR"])
+            attempt(desktop,bundle,case,result)
+            del result["blocked"]
         except Blocked as exc:
-            item["blocked"] = str(exc)
-        print(item["app"], item.get("blocked", "inspected"))
-        (desktop.root.parent / "desktop.json").write_text(json.dumps(report, indent=2))
+            result["blocked"] = str(exc)
+        print(result["app"],result.get("blocked","completed"))
+        out.write_text(json.dumps(trials, indent=2))
+    done=sum(t["completed"] for t in trials)
+    print(f"{done}/{len(trials)} completed")
 
 
 if __name__ == "__main__":
