@@ -79,6 +79,33 @@ class CheckedPlans(unittest.IsolatedAsyncioTestCase):
                 'select radio "Map"', 'select radio "List"']}
         return {"app": "Atlas", "done": "Back on List.", "evidence": 'radio "List" = on'}
 
+    async def test_withdrawn_sequences_never_reach_an_available_planner(self):
+        self.runner.planner, self.runner.context = self.planner, True
+        for phrase in ("Show Map then show List. Actually stop.",
+                       "Select Map and then select List, no, wait, cancel that.",
+                       "In Atlas, show Map then show List, stop."):
+            job = await self.say(phrase)
+            self.assertEqual(job.state, "stopped", job.note)
+            self.assertIsNone(job.proof)
+        self.assertEqual((self.proposals, self.reads, self.calls), (0, 0, []))
+
+    async def test_explicit_single_view_uses_the_same_local_verification(self):
+        self.runner.planner, self.runner.context = self.planner, True
+        job = await self.say("In Atlas, select the Map view")
+        self.assertEqual(job.state, "done", job.note)
+        self.assertEqual(self.calls, ['select radio "Map"'])
+        self.assertEqual((self.proposals, self.reads), (0, 1))
+        self.assertEqual(job.proof["evidence"], 'radio "Map" = on')
+
+    async def test_shortened_window_titles_never_reach_an_exact_call(self):
+        self.title = "a" * 60 + "…"
+        job = await self.say("Show Map then select List")
+        self.assertEqual(self.calls, [])
+        job.seen = {"app": "Atlas"}, self.screen()
+        with self.assertRaises(ValueError):
+            proposal(job, ["Atlas"], {"app": "Atlas", "window": self.title,
+                                      "plan": ['select radio "Map"']})
+
     async def test_two_literal_views_without_planner_or_extra_reads(self):
         self.runner.planner = self.planner
         job = await self.say("In Atlas, show Map and then switch to the List view.")

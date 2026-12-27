@@ -23,12 +23,14 @@ tools and can consume your plan. Hush's app list limits the desktop calls
 this runner makes. It does not sandbox external programs. Choose apps by
 their exact unambiguous names. Observing an app can open it in the background.
 
-With automatic actions enabled, try “in Studio, show Map then show List”
-or “set capacity to 30 then set room to Atrium”. Voice binds every clause
+With automatic actions enabled, try “in Studio, select the Map view”,
+“show Map then show List” or “set capacity to 30 then set room to Atrium”.
+For a single view, say “tab” or “view” after its name. Voice binds every clause
 to a visible tab, toolbar view selector or named field in the same window.
 It waits for the finished request. It checks the result of each step and
 the current values of earlier edits before continuing. A correction or
 stop discards the remaining actions. An action already sent may still finish.
+Ending a sequence with “actually stop” also stops it before planner handoff.
 
 After reading a window, a planner can propose a [short plan](../docs/plans.md).
 
