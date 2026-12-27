@@ -16,6 +16,7 @@ struct VoiceStatus: Equatable {
   var speaking = false
   var caption = ""
   var slowConnection = false
+  var showsReview = false
 
   static func current(loading: Bool, listening: Bool, jobs: [Job], draft: String,
                       caption: String, slowConnection: Bool) -> Self? {
@@ -338,6 +339,7 @@ final class VoiceOverlay {
       hide()
       return
     }
+    next.showsReview = review != nil
     if let speechActivity { next.speaking = speechActivity }
     stop.setAccessibilityLabel(desk.talking ? "Mute microphone" : desk.active > 0 ? "Stop tasks" : "Close")
     if next != status {

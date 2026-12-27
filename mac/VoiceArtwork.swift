@@ -217,6 +217,7 @@ struct VoiceSequence {
   let caption: VoiceChange<String>
   let speech, warning: VoiceLevel
   let start, detailsStart: TimeInterval
+  private let showsReview: Bool
 
   init(_ status: VoiceStatus, after previous: Self? = nil, at time: TimeInterval) {
     start = time
@@ -225,8 +226,13 @@ struct VoiceSequence {
     speech = VoiceLevel(status.speaking, after: previous?.speech, at: time)
     // The review window occupies the same space as replies and notices.
     // Clear them on handoff and let the window finish leaving on return.
-    let prior = status.phase == .review ? nil : previous
-    detailsStart = phase.from == .review ? max(time, phase.start + VoiceReveal.exit) : time
+    showsReview = status.showsReview
+    let prior = showsReview ? nil : previous
+    if prior?.showsReview == true {
+      detailsStart = time + VoiceReveal.exit
+    } else {
+      detailsStart = max(time, prior?.detailsStart ?? time)
+    }
     warning = VoiceLevel(status.slowConnection, after: prior?.warning, at: detailsStart)
     caption = VoiceChange(status.caption, after: prior?.caption, at: detailsStart)
   }
@@ -361,7 +367,9 @@ struct VoiceArtwork: View {
         }
       }
       .overlay(alignment: .top) {
-        replies.offset(y: Self.captionY + 37 * warning)
+        if now >= sequence.detailsStart {
+          replies.offset(y: Self.captionY + 37 * warning)
+        }
       }
   }
 }

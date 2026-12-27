@@ -192,13 +192,17 @@ import SwiftUI
     precondition(restored.warning.value(at: 2.08) == slow.warning.value(at: 2.08))
     precondition(restored.warning.value(at: 2.4) == 0)
 
-    let review = VoiceSequence(VoiceStatus(phase: .review), after: slow, at: 3)
+    let review = VoiceSequence(VoiceStatus(phase: .review, showsReview: true), after: slow, at: 3)
     precondition(review.caption.from.isEmpty && review.warning.value(at: 3) == 0)
-    status.slowConnection = true
+    // The job stays in review while speech moves the card aside.
+    status = VoiceStatus(phase: .review, speaking: true, caption: "Try again", slowConnection: true)
     let returned = VoiceSequence(status, after: review, at: 4)
     precondition(returned.caption.progress(at: 4.1, duration: VoiceReveal.entry) == 0)
     precondition(returned.warning.value(at: 4.1) == 0)
-    precondition(returned.caption.progress(at: 4.5, duration: VoiceReveal.entry) == 1)
+    let resumed = VoiceSequence(status, after: returned, at: 4.11)
+    precondition(resumed.detailsStart == returned.detailsStart)
+    precondition(resumed.caption.progress(at: 4.5, duration: VoiceReveal.entry) == 1)
+    precondition(resumed.warning.value(at: 4.5) == 1)
   }
 
   /// An update keeps captions as they were and never turns on changes without review.
@@ -282,8 +286,9 @@ import SwiftUI
     precondition(desk.overlay.reviewing?.id == 4 && status?.phase == .review && status?.caption == "")
     try hear("partial", "Hush, wait")
     precondition(desk.overlay.reviewing == nil && status?.caption == "")
+    precondition(status?.phase == .review && status?.showsReview == false)
     try hear("partial", "")
-    precondition(desk.overlay.reviewing?.id == 4)
+    precondition(desk.overlay.reviewing?.id == 4 && status?.showsReview == true)
     jobs(row(4, "stopped"), row(5, "stopped"))
     precondition(desk.overlay.reviewing == nil && status?.phase == .listening)
     desk.receive(#"{"error":"Which task?"}"#)
