@@ -79,7 +79,7 @@ def main():
         trial(name, task, data)
     except (Blocked, subprocess.TimeoutExpired) as exc:
         data["blocked"] = str(exc)
-    print(json.dumps(data))
+    print("\nHUSH-RESULT " + json.dumps(data), flush=True)
 
 
 if __name__ == "__main__":

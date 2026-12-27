@@ -35,10 +35,28 @@ def run(package):
             blocked="container exit " + str(result.returncode),
             diagnostic=result.stderr[-700:],
         )
-    data = json.loads(result.stdout)
-    if data.get("package") != package:
-        raise SystemExit("unexpected trial")
-    return data
+    return decode(package, result.stdout)
+
+
+def decode(package, output):
+    # Children of the session bus can write startup messages on stdout.
+    records = [
+        line.removeprefix("HUSH-RESULT ")
+        for line in output.splitlines()
+        if line.startswith("HUSH-RESULT ")
+    ]
+    if len(records) == 1:
+        try:
+            data = json.loads(records[0])
+            if (
+                isinstance(data, dict)
+                and data.get("package") == package
+                and type(data.get("verified")) is bool
+            ):
+                return data
+        except ValueError:
+            pass
+    return dict(package=package, verified=False, blocked="missing or invalid trial record")
 
 
 def main():
