@@ -2,30 +2,31 @@
 
 /* Light values. Dark mode overrides the same variables below, so every utility follows the theme. */
 @theme static {
-  --color-ink: #111114;
+  --color-ink: #14132a;
   --color-on-ink: #fff;
   --color-surface: #fff;
-  --color-mute: #6f6c66;
-  --color-soft: #a8a59e;
-  --color-paper: #f4f2ec;
-  --color-paper-2: #e9e6de;
-  --color-line: #e2dfd7;
-  --color-track: #cdcac3;
+  --color-mute: #5e6079;
+  --color-soft: #9293a9;
+  --color-paper: #f3f4fb;
+  --color-paper-2: #e6e7f5;
+  --color-line: #dbddec;
+  --color-track: #c7c9df;
   --color-tile: #fff;
-  --color-tile-2: #eeebe4;
+  --color-accent: #5639da;
+  --color-on-accent: white;
   /* The always-dark tools section. */
-  --color-dark: #141413;
-  --color-dark-2: #1d1d1b;
-  --color-dark-line: #2b2b28;
-  --color-dark-mute: #8d8a83;
+  --color-dark: #121126;
+  --color-dark-2: #1e1d35;
+  --color-dark-line: #31304b;
+  --color-dark-mute: #a3a4c4;
   /* The hero desktop. */
-  --color-wall: #e6e2d8;
-  --color-desk-fg: #2b2a28;
-  --color-desk-2: #56544f;
-  --color-desk-3: #8a8781;
-  --color-desk-line: #ecebe6;
-  --color-desk-cell: #f5f4f1;
-  --color-desk-chip: #e9e6de;
+  --color-wall: #b9c4ff;
+  --color-desk-fg: #22223a;
+  --color-desk-2: #50536a;
+  --color-desk-3: #777c95;
+  --color-desk-line: #e8e9f3;
+  --color-desk-cell: #f4f5fc;
+  --color-desk-chip: #e6e7f5;
   --color-desk-input: #fff;
   --color-desk-ring: rgba(17, 17, 20, 0.16);
   --color-ok-bg: #e7f2e4;
@@ -72,16 +73,17 @@
   @media (prefers-color-scheme: dark) {
     :root {
       color-scheme: dark;
-      --color-ink: #f2f0ea; --color-on-ink: #111110; --color-surface: #111110;
-      --color-mute: #9d9a92; --color-soft: #6b6862;
-      --color-paper: #1b1b19; --color-paper-2: #282826; --color-line: #2e2d2a; --color-track: #3d3c38;
-      --color-tile: #2c2c29; --color-tile-2: #1f1f1d;
-      --color-dark: #0b0b0a; --color-dark-2: #1a1a18; --color-dark-line: #2a2a27;
-      --color-wall: #232321; --color-desk-fg: #e9e7e1; --color-desk-2: #b3b0a8; --color-desk-3: #8a8781;
-      --color-desk-line: #31302d; --color-desk-cell: #262624; --color-desk-chip: #34332f; --color-desk-input: #2a2a28;
+      --color-ink: #f5f5ff; --color-on-ink: #0d0d19; --color-surface: #0d0d19;
+      --color-mute: #b3b4ce; --color-soft: #8386a5;
+      --color-paper: #18182a; --color-paper-2: #282840; --color-line: #34354b; --color-track: #41425b;
+      --color-tile: #28283d;
+      --color-accent: #bdb3ff; --color-on-accent: #141027;
+      --color-dark: #111121; --color-dark-2: #202037; --color-dark-line: #30314e;
+      --color-wall: #352e7c; --color-desk-fg: #eeeeff; --color-desk-2: #b6b7cf; --color-desk-3: #777c95;
+      --color-desk-line: #35354a; --color-desk-cell: #28283d; --color-desk-chip: #393a52; --color-desk-input: #2e2e45;
       --color-desk-ring: rgba(255, 255, 255, 0.1); --color-ok-bg: #1f3320; --color-ok-fg: #8fd18a;
-      --win: #1e1e1c; --win-bar: #282826; --win-line: #34332f; --win-dot: #4b4a46; --win-title: #a5a29b;
-      --tag-bg: rgba(255, 255, 255, 0.08); --tag-fg: #a5a29b; --tag-dot: #d4d2cc;
+      --win: #222239; --win-bar: #282840; --win-line: #393a52; --win-dot: #55566d; --win-title: #b3b5cd;
+      --tag-bg: rgba(255, 255, 255, 0.08); --tag-fg: #b3b5cd; --tag-dot: #d6d7e9;
     }
   }
 
@@ -103,26 +105,36 @@ body.quiet > #root > :not(.toast-layer) { filter: grayscale(1) blur(1.5px); opac
 /* The hero desktop scales with its tile, so its parts are sized in container units. */
 @layer components {
   .desk { container-type: inline-size; }
+  .wallpaper {
+    background: radial-gradient(ellipse at 12% 0%, #cafffa, transparent 66%),
+      radial-gradient(ellipse at 94% 110%, #8266fa, transparent 69%), var(--color-wall);
+  }
+  @media (prefers-color-scheme: dark) {
+    .wallpaper {
+      background: radial-gradient(ellipse at 12% 0%, #13132e, transparent 72%),
+        radial-gradient(ellipse at 94% 110%, #6745ed, transparent 68%), var(--color-wall);
+    }
+  }
   .win {
-    position: absolute; background: var(--win, #fbfbfa); border-radius: 1.3cqw; overflow: hidden;
+    position: absolute; background: var(--win, #fbfbff); border-radius: 1.3cqw; overflow: hidden;
     box-shadow: 0 0 0 0.5px var(--color-desk-ring), 0 2cqw 5cqw -1cqw rgba(0, 0, 0, 0.22);
     font-size: 1.45cqw;
   }
   .titlebar {
     height: 3cqw; display: flex; align-items: center; gap: 0.6cqw; padding: 0 1cqw;
-    background: var(--win-bar, #f2f1ee); border-bottom: 1px solid var(--win-line, #e4e2dc); position: relative;
+    background: var(--win-bar, #f2f2fa); border-bottom: 1px solid var(--win-line, #e0e1ed); position: relative;
   }
-  .titlebar i { width: .9cqw; height: .9cqw; border-radius: 50%; background: var(--win-dot, #d6d3cc); }
-  .titlebar b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 500; font-size: 1.1cqw; color: var(--win-title, #56544f); pointer-events: none; }
-  .tag-agent { background: var(--tag-bg, rgba(17,17,20,.06)); color: var(--tag-fg, #56544f); }
-  .tag-dot { background: var(--tag-dot, #111114); }
+  .titlebar i { width: .9cqw; height: .9cqw; border-radius: 50%; background: var(--win-dot, #d3d6e6); }
+  .titlebar b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 500; font-size: 1.1cqw; color: var(--win-title, #50536a); pointer-events: none; }
+  .tag-agent { background: var(--tag-bg, rgba(17,17,20,.06)); color: var(--tag-fg, #50536a); }
+  .tag-dot { background: var(--tag-dot, #14132a); }
   /* Dark windows (the call, the video editor) look the same in both themes. */
   .win.dark { background: #242423; box-shadow: 0 0 0 0.5px rgba(0,0,0,.5), 0 2cqw 5cqw -1cqw rgba(0, 0, 0, 0.3); }
   .win.dark .titlebar { background: #2c2c2a; border-bottom-color: #373734; }
-  .win.dark .titlebar i { background: #4b4a46; }
-  .win.dark .titlebar b { color: #a5a29b; }
-  .win.dark .tag-agent { background: rgba(255,255,255,.08); color: #a5a29b; }
-  .win.dark .tag-dot { background: #d4d2cc; }
+  .win.dark .titlebar i { background: #55566d; }
+  .win.dark .titlebar b { color: #b3b5cd; }
+  .win.dark .tag-agent { background: rgba(255,255,255,.08); color: #b3b5cd; }
+  .win.dark .tag-dot { background: #d6d7e9; }
 }
 
 /* The tools accordion. Grid rows animate to the panel's own height, so nothing is measured in JS.

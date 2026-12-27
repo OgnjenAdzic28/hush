@@ -14,8 +14,8 @@ function Glass({ turn, light }: { turn: Value; light: Value }) {
     <motion.svg viewBox="0 0 56 55" className="absolute inset-0 w-full overflow-visible" style={{ rotate: turn }}>
       <defs>
         <linearGradient id={id + 'base'} x2="1" y2="1">
-          <stop className="[stop-color:#d4f2ff] dark:[stop-color:#85bfd9]" />
-          <stop offset="1" className="[stop-color:#a3b0f0] dark:[stop-color:#52529c]" />
+          <stop className="[stop-color:#ede8ff] dark:[stop-color:#9088d7]" />
+          <stop offset="1" className="[stop-color:#a795ff] dark:[stop-color:#4e42a3]" />
         </linearGradient>
         <radialGradient id={id + 'light'} cx=".7" cy=".85" r=".83">
           <stop offset=".09" stopColor="#4d5ef5" />
@@ -55,7 +55,7 @@ export function VoiceIndicator({ turn, light, working, resting, blink }: Indicat
   return (
     <div className="relative mx-auto w-[27.5cqw] drop-shadow-[0_1cqw_2.25cqw_#0002]">
       <svg viewBox="0 0 110 82" className="w-full overflow-visible text-[#242424] dark:text-[#f0f0f0]">
-        <motion.rect x={inset} y="54.5" width={width} height="27" rx="13.5" className="fill-[#f2f2f2] dark:fill-[#212121]" stroke="currentColor" strokeOpacity=".15" />
+        <motion.rect x={inset} y="54.5" width={width} height="27" rx="13.5" className="fill-white/80 dark:fill-[#17162b]/80" stroke="currentColor" strokeOpacity=".15" />
         <clipPath id={id + 'labels'}><rect x="15" y="57.5" width="62" height="21" /></clipPath>
         <g clipPath={`url(#${id}labels)`} textAnchor="middle" fill="currentColor" fontFamily="system-ui" fontWeight="600" fontSize="11">
           <Label text="Listening" amount={listening} />
@@ -67,7 +67,7 @@ export function VoiceIndicator({ turn, light, working, resting, blink }: Indicat
           <rect x="-3" y="65" width="6" height="6" rx="1.4" className="fill-[#f5f5f5] dark:fill-[#212121]" />
         </motion.g>
       </svg>
-      <div className="absolute top-[1.375cqw] left-1/2 w-[14cqw] -translate-x-1/2">
+      <div className="absolute top-0 left-1/2 w-[14cqw] -translate-x-1/2">
         <Glass turn={turn} light={light} />
         <svg viewBox="0 0 56 55" className="relative w-full">
           <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="21" height="24">
@@ -77,7 +77,7 @@ export function VoiceIndicator({ turn, light, working, resting, blink }: Indicat
               <motion.ellipse cx="10.7" cy="11.7" rx="1.55" ry={eye} />
             </g>
           </mask>
-          <rect width="21" height="24" transform="translate(18 16) scale(1.048 1.042)" mask={`url(#${id})`} fill="#121a2e" />
+          <rect width="21" height="24" transform="translate(18 16) scale(1.048 1.042)" mask={`url(#${id})`} className="fill-ink" />
         </svg>
       </div>
     </div>
