@@ -15,7 +15,9 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +34,7 @@ jobs:
         id: binary
         with:
           path: target/release/hush
-          key: desktop-${{ github.ref }}-${{ runner.arch }}-${{ hashFiles('.cargo/**', 'Cargo.*', 'rust-toolchain.toml', 'crates/**', 'skills/hush/SKILL.md') }}
+          key: desktop-sequoia-${{ github.ref }}-${{ runner.arch }}-${{ hashFiles('.cargo/**', 'Cargo.*', 'rust-toolchain.toml', 'crates/**', 'skills/hush/SKILL.md') }}
       - if: steps.binary.outputs.cache-hit != 'true'
         run: cargo build --locked --release -p hush
       - run: shasum -a 256 target/release/hush
