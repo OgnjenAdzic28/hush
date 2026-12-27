@@ -28,6 +28,8 @@ class Workflows:
         if job.state != "done" or not job.steps or not job.proof:
             raise ValueError("Choose a completed task with verified changes")
         for item in job.steps:
+            if item.get("checked"):
+                raise ValueError("A checked plan requires a fresh request and cannot be saved as ordinary steps")
             if unstable(item["step"]):
                 raise ValueError(
                     "Use named controls instead of temporary refs or coordinates"

@@ -9,7 +9,7 @@ import tempfile
 import time
 from datetime import date
 from contextlib import asynccontextmanager
-from . import editor
+from . import editor, plans
 from .buttons import button_request, resolve_button
 from .direct import change
 from .dayview import navigate, requested_day, shown
@@ -78,7 +78,7 @@ class Session:
                 await self.process.wait()
 
 
-RULES = """Plan the next single action for a desktop assistant. Do not call any tools.
+RULES = """Plan the next action for a desktop assistant. Do not call any tools.
 Return just ONE JSON object. Commands, example names and fields:
 {"app":"Notes","read":true}
 {"app":"Notes","step":"click button \\"New Note\\""}
@@ -118,7 +118,12 @@ def plan_prompt(job, apps):
     payload = json.dumps(
         {"allowed_apps": apps, "task": task, "recent": job.history[-6:], **prepared}
     )
-    return RULES + payload
+    checked = ""
+    if (job.history and not getattr(job, "listening", False)
+            and not job.previous_question and not job.revision
+            and not job.provisional and not job.live and not job.workflow):
+        checked = plans.INSTRUCTIONS
+    return RULES + checked + payload
 
 
 async def propose(argv, job, apps):
@@ -338,6 +343,8 @@ class Runner:
 
     async def turn(self, job):
         revision, job.asked = job.revision, None
+        if job.checked:
+            return await plans.advance(self, job)
         direct = local_read(job.goal, self.apps) if self.instant else None
         if (
             job.workflow is None
@@ -387,6 +394,14 @@ class Runner:
                     return searched
                 job.seen = {"app": app}, screen
                 job.history.append({"app": app, "outline": screen[:9000], "step": None})
+        if (automatic and job.standalone and job.refresh and not job.acted and not job.pending
+                and not job.live and not dispatched and not opening):
+            local = await plans.spoken_plan(self, job)
+            if revision != job.revision:
+                return "stopped", ""
+            if local:
+                job.checked = local
+                return await plans.advance(self, job)
         request = explicit(job.goal, self.apps) if automatic and job.standalone and not job.acted else None
         # A partial utterance may already have clicked that button. Only
         # the planner sees the receipt and can check the resulting view.
@@ -436,6 +451,11 @@ class Runner:
             plan = {"app": self.apps[0], "step": step}
         elif self.planner:
             plan = await self.planner(job, self.apps)
+            if revision != job.revision:
+                return "stopped", ""
+            if isinstance(plan, dict) and "plan" in plan:
+                job.checked = plans.proposal(job, self.apps, plan)
+                return await plans.advance(self, job)
         elif edit or (self.edits and edit_request(job.goal.partition("\nCorrection: ")[0])):
             # A short answer never picks another place for the earlier value.
             job.asked = time.monotonic()
