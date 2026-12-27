@@ -170,5 +170,61 @@
   "shotcut": [
     "track",
     "Video Track"
+  ],
+  "gedit": [
+    "draft",
+    "Orchid 78",
+    "Tulip 52"
+  ],
+  "geany": [
+    "draft",
+    "Lake 430",
+    "Bay 981"
+  ],
+  "formiko": [
+    "draft",
+    "Oak 104",
+    "Elm 446"
+  ],
+  "kalgebra": [
+    "math",
+    "19",
+    "+",
+    "48",
+    "67",
+    "*",
+    "2",
+    "134"
+  ],
+  "gnome-system-monitor": [
+    "visit_restore",
+    "Resources",
+    "File Systems"
+  ],
+  "pavucontrol": [
+    "visit_restore",
+    "Output Devices",
+    "Recording"
+  ],
+  "gimp": [
+    "visit",
+    "Eraser",
+    "Pencil"
+  ],
+  "mypaint": [
+    "visit",
+    "Eraser",
+    "Brush"
+  ],
+  "calligrasheets": [
+    "sheet",
+    "A1",
+    "18",
+    "B1",
+    "36"
+  ],
+  "kdenlive": [
+    "track",
+    "Video Track"
   ]
 }

@@ -10,7 +10,7 @@ import tempfile
 from time import monotonic
 
 from goals import solve, Blocked
-from paired import arithmetic, pairs, qualify
+from bounds import target
 
 
 def run(*args):
@@ -24,6 +24,13 @@ def recognize(app, *glyph):
         capture = run("hush", "see", app, "--width", "1920", "--out", frame)
         if capture.returncode:
             return capture
+        if glyph == ("lines",):
+            from PIL import Image
+
+            with Image.open(frame) as picture:
+                lines = Path(tmp) / "lines.png"
+                picture.convert("L").resize((picture.width * 2, picture.height * 2)).save(lines)
+            return run("tesseract", lines, "stdout", "--psm", "6")
         if glyph:
             from glyph import similarity
 
@@ -56,10 +63,22 @@ def trial(package, task, data):
     events = data["events"] = []
 
     def invoke(events, verb, *args):
-        if len(events) >= 40 or verb not in {"observe", "act", "plan", "see"}:
+        if len(events) >= 40 or verb not in {"observe", "act", "see", "controls"}:
             raise Blocked("call limit")
         start = monotonic()
-        reply = recognize(app, *args) if verb == "see" else run("hush", verb, app, *args)
+        if verb == "controls":
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "native.json"
+                reply = run("hush", "controls", app, "--out", path)
+                if not reply.returncode:
+                    screen = next(e["reply"] for e in reversed(events) if e["verb"] == "observe")
+                    try:
+                        reply.stdout = target(screen, args[0], json.loads(path.read_text()))
+                    except (OSError, ValueError, IndexError, KeyError, TypeError):
+                        reply.returncode = 1
+                        reply.stderr = "unverified control bounds"
+        else:
+            reply = recognize(app, *args) if verb == "see" else run("hush", verb, app, *args)
         elapsed = round(1000 * (monotonic() - start), 2)
         text = reply.stdout if not reply.returncode else reply.stderr
         events.append(dict(verb=verb, args=args, ms=elapsed, reply=text[:16000], code=reply.returncode))
@@ -108,20 +127,10 @@ def trial(package, task, data):
             if decoded != task:
                 raise Blocked("request mismatch")
             task = decoded
-        start_values = solve(call, task)
+        solve(call, task)
         data["verified"] = True
     finally:
         data["warm_ms"] = round(1000 * (monotonic() - warm), 2)
-    if task[0] == "math" and start_values:
-        try:
-            arithmetic(invoke, task, request, start_values, data.setdefault("arithmetic", []))
-        except subprocess.TimeoutExpired:
-            data["timing_error"] = "timed out"
-    if qualified := qualify(task, events[-1]["reply"]):
-        try:
-            pairs(invoke, task, request, qualified, data.setdefault("navigation", []))
-        except subprocess.TimeoutExpired:
-            data["timing_error"] = "timed out"
 
 
 def main():

@@ -29,6 +29,10 @@ jobs:
           key: linux-trials-${{ github.ref }}-${{ runner.arch }}-${{ hashFiles('.cargo/**', 'Cargo.*', 'rust-toolchain.toml', 'crates/**', 'skills/hush/SKILL.md') }}
       - if: steps.binary.outputs.cache-hit != 'true'
         run: cargo build --locked --release -p hush
+      - name: Prepare a pinned editor when the distribution has no package
+        run: |
+          mkdir -p bench/desktop-linux/optional
+          timeout 210 bash bench/desktop-linux/pinta.sh || echo "::warning::Pinta unavailable, count its case as incomplete"
       - name: Build a disposable desktop without any host mounts
         run: |
           sha256sum target/release/hush

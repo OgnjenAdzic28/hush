@@ -7,11 +7,14 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     focuswriter xournalpp gnome-font-viewer librsvg2-common libgtk-3-bin shared-mime-info \
     $(for p in l3afpad ghostwriter notepadqq kcalc mate-calc mate-system-monitor lxappearance \
        kcharselect kolourpaint gnome-calendar retext scite feathernotes speedcrunch \
-       deepin-calculator pencil2d pinta mtpaint openshot-qt shotcut; do if apt-cache policy "$p" | grep -q '^  Candidate: [0-9]'; then echo "$p"; fi; done) \
+       deepin-calculator pencil2d mtpaint openshot-qt shotcut gedit geany formiko kalgebra \
+       gnome-system-monitor pavucontrol gimp mypaint calligrasheets kdenlive; do if apt-cache policy "$p" | grep -q '^  Candidate: [0-9]'; then echo "$p"; fi; done) \
     && rm -rf /var/lib/apt/lists/*
+COPY optional/ /tmp/optional/
+RUN if [ -f /tmp/optional/pinta.deb ]; then dpkg -i /tmp/optional/pinta.deb; fi
 COPY hush /usr/local/bin/hush
 RUN ldd /usr/local/bin/hush && /usr/local/bin/hush --version
-COPY goals.py glyph.py one.py paired.py tasks.json language.py weights.json prompts.json /
+COPY goals.py glyph.py bounds.py one.py paired.py tasks.json language.py weights.json prompts.json /
 USER ubuntu
 ENV HOME=/home/ubuntu OMP_THREAD_LIMIT=1 OPENBLAS_NUM_THREADS=1 LANG=C.UTF-8 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 \
     XDG_RUNTIME_DIR=/tmp/seat PYTHONDONTWRITEBYTECODE=1 HUSH_SESSION=trial

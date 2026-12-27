@@ -91,6 +91,23 @@ class View:
     def act(self, *steps):
         self.call("act", *steps)
 
+    def press(self, node):
+        # A toolkit's Toggle may only flip one boolean in a tool palette.
+        # Use Hush's verified center on the private screen to activate the tool.
+        if (
+            node.role == "checkbox"
+            and re.search(
+                r"^ *" + re.escape(node.ref) + r' checkbox "[^"]+ Tool(?: |:|")', self.screen, re.M
+            )
+            or (node.role == "button" and node.name == "Timeline Menu")
+        ):
+            point = self.call("controls", node.ref)
+            if not re.fullmatch(r"\d+,\d+", point):
+                raise Blocked("no exact control bounds")
+            self.act("click " + point)
+        else:
+            self.act(("select " if node.role in {"row", "cell"} else "click ") + node.ref)
+
     def matches(self, roles, *labels):
         return [n for n in self.nodes if n.role in roles and (not labels or n.name in labels)]
 
@@ -212,6 +229,7 @@ class View:
             table = one(self.matches({"table"}))
             visible = tuple(n.name.casefold() for n in self.matches({"cell"}) if n.name)
             if len(visible) < 2 or visible != tuple(sorted(visible)):
+                self.call("see", "lines")
                 raise Blocked("no ordered search range")
             direction = "up" if name.casefold() < visible[0] else "down"
             if visible[0] <= name.casefold() <= visible[-1] or (visible, direction) in seen:
@@ -241,7 +259,7 @@ class View:
             if choice.parent != target.parent:
                 raise Blocked("choice group changed")
             if not choice.selected:
-                self.act(("select " if choice.role in {"row", "cell"} else "click ") + choice.ref)
+                self.press(choice)
                 changed = True
             self.see(lambda name=name: one(self.matches({target.role}, name)).selected)
             if last and last != name and any(n.selected for n in self.matches({target.role}, last)):
@@ -293,6 +311,27 @@ class View:
                 if re.fullmatch(pattern, s.strip(), re.I)
             }
 
+        def visible_tracks():
+            return {
+                m[1].lower()
+                for line in self.call("see", "lines").splitlines()
+                if (m := re.match(r"^\s*((?:(?:Audio|Video) )?Track ?[1-9]\d*)\b", line, re.I))
+            }
+
+        raster = False
+        if (
+            not original
+            and name == "Track"
+            and re.search(r'· window "\*? ?Untitled\b', self.screen)
+            and self.matches({"window", "group"}, "Timeline")
+            and controls({"add track"})
+            and "newer window in front" not in self.screen
+        ):
+            original = visible_tracks()
+            if not original:
+                self.call("see")
+                raise Blocked("track labels not readable")
+            raster = True
         if not original:
             if (
                 not re.search(r'· window "Untitled\b', self.screen)
@@ -304,20 +343,36 @@ class View:
                 raise Blocked("no verified empty timeline")
         verbs = {"add " + name.lower(), "insert " + name.lower()}
         if not controls(verbs) and self.matches({"button"}, "Timeline Menu"):
-            self.act("click " + one(self.matches({"button"}, "Timeline Menu")).ref)
+            self.press(one(self.matches({"button"}, "Timeline Menu")))
+            self.read()
+            if not controls(verbs | {"track operations"}):
+                self.call("see", "lines")
             self.see(lambda: bool(controls(verbs | {"track operations"})))
             if not controls(verbs):
                 self.act("click " + one(controls({"track operations"})).ref)
                 self.see(lambda: bool(controls(verbs)))
         add = one(controls(verbs))
         self.act("click " + add.ref)
-        if original:
+        if raster:
+            self.see(
+                lambda: (
+                    bool((current := visible_tracks()))
+                    and original < current
+                    and len(current) == len(original) + 1
+                )
+            )
+        elif original:
             self.see(lambda: original < tracks() and len(tracks()) == len(original) + 1)
         else:
             self.see(lambda: not inactive() and len(tracks() or rendered()) == 1)
         undo = one(controls({"undo", "undo add " + name.lower(), "undo insert " + name.lower()}))
         self.act("click " + undo.ref)
-        self.see(lambda: tracks() == original and (bool(original) or (inactive() and not rendered())))
+        if raster:
+            self.see(lambda: visible_tracks() == original)
+        else:
+            self.see(
+                lambda: tracks() == original and (bool(original) or (inactive() and not rendered()))
+            )
 
     def expression_field(self):
         fields = self.matches({"field", "textarea"})
@@ -343,11 +398,11 @@ class View:
                 and re.fullmatch(r"-?\d+", n.name if n.value is None else n.value)
             ]
 
-        def numbers():
+        def numbers(*layout):
             return {
                 m[1]
-                for line in self.call("see").splitlines()
-                if (m := re.fullmatch(r"\s*(-?\d+)(?:[.,]0*)?\s*", line))
+                for line in self.call("see", *layout).splitlines()
+                if (m := re.fullmatch(r"\s*(?:=\s*)?(-?\d+)(?:[.,]0*)?\s*", line))
             }
 
         initial = display()
@@ -385,15 +440,12 @@ class View:
                 self.see(lambda result=result: display() == [(*initial[0][:2], result)])
             else:
                 self.read()
-                current = numbers()
-                if (
-                    field
-                    and result not in current - previous
-                    and len(display()) == 1
-                    and display()[0][-1] == result
-                ):
-                    # A native value can appear once an empty display receives its first input.
-                    current.add(result)
+                if field and len(display()) == 1 and display()[0][-1] == result:
+                    current = {result}
+                else:
+                    current = numbers()
+                    if field and result not in current - previous:
+                        current = numbers("lines")
                 if result not in current - previous:
                     raise Blocked("no new displayed result")
                 previous = current
@@ -513,7 +565,7 @@ class View:
             for _ in range(4):
                 if restored() or not rows or combos:
                     break
-                self.act("scroll " + one(self.matches({"table"})).ref + " up 12")
+                self.act("scroll " + one(self.matches({"table"})).ref + " up 64")
                 self.read()
         self.see(restored)
         if drawn and revealed and toggle().selected:

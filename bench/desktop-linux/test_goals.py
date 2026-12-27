@@ -14,6 +14,8 @@ class Outcomes(unittest.TestCase):
         def call(verb, *args):
             if verb == "observe":
                 return next(reads)
+            if verb == "controls":
+                return "50,80"
             self.commands.append(args)
             return "# 1/1 steps · 0.02 s"
 
@@ -177,7 +179,7 @@ class Outcomes(unittest.TestCase):
         found = 't1 search = "Sky"\ne2 table\n  i5 cell "Sky"'
         partial = start.replace('i1 cell "Oak"', 'i9 cell "Nuts"')
         self.drive(["search", "Sky"], [start, found, partial, partial, start, start])
-        self.assertEqual(self.commands[-2:], [("scroll e2 up 12",)] * 2)
+        self.assertEqual(self.commands[-2:], [("scroll e2 up 64",)] * 2)
 
     def test_a_new_unsaved_note_must_be_blank(self):
         before = 'b1 button "New Note"\nb2 button "Save" [disabled]\nb3 button "Undo" [disabled]'
@@ -205,7 +207,7 @@ class Outcomes(unittest.TestCase):
             def call(verb, *args):
                 if verb == "act":
                     actions.append(args)
-                return next(pictures) if verb == "see" else ui
+                return next(pictures, frames[-1]) if verb == "see" else ui
 
             if "7" in frames and frames[-1] == "35":
                 solve(call, task)
@@ -241,9 +243,11 @@ class Outcomes(unittest.TestCase):
         menu = start + '\nm1 menuitem "Add Video Track"'
         added = start.replace(" [disabled]", "") + '\ne2 text "V1"'
         for restored in [start, added]:
-            frames = iter([start, menu, added, restored])
+            frames = iter([start, menu, menu, added, restored])
 
             def call(verb, *args):
+                if verb == "controls":
+                    return "20,15"
                 return next(frames) if verb == "observe" else ""
 
             with patch("goals.monotonic", side_effect=range(0, 30, 2)):
