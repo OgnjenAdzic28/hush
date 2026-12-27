@@ -57,10 +57,17 @@ class Desktop:
                     if name in os.environ}
         self.env.update(TMPDIR=str(self.root), HUSH_SESSION=secrets.token_hex(12))
         self._run("apps")
+        self.started = False
+        self.process_state = {}
 
     def _run(self, *args):
+        env = self.env
+        # Diagnostic control, only inside the guest, for an app without a second virtual display.
+        if args[0] == "open":
+            env = dict(env, HUSH_NO_DAEMON="1")
+            del env["HUSH_SESSION"]
         try:
-            result = subprocess.run([self.command, *args], env=self.env, capture_output=True,
+            result = subprocess.run([self.command, *args], env=env, capture_output=True,
                                     text=True, timeout=25)
         except subprocess.TimeoutExpired:
             raise Blocked(f"{args[0]} timed out") from None
@@ -85,15 +92,23 @@ class Desktop:
             raise SystemExit("Unexpected running target before launch")
         token = "HUSH_TRIAL=" + secrets.token_hex(20)
         try:
-            self._run("open", str(bundle), "--new", "--env", token)
+            opened = self._run("open", str(bundle), "--new", "--env", token)
+            self.started = ' · window "' in opened
             pids = processes(binary)
             if len(pids) != 1 or not marked(pid := next(iter(pids)), token):
                 raise Blocked("could not identify process")
 
+            self.process_state = {}
             def call(verb, *args):
                 if processes(binary) != {pid} or not marked(pid, token):
                     raise Blocked("process changed")
-                return self._run(verb, pid, *args)
+                try:
+                    return self._run(verb, pid, *args)
+                except Blocked:
+                    state = subprocess.run(["/bin/ps", "-p", pid, "-o", "state=,%cpu=,etime="],
+                                           capture_output=True, timeout=5, text=True)
+                    self.process_state["last"] = state.stdout.split()
+                    raise
 
             yield call
         finally:

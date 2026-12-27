@@ -34,7 +34,7 @@ class Isolation(unittest.TestCase):
             (bundle / "Contents/Info.plist").write_bytes(
                 b"<plist><dict><key>CFBundleExecutable</key><string>Sample</string></dict></plist>")
             guest = Desktop.__new__(Desktop)
-            guest._run = Mock()
+            guest._run = Mock(return_value='# opened Sample in the background · window "Home"')
             with patch("guest.processes", side_effect=[set(), {"21"}, {"29"}, {"29"}]), \
                     patch("guest.marked", side_effect=[True, False]), patch("guest.os.kill") as kill:
                 with self.assertRaisesRegex(SystemExit, "Discard"):

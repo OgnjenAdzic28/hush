@@ -27,9 +27,15 @@ jobs:
           sw_vers
           xcode-select -p
           ls "$(xcode-select -p)/../Applications"
-      - uses: Swatinem/rust-cache@v2
       - run: python3 -m unittest discover -s bench/desktop
-      - run: cargo build --locked --release -p hush
+      - uses: actions/cache@v4
+        id: binary
+        with:
+          path: target/release/hush
+          key: desktop-${{ github.ref }}-${{ runner.arch }}-${{ hashFiles('.cargo/**', 'Cargo.*', 'rust-toolchain.toml', 'crates/**', 'skills/hush/SKILL.md') }}
+      - if: steps.binary.outputs.cache-hit != 'true'
+        run: cargo build --locked --release -p hush
+      - run: shasum -a 256 target/release/hush
       - name: Install Keka in the guest
         run: |
           cd "$RUNNER_TEMP"

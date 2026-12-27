@@ -31,7 +31,7 @@ def safe_read(name, text):
 
 
 def ready(call, item):
-    deadline = time.monotonic() + 32
+    deadline = time.monotonic() + 10
     errors = item["waiting"] = []
     while True:
         try:
@@ -75,6 +75,8 @@ def main():
         try:
             with desktop.launch(bundle) as call:
                 item["launch_ms"] = round((time.monotonic() - start) * 1000)
+                item["new_window"] = desktop.started
+                item["process"] = desktop.process_state
                 item["at_launch"] = [name for name in ("SecurityAgent", "CoreServicesUIAgent",
                     "System Settings", "UserNotificationCenter", "Installer", "Xcode", "ReportCrash")
                     if name + " · running" in desktop._run("apps")]
