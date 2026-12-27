@@ -112,6 +112,10 @@ install -m 755 "$binary" "$dir/.hush.new"
 mv -f "$dir/.hush.new" "$dir/hush"
 echo "Installed $("$dir/hush" --version) to $dir/hush"
 
+# The native installer connects editors by absolute path. It must not edit
+# shell startup files, install agent skills or request access for itself.
+if [ "${HUSH_INSTALL_ONLY:-}" = 1 ]; then exit 0; fi
+
 case ":$PATH:" in
 *":$dir:"*) ;;
 *)
