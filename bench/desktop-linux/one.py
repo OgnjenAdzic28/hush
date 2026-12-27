@@ -16,13 +16,17 @@ def run(*args):
     return subprocess.run(args, capture_output=True, text=True, timeout=20)
 
 
-def recognize(app):
+def recognize(app, *glyph):
     # Read only a fresh Hush capture of the app. Never export pictures from this guest.
     with tempfile.TemporaryDirectory() as tmp:
         frame = Path(tmp) / "window.jpg"
         capture = run("hush", "see", app, "--width", "1920", "--out", frame)
         if capture.returncode:
             return capture
+        if glyph:
+            from glyph import similarity
+
+            return subprocess.CompletedProcess([], 0, str(similarity(frame, *glyph)), "")
         return run("tesseract", frame, "stdout", "--psm", "11")
 
 
@@ -54,7 +58,7 @@ def trial(package, task, data):
         if len(events) >= 40 or verb not in {"observe", "act", "plan", "see"}:
             raise Blocked("call limit")
         start = monotonic()
-        reply = recognize(app) if verb == "see" else run("hush", verb, app, *args)
+        reply = recognize(app, *args) if verb == "see" else run("hush", verb, app, *args)
         elapsed = round(1000 * (monotonic() - start), 2)
         text = reply.stdout if not reply.returncode else reply.stderr
         events.append(dict(verb=verb, args=args, ms=elapsed, reply=text[:16000], code=reply.returncode))
@@ -75,6 +79,7 @@ def trial(package, task, data):
             raise Blocked("no controls")
         view = call("observe", "--full")
     data["launch_ms"] = round(1000 * (monotonic() - started), 2)
+    data["start_index"] = len(events)
     warm = monotonic()
     try:
         request = json.loads(Path("/prompts.json").read_text()).get(package)

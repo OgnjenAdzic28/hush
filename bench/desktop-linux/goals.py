@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from time import monotonic
 
@@ -17,20 +18,37 @@ class Item:
     name: str
     value: str | None
     state: str
+    parent: str | None
 
     @property
     def selected(self):
-        return "selected" in self.state or self.value == "on"
+        return not any(s in self.state for s in ("mixed", "disabled", "busy")) and (
+            "selected" in self.state
+            or self.value == "on"
+            or (self.role == "button" and "checked" in self.state.split(", "))
+        )
 
 
 ROW = re.compile(r'^ *([a-z]\d+) (\w+)(?: "([^"]*)")?(?: = (?:"([^"]*)"|([^ \[]+)))?(?: \[([^]]+)\])?$')
 
 
 def items(text):
+    path = []
     for line in text.splitlines():
         if m := ROW.fullmatch(line):
             ref, role, name, quoted, plain, state = m.groups()
-            yield Item(ref, role, name or "", quoted if quoted is not None else plain, state or "")
+            indent = len(line) - len(line.lstrip())
+            while path and path[-1][0] >= indent:
+                path.pop()
+            yield Item(
+                ref,
+                role,
+                name or "",
+                quoted if quoted is not None else plain,
+                state or "",
+                path[-1][1] if path else None,
+            )
+            path.append((indent, ref))
 
 
 def one(matches):
@@ -72,10 +90,22 @@ class View:
             self.see(lambda: "Welcome to " not in self.screen)
         if not self.matches({"textarea", "document"}):
             # A word processor may expose just a page counter, status and toolbars.
-            if not (
-                re.search(r'· window "Untitled\d*"', self.screen)
-                and re.search(r"Page: 1/1\b", self.screen)
-                and any("disabled" in u.state for u in self.matches({"button"}, "Undo"))
+            untitled_tab = [
+                n for n in self.matches({"tab"}) if re.fullmatch(r"new [1-9]\d*", n.name, re.I)
+            ]
+            fresh_editor = (
+                len(untitled_tab) == 1
+                and len(self.matches({"tab"})) == 1
+                and f'· window "{untitled_tab[0].name} - ' in self.screen
+                and any(n.name.startswith("UTF-") for n in self.matches({"button"}))
+                and not self.matches({"field", "search", "password", "dialog"})
+            )
+            if not fresh_editor and (
+                not (
+                    re.search(r'· window "Untitled\d*"', self.screen)
+                    and re.search(r"Page: 1/1\b", self.screen)
+                    and any("disabled" in u.state for u in self.matches({"button"}, "Undo"))
+                )
             ):
                 raise Blocked("no verified blank page")
             original = self.call("see")
@@ -147,7 +177,7 @@ class View:
             if visible[0] <= name.casefold() <= visible[-1] or (visible, direction) in seen:
                 raise Blocked("choice not found")
             seen.add((visible, direction))
-            step = 1 if previous and previous != direction else 2
+            step = 1 if previous and previous != direction else max(2, min(len(visible) // 6, 5))
             self.act(f"scroll {table.ref} {direction} {step}")
             self.read()
             previous = direction
@@ -158,7 +188,9 @@ class View:
         start = list(self.nodes)
         target = self.locate(goals[0], roles)
         if restore:
-            initial = one([x for x in start if x.role == target.role and x.selected])
+            initial = one(
+                [x for x in start if x.role == target.role and x.parent == target.parent and x.selected]
+            )
             if not initial.name:
                 raise Blocked("starting choice unclear")
             goals = [*goals, initial.name]
@@ -166,8 +198,10 @@ class View:
         changed = False
         for index, name in enumerate(goals):
             choice = target if index == 0 else self.locate(name, {target.role})
+            if choice.parent != target.parent:
+                raise Blocked("choice group changed")
             if not choice.selected:
-                self.act(("select " if choice.role == "row" else "click ") + choice.ref)
+                self.act(("select " if choice.role in {"row", "cell"} else "click ") + choice.ref)
                 changed = True
             self.see(lambda name=name: one(self.matches({target.role}, name)).selected)
             if last and last != name and any(n.selected for n in self.matches({target.role}, last)):
@@ -177,11 +211,14 @@ class View:
             raise Blocked("no transition")
 
     def math(self, left, op, right, first, op2, factor, second):
-        def show(value):
-            return any(
-                n.role in {"field", "textarea", "text", "label"} and value in {n.name, n.value}
-                for n in self.nodes
-            )
+        def display():
+            # Some native displays are numeric titles of a child window.
+            return [
+                (n.role, n.parent, n.name if n.value is None else n.value)
+                for n in self.matches({"field", "textarea", "text", "label", "window"})
+                if (n.role != "window" or n.parent is not None)
+                and re.fullmatch(r"-?\d+", n.name if n.value is None else n.value)
+            ]
 
         def numbers():
             return {
@@ -190,19 +227,24 @@ class View:
                 if (m := re.fullmatch(r"\s*(-?\d+)(?:[.,]0*)?\s*", line))
             }
 
-        previous = numbers() if not self.matches({"field", "text", "textarea", "label"}) else None
+        initial = display()
+        previous = None if len(initial) == 1 else numbers()
         for expr, result in [(left + op + right, first), (op2 + factor, second)]:
             steps = []
             for symbol in expr + "=":
                 labels = {
                     "*": ["×", "*", "Multiply", "Multiplication"],
                     "+": ["+", "Add", "Plus"],
-                    "=": ["=", "Equals", "Calculate", "Equal"],
+                    "=": ["=", "Equals", "Calculate", "Equal", "Result"],
                 }.get(symbol, [symbol, "Digit " + symbol])
-                steps.append("click " + one(self.matches({"button"}, *labels)).ref)
+                allowed = {x.casefold() for x in labels}
+                steps.append(
+                    "click "
+                    + one([n for n in self.matches({"button"}) if n.name.casefold() in allowed]).ref
+                )
             self.act(*steps)
             if previous is None:
-                self.see(lambda result=result: show(result))
+                self.see(lambda result=result: display() == [(*initial[0][:2], result)])
             else:
                 self.read()
                 current = numbers()
@@ -212,7 +254,13 @@ class View:
 
     def search(self, query):
         def field():
-            return one(self.matches({"search", "field"}))
+            fields = self.matches({"search", "field"})
+            explicit = [
+                n
+                for n in fields
+                if n.role == "search" or re.search(r"\b(search|filter)\b", n.name, re.I)
+            ]
+            return one(explicit or fields)
 
         def names():
             return {
@@ -227,16 +275,47 @@ class View:
         if field().value != "":
             raise Blocked("search in use")
         original = names()
+        table = self.matches({"table"})
+        try:
+            glyph = unicodedata.lookup(query.upper())
+        except KeyError:
+            glyph = None
+        # A field echo, an empty result page or a generic results heading
+        # alone are insufficient. Require the item itself to appear.
+        drawn = bool(glyph and not table and not self.matches({"cell", "item"}))
+        if drawn and float(self.call("see", query)) >= 0.68:
+            raise Blocked("symbol already visible")
         self.act("set " + field().ref + " " + json.dumps(query))
-        self.see(
-            lambda: (
-                field().value == query
-                and bool(original - names())
-                and any(query.casefold() in s.casefold() for s in names())
+        if drawn:
+            self.see(
+                lambda: (
+                    field().value == query
+                    and bool(original - names())
+                    and any(
+                        re.search(r"\bresults?\b", n.name, re.I)
+                        for n in self.matches({"group", "list", "table"})
+                    )
+                )
             )
-        )
+            if float(self.call("see", query)) < 0.85:
+                raise Blocked("symbol not verified")
+        else:
+            self.see(
+                lambda: (
+                    field().value == query
+                    and bool(original - names())
+                    and any(query.casefold() in s.casefold() or (glyph and glyph in s) for s in names())
+                )
+            )
         self.act("set " + field().ref + ' ""')
+        self.see(lambda: field().value == "")
+        if names() != original and len(table) == 1 and len(self.matches({"table"})) == 1:
+            # A virtual grid sometimes anchors its scroll position to the last
+            # match. Check the original viewport, including the original items.
+            self.act("scroll " + one(self.matches({"table"})).ref + " up 12")
         self.see(lambda: field().value == "" and names() == original)
+        if drawn and float(self.call("see", query)) >= 0.68:
+            raise Blocked("symbol still visible")
 
 
 def solve(call, task):
