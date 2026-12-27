@@ -359,6 +359,9 @@ class Runner:
         automatic = self.automatic and not (job.workflow or job.revision or job.previous_question or job.provisional)
         opening = launch(job.goal, self.apps) if automatic else None
         dispatched = job.draft and job.draft.dispatched
+        if automatic and job.refresh and not job.pending and plans.withdrawn(job.goal, self.apps):
+            note = "An earlier view change may have run." if dispatched else "Request cancelled."
+            return "stopped", note
         if automatic and not job.pending and job.refresh:
             if not opening and job.draft and job.draft.history and not job.history:
                 app = job.draft.history[-1]["app"]

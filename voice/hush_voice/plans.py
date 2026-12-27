@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import re
 
 from .direct import named_field
-from .edits import clipped, edit_request, find, fits, key
+from .edits import WITHDRAWN, clipped, edit_request, find, fits, key
 from .liveplan import actionable
 from .permissions import scoped
 from .wording import title
@@ -38,7 +38,7 @@ class Plan:
 
 
 def matches(screen, app, window):
-    return (app.isprintable() and 0 < len(window) <= 100 and window.isprintable()
+    return (app.isprintable() and 0 < len(window) <= 60 and window.isprintable()
             and '"' not in window and '\\' not in window and title(screen) == window
             and screen.startswith(f'# {app} · window "{window}" ')
             and " also has window " not in screen)
@@ -103,13 +103,30 @@ def field_step(edit, screen, window):
             return f'{target.steps[0]} from "{target.value}"'
 
 
+BOUNDARY = re.compile(r"[,.]? (?:and )?then ", re.I)
+CANCEL = re.compile(r"\b(?:actually|no|sorry)[, ]+(?:stop|cancel|wait|hold on)[.!?]*$", re.I)
+
+
+def withdrawn(goal, apps):
+    """An explicit withdrawal applies before the planner gets a chance to act."""
+    _, words = scoped(goal, apps)
+    first, *rest = BOUNDARY.split(words, maxsplit=1)
+    return bool(rest and (VIEW.fullmatch(first) or edit_request(first))
+                and (WITHDRAWN.search(words) or CANCEL.search(words)))
+
+
 async def spoken_plan(runner, job):
     """A literal list in a finished utterance. Either bind every clause or do nothing."""
     app, words = scoped(job.goal, runner.apps)
     if not app or not words.isprintable():
         return None
-    parts = re.split(r"[,.]? (?:and )?then ", words.rstrip(" .!?"), flags=re.I)
-    if not 2 <= len(parts) <= 8:
+    parts = BOUNDARY.split(words.rstrip(" .!?"))
+    # Require an explicit view noun for a single command. An unqualified
+    # "show ... " can be a request for information or a different operation.
+    if len(parts) == 1 and (not VIEW.fullmatch(parts[0])
+                            or not parts[0].casefold().endswith((" tab", " view"))):
+        return None
+    if len(parts) > 8:
         return None
     nav = [VIEW.fullmatch(p) for p in parts]
     edits = [edit_request(p) for p in parts]
