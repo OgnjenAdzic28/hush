@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -26,10 +26,24 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           sw_vers
           xcode-select -p
-          find "$(xcode-select -p)/Applications" /System/Applications -name '*.app' -prune | grep -E '(Create ML|Icon Composer|Instruments|Automator|System Information|Keka)\.app$' || true
+          ls "$(xcode-select -p)/../Applications"
+      - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked --release -p hush
-      - name: Check Hush access without requesting permissions
+      - name: Install Keka in the guest
         run: |
-          export TMPDIR="$(mktemp -d "$RUNNER_TEMP/hush.XXXXXX")"
-          export HUSH_SESSION="desktop-$GITHUB_RUN_ID"
-          target/release/hush apps >/dev/null
+          cd "$RUNNER_TEMP"
+          curl --fail --location --max-time 90 -o keka.dmg https://github.com/aonez/Keka/releases/download/v1.6.8/Keka-1.6.8.dmg
+          echo "25a4daf0492b7e3bca043c8a7ba1ae97507dd8dbf872811daf74b01f16a12125  keka.dmg" | shasum -a 256 -c -
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/keka" keka.dmg
+          ditto keka/Keka.app /Applications/Keka.app
+          codesign --verify --deep --strict /Applications/Keka.app
+          hdiutil detach "$RUNNER_TEMP/keka"
+      - name: Inspect each app through Hush
+        run: python3 bench/desktop/run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop
+          path: ${{ runner.temp }}/desktop.json
+          retention-days: 2
+          if-no-files-found: ignore
