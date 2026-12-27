@@ -260,3 +260,31 @@ fn row_selection_respects_confirmation_and_window_identity() {
     );
     assert_eq!(engine.platform().world.borrow().ops, ["Select(Save)"]);
 }
+
+#[test]
+fn a_sidebar_row_named_by_its_cell_text_can_be_selected_and_checked() {
+    let mut engine = Engine::new(Fake::new());
+    {
+        let mut world = engine.platform().world.borrow_mut();
+        world.view_selector = Some(Role::Row);
+        world.label_in_cell = true;
+    }
+    let step = r#"select row "Overview""#;
+    let result = plan(&mut engine, &[step, step]).unwrap();
+    assert!(result.starts_with("# 2/2 steps verified · 1 already"));
+    assert_eq!(engine.platform().world.borrow().ops, ["Select(Save)"]);
+}
+
+#[test]
+fn confirmation_applies_to_a_sidebar_row_named_by_its_cell_text() {
+    let mut engine = Engine::new(Fake::new());
+    {
+        let mut world = engine.platform().world.borrow_mut();
+        world.view_selector = Some(Role::Row);
+        world.label_in_cell = true;
+    }
+    engine.set_limits(hush_core::Limits::parse("confirm Editor: overview").unwrap());
+    let result = plan(&mut engine, &[r#"select row "Overview""#]).unwrap_err();
+    assert!(result.to_string().contains("asked before"), "{result}");
+    assert!(engine.platform().world.borrow().ops.is_empty());
+}

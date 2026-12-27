@@ -237,6 +237,13 @@ fn locate<'a, H: Clone + Eq + std::hash::Hash>(
     mirror: &'a Mirror<H>,
 ) -> Result<(hush_core::Ref, &'a hush_core::Node<H>)> {
     let label = action.target.label();
+    if label.role == hush_core::Role::Row && matches!(action.goal, Goal::Selected) {
+        let row = mirror
+            .snapshot()
+            .named_row(&label.name)
+            .ok_or_else(|| Error::NotFound("Expected one available native row".into()))?;
+        return available(mirror, row);
+    }
     let (r, node) = exact(mirror, label.role, &label.name)?;
     if let Address::FieldRightOf(_) = action.target {
         let field = plan::field_right_of(node, &mirror.snapshot().nodes).ok_or_else(|| {
