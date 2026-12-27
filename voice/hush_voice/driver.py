@@ -177,6 +177,19 @@ def local_read(goal, apps):
 BUSY, HIDDEN = "acting on this", "run lane first"
 
 
+def intermediate_view(receipt, app, window):
+    """Use the full window view from one settled action as planner context only."""
+    status, _, screen = receipt.partition("\n")
+    if not re.fullmatch(r"# 1/1 steps · \d+\.\d+ s · settled in \d+ ms", status):
+        return None
+    if not plans.matches(screen, app, window) or not re.search(r"^ *[a-z]\d+ ", screen, re.M):
+        return None
+    # No old views, window changes or follow-up diagnostics in the planner's read.
+    if re.search(r"\n# (?!menus: )", screen):
+        return None
+    return screen
+
+
 class Runner:
     busy_seconds = 22
 
@@ -513,6 +526,7 @@ class Runner:
         while waiting:
             await asyncio.sleep(wait)
             async with self.hold(job, app):
+                outline = None
                 if step:
                     # Compare the same expanded text, including changes past a clipped preview.
                     current = (await self.read(session, app) if request else
@@ -538,8 +552,13 @@ class Runner:
                     selected = self.selected(job, app, job.card[0])
                     steps = [selected] if replaced(step, selected) else []
                     steps.append(("confirm " if confirmed else "") + step)
+                    window = target.get("window", title(current))
+                    reuse = (self.planner and not native and not job.workflow and not job.provisional
+                             and len(steps) == 1 and step.startswith(("click ", "select ", "pick ", "set "))
+                             and plans.matches(current, app, window))
                     try:
-                        receipt, wait = await self.send(job, target, steps, deadline, **native)
+                        options = {"full": True} if reuse else native
+                        receipt, wait = await self.send(job, target, steps, deadline, **options)
                     except ValueError as error:
                         receipt = str(error)
                         if "the user wants to be asked before" not in receipt:
@@ -563,7 +582,12 @@ class Runner:
                         raise ValueError(problem(receipt))
                     job.acted = True
                     job.steps.append({**target, "step": step})
-                outline = await session.call("observe", **target, full=True, **native)
+                    if reuse:
+                        outline = intermediate_view(receipt, app, window)
+                # A later action always rereads before dispatch. A done turn also
+                # needs its own fresh observation, even after a usable receipt.
+                if outline is None:
+                    outline = await session.call("observe", **target, full=True, **native)
                 job.seen, waiting = (target, outline), False
         if revision == job.revision:
             job.refresh = False
