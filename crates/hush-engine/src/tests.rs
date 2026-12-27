@@ -73,6 +73,9 @@ struct World {
     ignores_pointer: bool,
     ignores_set: bool,
     retitles_on_save: bool,
+    busy_titles_after_edit: usize,
+    view_selector: bool,
+    replace_selector: bool,
     reset_on_save: bool,
     save_hover: Option<HoverDelivery>,
     drawn: bool,
@@ -210,6 +213,13 @@ impl Platform for Fake {
         }
         let mut windows = vec![window()];
         windows[0].minimized = self.world.borrow().minimized;
+        if !self.world.borrow().name.is_empty() && self.world.borrow().busy_titles_after_edit > 0 {
+            self.world.borrow_mut().busy_titles_after_edit -= 1;
+            windows[0].title = "Working…".into();
+        }
+        if self.world.borrow().view_selector && self.world.borrow().saved {
+            windows[0].title = "Summary".into();
+        }
         if self.world.borrow().retitles_on_save && self.world.borrow().saved {
             windows[0].title = "Saved".into();
         }
@@ -345,7 +355,17 @@ impl Platform for Fake {
             let role = if world.drawn { Role::Seen } else { Role::Text };
             nodes.push(element(H::Message, role, message, Some(0)));
         }
-        if world.saved {
+        if world.view_selector {
+            let handle = if world.saved && world.replace_selector {
+                H::Sheet
+            } else {
+                H::Save
+            };
+            let mut tab = element(handle, Role::Tab, "Overview", Some(0));
+            tab.actions = Actions::PRESS;
+            tab.states.set(States::SELECTED, world.saved);
+            nodes.push(tab);
+        } else if world.saved {
             nodes.push(element(H::Sheet, Role::Sheet, "Saved", Some(0)));
         } else {
             nodes.push(element(H::Save, Role::Button, "Save", Some(0)));

@@ -1,7 +1,7 @@
 //! Resolve each step against the read that proved the previous one. A failed
 //! read after dispatch is uncertain, so the caller must never replay the batch.
 
-use super::{Mirror, OUTLINE_BUDGET, key, native::exact};
+use super::{CONDITION_POLL, Mirror, OUTLINE_BUDGET, key, native::exact};
 use crate::Engine;
 use hush_core::plan::{self, Action, Goal};
 use hush_core::{
@@ -9,6 +9,12 @@ use hush_core::{
 };
 use std::collections::hash_map::Entry;
 use std::time::Instant;
+
+enum Read {
+    Initial,
+    AfterAction,
+    AfterSelection,
+}
 
 impl<P: Platform> Engine<P> {
     /// A bounded plan for one running app and one exact window. No opening,
@@ -48,9 +54,25 @@ impl<P: Platform> Engine<P> {
         self.limits.check(&app, Access::Read)?;
         self.limits.check(&app, Access::Act)?;
         let mut window = self.plan_window(&app, title)?;
+        let (pid, id) = key(&app, &window);
+        // Voice returns to this session between steps so a correction can cancel
+        // the rest. A new document with the same title needs a new observation.
+        if let Some(&prior) = self.worked_in.get(&pid)
+            && prior != id
+            && self
+                .mirrors
+                .get(&(pid, prior))
+                .is_some_and(|m| m.snapshot().window.title == title)
+        {
+            return Err(Error::Stale(
+                "another window took that title, observe again".into(),
+            ));
+        }
         self.claim(&app, &window)?;
         let mut skipped = 0;
-        self.plan_read(&app, &window)?;
+        self.plan_read(&app, &mut window, Read::Initial)?;
+        let views_only = actions.iter().all(|a| matches!(a.goal, Goal::Selected));
+        self.worked_in.insert(pid, id);
         for (i, action) in actions.iter().enumerate() {
             let stopped = |phase: &str, error: Error| {
                 Error::Failed(format!(
@@ -63,7 +85,11 @@ impl<P: Platform> Engine<P> {
             let step = resolve(action, mirror)
                 .and_then(|step| {
                     if let Some(ref step) = step {
-                        crate::confirm::check(&self.limits, &app, step, mirror, false, &steps[i])?;
+                        crate::confirm::check(&self.limits, &app, step, mirror, false, &steps[i])
+                            .map_err(|_| Error::Permission(format!(
+                                "the user wants to be asked before pressing \"{}\" in {}. After approval, use act with confirm for that press only",
+                                action.target.name, app.name
+                            )))?;
                     }
                     Ok(step)
                 })
@@ -77,6 +103,17 @@ impl<P: Platform> Engine<P> {
                         steps[i].clone(),
                     );
                 }
+                let selected = views_only.then(|| {
+                    let r = super::target_ref(&step).expect("selection is a native press");
+                    (
+                        window.title.clone(),
+                        self.mirror(&app, &window)
+                            .node(r)
+                            .expect("resolved above")
+                            .handle
+                            .clone(),
+                    )
+                });
                 self.run(&app, &window, &step, &mut false, true)
                     .and_then(|_| {
                         // An explicitly predicted title change must still belong to
@@ -84,7 +121,28 @@ impl<P: Platform> Engine<P> {
                         if let Goal::Window(title) = &action.goal {
                             window.title.clone_from(title);
                         }
-                        self.plan_read(&app, &window)
+                        let read = if views_only {
+                            Read::AfterSelection
+                        } else {
+                            Read::AfterAction
+                        };
+                        self.plan_read(&app, &mut window, read)?;
+                        if let Some((before, handle)) = &selected
+                            && *before != window.title
+                            && exact(
+                                self.mirror(&app, &window),
+                                action.target.role,
+                                &action.target.name,
+                            )?
+                            .1
+                            .handle
+                                != *handle
+                        {
+                            return Err(Error::Stale(
+                                "view selector changed with the title".into(),
+                            ));
+                        }
+                        Ok(())
                     })
                     .and_then(|_| verify(action, self.mirror(&app, &window)))
                     .map_err(|e| {
@@ -130,15 +188,40 @@ impl<P: Platform> Engine<P> {
         ))
     }
 
-    fn plan_read(&mut self, app: &AppInfo, window: &WindowInfo) -> Result<()> {
-        let snapshot = self.read_mode(app, window, true)?;
-        if snapshot.app.pid != app.pid
-            || snapshot.window.id != window.id
-            || snapshot.window.title != window.title
-            || self.plan_window(app, &window.title)?.id != window.id
-        {
-            return Err(Error::Stale("plan window changed".into()));
-        }
+    fn plan_read(&mut self, app: &AppInfo, window: &mut WindowInfo, phase: Read) -> Result<()> {
+        let deadline = Instant::now() + crate::wait::STEP_LIMIT;
+        let snapshot = loop {
+            let snapshot = self.read_mode(app, window, true)?;
+            if snapshot.app.pid != app.pid || snapshot.window.id != window.id {
+                return Err(Error::Stale("plan window changed".into()));
+            }
+            let windows = self.platform.windows(app)?;
+            let actual = windows
+                .iter()
+                .find(|w| w.id == window.id && !w.minimized)
+                .ok_or_else(|| Error::Stale("plan window closed or minimized".into()))?;
+            if windows.iter().any(|w| {
+                w.id != window.id && (w.main || w.title == window.title || w.title == actual.title)
+            }) {
+                return Err(Error::Stale("plan window replaced or ambiguous".into()));
+            }
+            if actual.title == window.title && snapshot.window.title == window.title {
+                break snapshot;
+            }
+            // A view switch may briefly put progress in the title. Poll at the
+            // existing condition cadence, with no new input and no retargeting.
+            if matches!(phase, Read::Initial) || Instant::now() >= deadline {
+                return Err(Error::Stale("plan window title changed".into()));
+            }
+            if matches!(phase, Read::AfterSelection) {
+                // A view selector can itself rename the window. Accept the
+                // title only on a fresh read and only for a selection-only plan.
+                window.clone_from(actual);
+            }
+            std::thread::sleep(
+                CONDITION_POLL.min(deadline.saturating_duration_since(Instant::now())),
+            );
+        };
         match self.mirrors.entry(key(app, window)) {
             Entry::Vacant(entry) => {
                 entry.insert(Mirror::new(snapshot, &self.options));
