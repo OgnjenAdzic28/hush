@@ -30,6 +30,41 @@ def safe_read(name, text):
     return text[:6200]
 
 
+def ready(call, item):
+    deadline = time.monotonic() + 32
+    errors = item["waiting"] = []
+    while True:
+        try:
+            screen = call("observe", "--full")
+            if re.search(r'^# .+ · window "', screen, re.M):
+                return screen
+            raise Blocked("no window")
+        except Blocked as error:
+            if not errors or errors[-1] != str(error):
+                errors.append(str(error))
+            if time.monotonic() > deadline or "needs Accessibility" in str(error):
+                raise
+
+
+def switch_and_restore(call, item, screen, options):
+    popup = re.compile(r'^ *([a-z]\d+) popup(?: "[^"]*")? = "([^"]+)"$', re.M)
+    def selected(text):
+        controls = [(ref, value) for ref, value in popup.findall(text) if value in options]
+        if len(controls) != 1:
+            raise Blocked("no unique popup with expected choices")
+        return controls[0]
+    ref, original = selected(screen)
+    alternate = next(value for value in options if value != original)
+    for value in [alternate, original]:
+        reply = call("act", f'pick {ref} "{value}"')
+        screen = call("observe", "--full")
+        item.setdefault("steps", []).append({"pick": value, "reply": reply[:2400], "read": screen[:2400]})
+        ref, actual = selected(screen)
+        if actual != value or "# 1/1 steps" not in reply:
+            raise Blocked("selection not verified")
+    item["completed"] = True
+
+
 def main():
     desktop = Desktop()
     report = []
@@ -40,10 +75,16 @@ def main():
         try:
             with desktop.launch(bundle) as call:
                 item["launch_ms"] = round((time.monotonic() - start) * 1000)
-                initial = call("observe", "--full")
+                item["at_launch"] = [name for name in ("SecurityAgent", "CoreServicesUIAgent",
+                    "System Settings", "UserNotificationCenter", "Installer", "Xcode", "ReportCrash")
+                    if name + " · running" in desktop._run("apps")]
+                initial = ready(call, item)
+                item["ready_ms"] = round((time.monotonic() - start) * 1000)
                 item["initial"] = safe_read(bundle.stem, initial)
                 if bundle.stem != "System Information":
                     item["menus"] = safe_read(bundle.stem, call("observe", "--menus"))
+                if bundle.stem == "Keka":
+                    switch_and_restore(call, item, initial, ["7Z", "ZIP", "TAR"])
         except Blocked as exc:
             item["blocked"] = str(exc)
         print(item["app"], item.get("blocked", "inspected"))

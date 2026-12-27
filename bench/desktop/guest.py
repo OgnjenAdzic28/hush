@@ -65,7 +65,11 @@ class Desktop:
         except subprocess.TimeoutExpired:
             raise Blocked(f"{args[0]} timed out") from None
         if result.returncode:
-            reason = "Accessibility unavailable" if "Accessibility" in result.stderr else "failed"
+            reason = next((reason for reason in ("isn't responding", "no open windows",
+                                                   "no windows", "no running app", "no window",
+                                                   "isn't running", "needs Accessibility",
+                                                   "host", "access was turned off")
+                           if reason in result.stderr), "failed")
             raise Blocked(f"{args[0]} {reason}")
         return result.stdout
 

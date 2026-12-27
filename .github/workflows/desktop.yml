@@ -28,6 +28,7 @@ jobs:
           xcode-select -p
           ls "$(xcode-select -p)/../Applications"
       - uses: Swatinem/rust-cache@v2
+      - run: python3 -m unittest discover -s bench/desktop
       - run: cargo build --locked --release -p hush
       - name: Install Keka in the guest
         run: |
@@ -39,7 +40,7 @@ jobs:
           codesign --verify --deep --strict /Applications/Keka.app
           hdiutil detach "$RUNNER_TEMP/keka"
       - name: Inspect each app through Hush
-        run: python3 bench/desktop/run.py
+        run: python3 -u bench/desktop/run.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
