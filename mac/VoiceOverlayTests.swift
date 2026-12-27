@@ -18,6 +18,7 @@ import SwiftUI
     let idle = VoiceStatus(phase: .listening)
     let working = VoiceStatus(phase: .working)
     let speaking = VoiceStatus(phase: .listening, speaking: true)
+    interruptedTransitions()
     var spin = VoiceSpin()
     spin.update(idle, at: 0)
     precondition(spin.sample(at: 2).angle - spin.sample(at: 1).angle == 15)
@@ -115,7 +116,8 @@ import SwiftUI
     let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
     func render(_ name: String, _ from: VoiceStatus, _ to: VoiceStatus, _ time: TimeInterval) throws {
       let paper = Color(red: 0.96, green: 0.95, blue: 0.93)
-      let view = VoiceArtwork(from: from, to: to, elapsed: time)
+      let initial = VoiceSequence(from, at: -1)
+      let view = VoiceArtwork(sequence: VoiceSequence(to, after: initial, at: 0), now: time)
         .background(name.hasPrefix("Light") ? paper : Color(white: 0.14))
       let renderer = ImageRenderer(content: view.environment(\.colorScheme, name.hasPrefix("Light") ? .light : .dark))
       renderer.scale = 2
@@ -139,17 +141,20 @@ import SwiftUI
     for (name, note) in [("Review", "Replace “Studio A” with “Studio B” in the text?"),
                          ("ReviewLong", "Set “Notes” to “" + String(repeating: "Bring a sketch. ", count: 32) + "”?")] {
       let proposal = Job(id: 1, goal: "", state: "review", note: note, steps: 0, verified: false, app: "TextEdit", window: "Notice")
-      let renderer = ImageRenderer(content: ReviewCard(job: proposal, waiting: name == "Review" ? 0 : 1) { _ in })
-      renderer.scale = 2
-      try NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!
-        .write(to: directory.appendingPathComponent("Card" + name + ".png"))
+      let card = ReviewCard(job: proposal, waiting: name == "Review" ? 0 : 1) { _ in }
+      for (suffix, progress) in [("", 1.0), ("Entering", 0.45), ("Leaving", 0.25)] {
+        let renderer = ImageRenderer(content: card.modifier(VoiceReveal(progress: progress)))
+        renderer.scale = 2
+        try NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!
+          .write(to: directory.appendingPathComponent("Card" + name + suffix + ".png"))
+      }
     }
     let slow = VoiceStatus(phase: .working, slowConnection: true)
     try render("LightSlow", slow, slow, 1)
     let paused = VoiceStatus(phase: .paused)
     let weak = VoiceStatus(phase: .listening, slowConnection: true)
     let hearing = VoiceStatus(phase: .listening, speaking: true, slowConnection: true)
-    for i in 0...18 {
+    for i in 0...23 {
       let t = Double(i) / 60
       try render("hear-\(i)", hearing, weak, t)
       try render("think-\(i)", weak, slow, t)
@@ -160,7 +165,32 @@ import SwiftUI
       try render("slow-\(i)", working, slow, t)
       try render("end-\(i)", working, idle, t)
       try render("LightReply-\(i)", idle, answer, t)
+      try render("Update-\(i)", answer, done, t)
+      try render("Dismiss-\(i)", done, idle, t)
     }
+  }
+
+  // A short syllable can begin and end while the result is still arriving.
+  static func interruptedTransitions() {
+    let working = VoiceSequence(VoiceStatus(phase: .working), at: 0)
+    var status = VoiceStatus(phase: .listening, caption: "Done")
+    let result = VoiceSequence(status, after: working, at: 1)
+    status.speaking = true
+    let talking = VoiceSequence(status, after: result, at: 1.04)
+    status.speaking = false
+    let quiet = VoiceSequence(status, after: talking, at: 1.11)
+    let peak = talking.speech.value(at: 1.11)
+    precondition(peak > 0 && peak < 1 && quiet.speech.value(at: 1.11) == peak)
+    precondition(quiet.speech.value(at: 1.4) == 0)
+    precondition(quiet.phase.from == .working && quiet.phase.start == result.phase.start)
+    precondition(quiet.activity.start == result.activity.start)
+    precondition(quiet.caption.start == result.caption.start && quiet.caption.to == "Done")
+    status.slowConnection = true
+    let slow = VoiceSequence(status, after: quiet, at: 2)
+    status.slowConnection = false
+    let restored = VoiceSequence(status, after: slow, at: 2.08)
+    precondition(restored.warning.value(at: 2.08) == slow.warning.value(at: 2.08))
+    precondition(restored.warning.value(at: 2.4) == 0)
   }
 
   /// An update keeps captions as they were and never turns on changes without review.

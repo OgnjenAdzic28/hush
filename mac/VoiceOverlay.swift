@@ -78,25 +78,51 @@ struct VoiceSpin {
 }
 
 private struct Transition: View {
-  let old, new: VoiceStatus
+  let sequence: VoiceSequence
   let spin: VoiceSpin
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  private let start = Date()
+
   var body: some View {
-    if reduceMotion || old == new {
-      VoiceArtwork(from: new, to: new, elapsed: 1, spin: reduceMotion ? VoiceSpin() : spin)
+    if reduceMotion {
+      VoiceArtwork(sequence: sequence, now: sequence.start + 1)
     } else {
-      // Limit label, speech and blink transitions to their first 300 ms.
-      let frames = (0...19).map { start.addingTimeInterval(Double($0) / 60) }
+      // Only the small activity indicator needs ticks after the reveal.
+      let end = Int(ceil((VoiceReveal.entry + 0.10) * 120))
+      let frames = (0...end).map {
+        Date(timeIntervalSinceReferenceDate: sequence.start + Double($0) / 120)
+      }
       TimelineView(.explicit(frames)) { tick in
-        VoiceArtwork(from: old, to: new, elapsed: tick.date.timeIntervalSince(start), spin: spin)
+        VoiceArtwork(sequence: sequence, now: tick.date.timeIntervalSinceReferenceDate, spin: spin)
       }
     }
   }
 }
 
+private struct VoiceSurface<Content: View>: View {
+  var content: Content
+  var closing = false
+  var didClose: () -> Void = {}
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var shown = false
+
+  var body: some View {
+    content
+      .modifier(VoiceReveal(progress: reduceMotion || shown ? 1 : 0))
+      .allowsHitTesting(!closing)
+      .onChange(of: closing, initial: true) { _, leaving in
+        let duration = leaving ? VoiceReveal.exit : VoiceReveal.entry
+        let curve = Animation.timingCurve(1.0 / 3, leaving ? 0 : 1, 2.0 / 3, 1, duration: duration)
+        withAnimation(reduceMotion ? nil : curve, completionCriteria: .removed) {
+          shown = !leaving
+        } completion: {
+          if leaving { didClose() }
+        }
+      }
+  }
+}
+
 // A background app's panel would otherwise use the first click to take focus.
-private final class FirstClickHost: NSHostingView<ReviewCard> {
+private final class FirstClickHost: NSHostingView<VoiceSurface<ReviewCard>> {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
@@ -106,7 +132,8 @@ final class VoiceOverlay {
   private(set) var reviewing: Job?
   var speechActivity: Bool?
   private var spin = VoiceSpin()
-  private var display: NSHostingView<Transition>?
+  private var display: NSHostingView<VoiceSurface<Transition>>?
+  private weak var reviewHost: FirstClickHost?
   private var dismiss: Task<Void, Never>?
   /// Results follow the captions setting. Questions and failures always show.
   private var replies = [(text: String, always: Bool)]()
@@ -173,13 +200,31 @@ final class VoiceOverlay {
     card.setFrameTopLeftPoint(CGPoint(x: center - card.frame.width / 2, y: top - VoiceArtwork.captionY))
   }
 
+  // Stop intercepting clicks immediately. A replacement can take this
+  // panel before the animation finishes, so only retire the original host.
+  private func withdraw<Content>(_ panel: NSPanel, _ host: NSHostingView<VoiceSurface<Content>>?) {
+    panel.ignoresMouseEvents = true
+    guard let host, panel.isVisible else {
+      panel.orderOut(nil)
+      panel.contentView = nil
+      return
+    }
+    var surface = host.rootView
+    surface.closing = true
+    surface.didClose = { [weak panel, weak host] in
+      guard let panel, let host, panel.contentView === host else { return }
+      panel.orderOut(nil)
+      panel.contentView = nil
+    }
+    host.rootView = surface
+  }
+
   func hide() {
     guard status != nil else { return }
     NotificationCenter.default.removeObserver(self)
     present(nil, waiting: 0)
     control.orderOut(nil)
-    artwork.orderOut(nil)
-    artwork.contentView = nil
+    withdraw(artwork, display)
     display = nil
     status = nil
     spin = VoiceSpin()
@@ -261,20 +306,24 @@ final class VoiceOverlay {
         job.window != reviewing?.window || waiting != self.waiting else { return }
       self.waiting = waiting
       reviewShown = Date()
-      let host = FirstClickHost(rootView: ReviewCard(job: job, waiting: waiting) { [weak self] go in
+      let review = ReviewCard(job: job, waiting: waiting) { [weak self] go in
         // Ignore a click aimed at whatever was here a moment ago.
-        guard let self, let desk = self.desk, Date().timeIntervalSince(self.reviewShown) > 0.4 else { return }
+        guard let self, let desk = self.desk, self.reviewing?.id == job.id,
+              Date().timeIntervalSince(self.reviewShown) > 0.4 else { return }
         if go { desk.approve(job.id) } else { desk.skip(job.id) }
-      })
+      }
+      let host = FirstClickHost(rootView: VoiceSurface(content: review))
+      card.ignoresMouseEvents = false
       card.setContentSize(host.fittingSize)
       card.contentView = host
+      reviewHost = host
       reviewing = job
       place()
       if visible { card.orderFrontRegardless() }
     } else if reviewing != nil {
       reviewing = nil
-      card.orderOut(nil)
-      card.contentView = nil
+      withdraw(card, reviewHost)
+      reviewHost = nil
     }
   }
 
@@ -292,11 +341,13 @@ final class VoiceOverlay {
     stop.setAccessibilityLabel(desk.talking ? "Mute microphone" : desk.active > 0 ? "Stop tasks" : "Close")
     if next != status {
       spin.update(next, at: CACurrentMediaTime())
-      let transition = Transition(old: status ?? next, new: next, spin: spin)
+      let sequence = VoiceSequence(next, after: display?.rootView.content.sequence,
+                                   at: Date.timeIntervalSinceReferenceDate)
+      let transition = Transition(sequence: sequence, spin: spin)
       if let display {
-        display.rootView = transition
+        display.rootView.content = transition
       } else {
-        let host = NSHostingView(rootView: transition)
+        let host = NSHostingView(rootView: VoiceSurface(content: transition))
         host.sizingOptions = []
         artwork.contentView = host
         display = host
