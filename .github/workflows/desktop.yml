@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  group: hush-desktop-trials
+  cancel-in-progress: false
 
 jobs:
   mac:

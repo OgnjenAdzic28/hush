@@ -2,47 +2,49 @@
 
 import json
 import re
+import subprocess
 import time
 from pathlib import Path
 
 from guest import Blocked, Desktop
 from doccontrol import Agent
 from packages import prepare
+from reading import parse
 
 HERE = Path(__file__).parent
 
 
 def targets(desktop):
-    packages = prepare(desktop.root, ["CotEditor", "HandBrake", "Audacity 4"])
+    packages = prepare(desktop.root, ["Keka"])
+    developer = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
+    xcode = Path(developer).parent / "Applications"
     apps = Path("/System/Applications")
     return [
-        apps / "Utilities/Script Editor.app",
-        apps / "Utilities/VoiceOver Utility.app",
-        apps / "Stickies.app",
-        *(
-            packages.get(name, desktop.root / "missing" / f"{name}.app")
-            for name in ("CotEditor", "HandBrake", "Audacity 4")
-        ),
+        xcode / "Create ML.app",
+        xcode / "Icon Composer.app",
+        xcode / "Instruments.app",
+        apps / "Automator.app",
+        apps / "Utilities/System Information.app",
+        packages.get("Keka", desktop.root / "missing/Keka.app"),
     ]
 
 
 def safe_read(name, text):
     # Keep the visible category names without retaining device values.
     if name == "System Information":
+        labels = {"Hardware", "Memory", "Graphics/Displays", "Network", "Software"}
         text = "\n".join(
-            line
-            for line in text.splitlines()
-            if re.fullmatch(
-                r' *[a-z]\d+ \w+ "(?:Hardware|Memory|Graphics/Displays|Network|Software)"'
-                r"(?: \[(?:selected|expanded|collapsed)(?:, (?:selected|expanded|collapsed))*\])?",
-                line,
-            )
+            " " * n.indent + f'{n.ref} {n.role} "{n.name}"' + (" [selected]" if n.selected else "")
+            for n in parse(text)
+            if n.role in {"row", "item", "cell", "tab", "button", "text"}
+            and n.name in labels
+            and n.value is None
         )
     return text[:9600]
 
 
 def ready(call, item):
-    until = time.monotonic() + 9
+    until = time.monotonic() + 25
     errors = item["waiting"] = []
     while True:
         try:
@@ -84,7 +86,7 @@ def attempt(desktop, bundle, task, result):
 def main():
     desktop = Desktop()
     bundles = targets(desktop)
-    cases = json.loads((HERE / "newtasks.json").read_text())
+    cases = json.loads((HERE / "cases.json").read_text())
     trials = [
         {"app": p.stem, "completed": False, "events": [], "blocked": "not attempted"} for p in bundles
     ]

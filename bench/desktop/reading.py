@@ -1,6 +1,6 @@
 """Parse only the live Hush outline. All commands are built from validated refs and quoted targets."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 import json
 
@@ -29,7 +29,7 @@ LINE = re.compile(
 HEADER = re.compile(r'^# (.+?) · window "([^"]*)" \d+x\d+', re.M)
 
 
-def parse(screen):
+def raw_nodes(screen):
     for line in screen.splitlines():
         m = LINE.fullmatch(line)
         if not m:
@@ -43,6 +43,34 @@ def parse(screen):
             value if value is not None else plain,
             frozenset(flags.split(", ")) if flags else frozenset(),
         )
+
+
+def parse(screen):
+    """Use unambiguous relationships. Never merge siblings with matching values."""
+    nodes = list(raw_nodes(screen))
+    children = {}
+    path = []
+    for n in nodes:
+        while path and path[-1].indent >= n.indent:
+            path.pop()
+        if path:
+            children.setdefault(path[-1].ref, []).append(n)
+        path.append(n)
+    for n in nodes:
+        parts = children.get(n.ref, [])
+        if n.role == "row" and not n.name:
+            labels = [
+                (part.name or part.value)
+                for part in parts
+                if part.role in {"text", "field", "cell"} and (part.name or part.value)
+            ]
+            if len(labels) == 1:
+                n = replace(n, name=labels[0])
+        if n.role == "popup" and len(parts) == 1:
+            child = parts[0]
+            if child.role == "popup" and not child.name and n.value == child.value and n.enabled:
+                continue
+        yield n
 
 
 def title(screen):

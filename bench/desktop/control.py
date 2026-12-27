@@ -57,6 +57,17 @@ class Control:
             raise Blocked("menu action unavailable")
         self.act(f"menu {menu} > {name}")
 
+    def new_button(self):
+        candidates = [
+            n
+            for n in self.nodes
+            if n.role == "button"
+            and re.fullmatch(
+                r"(?:Create (?:a )?)?New(?: Project| Document| Trace)?(?:…|\.\.\.)?", n.name
+            )
+        ]
+        return candidates[0] if len(candidates) == 1 and candidates[0].enabled else None
+
     def enter(self):
         # The only permitted navigation here is to a chooser or an untitled draft.
         # Opening or saving a file and dismissing consent are outside the task.
@@ -74,7 +85,7 @@ class Control:
             else:
                 self.act("click " + cancel.ref, refresh=False)
                 self.act("menu File > New")
-        elif new := self.button("New", "New Project", "Create a New Project…", "New Document"):
+        elif new := self.new_button():
             self.act("click " + new.ref)
         elif any(n.role == "dialog" for n in self.nodes) and (
             "What’s New" in self.screen or "What's New" in self.screen
@@ -108,15 +119,21 @@ class Control:
             if popup.value != value:
                 raise Blocked("unverified popup change")
 
+    def current(self, target):
+        group = [n for n in self.nodes if n.role == target.role and n.indent == target.indent]
+        selected = [n.name for n in group if n.selected]
+        if not selected and target.role == "button":
+            # A chooser may show the active item's name only on its preview image.
+            names = {n.name for n in group if n.name}
+            selected = [n.name for n in self.nodes if n.role == "image" and n.name in names]
+        if len(selected) != 1 or not selected[0]:
+            raise Blocked("no unique initial selection")
+        return selected[0]
+
     def visit(self, labels, count):
         roles = {"row", "item", "cell", "radio", "tab", "button"}
         first = self.one(roles, labels[0])
-        selected = [
-            n for n in self.nodes if n.selected and n.role == first.role and n.indent == first.indent
-        ]
-        if len(selected) != 1 or not selected[0].name:
-            raise Blocked("no unique initial selection")
-        prior = selected[0].name
+        prior = self.current(first)
         visits = [v for v in labels if v != prior][:count]
         if len(set(visits)) != count:
             raise Blocked("not enough distinct choices")
@@ -127,7 +144,10 @@ class Control:
                 raise Blocked("no distinct transition")
             verb = "select" if node.role == "row" else "click"
             self.act(verb + " " + node.ref)
-            if not self.one({first.role}, name).selected or self.one({first.role}, prev).selected:
+            if (
+                self.current(self.one({first.role}, name)) != name
+                or self.one({first.role}, prev).selected
+            ):
                 raise Blocked("selection not verified")
             prev = name
 
