@@ -80,6 +80,12 @@ pub(crate) fn command<P: Platform>(
         }
         "view" => {
             let app = flags.app()?;
+            let json = flags.switch("--json");
+            let path = match flags.value("--out") {
+                Some(path) => path,
+                None if json => return Err("view --json needs --out FILE".into()),
+                None => DEFAULT_VIEW,
+            };
             let width = flags
                 .value("--width")
                 .and_then(|w| w.parse().ok())
@@ -87,7 +93,9 @@ pub(crate) fn command<P: Platform>(
             let xray = engine
                 .xray(&app, flags.value("--window"), width)
                 .map_err(|e| e.to_string())?;
-            let path = flags.value("--out").unwrap_or(DEFAULT_VIEW);
+            if json {
+                return crate::view::write_json(&xray, path);
+            }
             std::fs::write(path, xray.html()).map_err(|e| format!("couldn't write {path}: {e}"))?;
             Ok(format!(
                 "{path} · {} elements · open it to see what an agent sees in \"{}\"\n",
@@ -180,8 +188,7 @@ const DEFAULT_OUT: &str = "hush-see.jpg";
 const DEFAULT_VIEW: &str = "hush-view.html";
 
 /// The arguments with an output path made absolute against `cwd`, for a
-/// daemon whose working directory is not the caller's: `see`'s (with a
-/// default), and `record --stop`'s when given.
+/// daemon whose working directory is not the caller's.
 pub(crate) fn with_absolute_out(args: &[String], cwd: &Path) -> Vec<String> {
     let mut args = args.to_vec();
     if args.first().map(String::as_str) == Some("run") {
@@ -220,28 +227,21 @@ pub(crate) fn with_absolute_out(args: &[String], cwd: &Path) -> Vec<String> {
         }
         return args;
     }
-    if args.first().map(String::as_str) == Some("record") {
-        if let Some(at) = args.iter().position(|a| a == "--out")
-            && at + 1 < args.len()
-        {
-            args[at + 1] = cwd.join(&args[at + 1]).to_string_lossy().into_owned();
-        }
-        return args;
-    }
     let default = match args.first().map(String::as_str) {
-        Some("see") => DEFAULT_OUT,
-        Some("view") => DEFAULT_VIEW,
+        Some("see") => Some(DEFAULT_OUT),
+        Some("record") => None,
+        Some("view") => (!Flags::parse(&args[1..]).switch("--json")).then_some(DEFAULT_VIEW),
         _ => return args,
     };
-    match args.iter().position(|a| a == "--out") {
-        Some(at) if at + 1 < args.len() => {
+    match (args.iter().position(|a| a == "--out"), default) {
+        (Some(at), _) if at + 1 < args.len() => {
             args[at + 1] = cwd.join(&args[at + 1]).to_string_lossy().into_owned();
         }
-        Some(_) => {}
-        None => {
+        (None, Some(default)) => {
             args.push("--out".into());
             args.push(cwd.join(default).to_string_lossy().into_owned());
         }
+        _ => {}
     }
     args
 }
@@ -395,6 +395,21 @@ mod tests {
         assert_eq!(
             with_absolute_out(&strings(&["act", "Notes", "--out"]), cwd),
             strings(&["act", "Notes", "--out"])
+        );
+    }
+
+    #[test]
+    fn json_view_keeps_the_callers_path_and_never_defaults_to_html() {
+        let cwd = Path::new("/work");
+        let args = strings(&["view", "--json", "Notes"]);
+        assert_eq!(with_absolute_out(&args, cwd), args);
+        assert_eq!(Flags::parse(&args[1..]).app().unwrap(), "Notes");
+        assert_eq!(
+            with_absolute_out(
+                &strings(&["view", "Notes", "--json", "--out", "a.json"]),
+                cwd
+            ),
+            strings(&["view", "Notes", "--json", "--out", "/work/a.json"])
         );
     }
 

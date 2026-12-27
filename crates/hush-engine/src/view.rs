@@ -1,6 +1,6 @@
 //! What an agent sees in a window, for a person: the screenshot, and each
-//! element of the outline with its ref, its line and where it is. The front
-//! end draws it (`hush view`); nothing here is shown to a model.
+//! element of the outline with its ref, its line and where it is. The CLI
+//! can save the same observation for people or local tools.
 
 use hush_core::{Image, Platform, Rect, Ref, Result};
 
@@ -69,6 +69,11 @@ impl<P: Platform> Engine<P> {
 }
 
 impl XRay {
+    /// The original capture, encoded for an HTML page or a JSON snapshot.
+    pub fn jpeg_base64(&self) -> String {
+        base64(&self.picture.jpeg)
+    }
+
     /// One self-contained page: the screenshot with each element boxed and
     /// labelled with its ref, and the outline beside it, linked on hover.
     pub fn html(&self) -> String {
@@ -112,7 +117,7 @@ impl XRay {
             app = escape(&self.app),
             title = escape(&self.title),
             count = self.marks.len(),
-            image = base64(&self.picture.jpeg),
+            image = self.jpeg_base64(),
         )
     }
 }
