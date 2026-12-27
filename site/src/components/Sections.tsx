@@ -65,9 +65,9 @@ export function Hero() {
         {/* Sizes and gaps follow the Rex page's hero: a 64 px icon, a display headline, large buttons. */}
         <motion.div variants={rise} id="hero-mark" className="mb-9 w-fit max-sm:mb-7"><AppIcon size={64} track /></motion.div>
         <motion.h1 variants={rise} className="text-display">
-          Meet Hush. <span className="block text-mute">Your agents work in the background.</span>
+          Your cursor. <span className="block text-mute">Their clicks.</span>
         </motion.h1>
-        <motion.p variants={rise} className="mt-5 max-w-[31em] text-body text-pretty">Let Codex update a spreadsheet while Claude checks your calendar. Keep using your cursor and keyboard.</motion.p>
+        <motion.p variants={rise} className="mt-5 max-w-[31em] text-body text-pretty">Hush lets Codex and Claude use your apps in the background.</motion.p>
         <motion.div variants={rise} className="mt-7 flex flex-wrap gap-2.5">
           <ButtonLink href="#install">Install</ButtonLink>
           <ButtonLink href={REPO} variant="soft"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
