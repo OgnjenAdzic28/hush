@@ -200,7 +200,7 @@ fn a_view_can_rename_its_window_only_if_the_same_selector_is_now_selected() {
         let mut engine = Engine::new(Fake::new());
         {
             let mut world = engine.platform().world.borrow_mut();
-            world.view_selector = true;
+            world.view_selector = Some(Role::Tab);
             world.replace_selector = replace;
         }
         let result = plan(&mut engine, &[r#"select tab "Overview""#]);
@@ -210,4 +210,53 @@ fn a_view_can_rename_its_window_only_if_the_same_selector_is_now_selected() {
         }
         assert_eq!(engine.platform().world.borrow().received, [7]);
     }
+}
+
+#[test]
+fn a_checked_row_still_needs_selection_and_selected_state_before_advancing() {
+    let select = r#"select row "Overview""#;
+    for ignored in [false, true] {
+        let mut engine = Engine::new(Fake::new());
+        {
+            let mut world = engine.platform().world.borrow_mut();
+            world.view_selector = Some(Role::Row);
+            world.ignores_set = ignored;
+        }
+        let result = plan(&mut engine, &[select, select]);
+        let world = engine.platform().world.borrow();
+        assert_eq!(world.ops, ["Select(Save)"]);
+        if ignored {
+            assert!(result.unwrap_err().to_string().contains("expected state"));
+        } else {
+            assert!(
+                result
+                    .unwrap()
+                    .starts_with("# 2/2 steps verified · 1 already")
+            );
+        }
+    }
+}
+
+#[test]
+fn row_selection_respects_confirmation_and_window_identity() {
+    let select = r#"select row "Overview""#;
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().view_selector = Some(Role::Row);
+    engine.set_limits(hush_core::Limits::parse("confirm Editor: overview").unwrap());
+    assert!(
+        plan(&mut engine, &[select])
+            .unwrap_err()
+            .to_string()
+            .contains("asked before")
+    );
+    assert!(engine.platform().world.borrow().ops.is_empty());
+    engine.set_limits(hush_core::Limits::default());
+    engine.platform().world.borrow_mut().replace_selector = true;
+    assert!(
+        plan(&mut engine, &[select, select])
+            .unwrap_err()
+            .to_string()
+            .contains("view selector changed")
+    );
+    assert_eq!(engine.platform().world.borrow().ops, ["Select(Save)"]);
 }
