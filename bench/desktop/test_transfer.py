@@ -61,3 +61,15 @@ class TransferChecks(unittest.TestCase):
         self.run_case(task, [before, after, before])
         with self.assertRaises(Blocked):
             self.run_case(task, [before, before])
+
+    def test_only_hide_a_view_shown_by_this_attempt(self):
+        task = {"kind": "windows", "views": ["Grid", "Canvas"]}
+        home = '# Utility · window "Canvas" 800x600'
+        view = '# Utility · window "Grid" 800x600'
+        close = "Window: Hide Grid · Canvas"
+        states = [home, "Window: Show Grid · Canvas", view, close, home]
+        self.assertEqual(
+            self.run_case(task, states), ["menu Window > Show Grid", "menu Window > Hide Grid"]
+        )
+        states[1] = "Window: Grid · Canvas"
+        self.assertEqual(self.run_case(task, states), ["menu Window > Grid", "menu Window > Canvas"])

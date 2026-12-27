@@ -6,24 +6,64 @@ from guest import Blocked
 from reading import title, quoted, parse
 
 
+def signature(state, task):
+    kind = task["kind"]
+    heading = title(state.screen)
+    if heading is None:
+        raise Blocked("missing window")
+    if kind == "visit":
+        anchor = state.one({"row", "cell", "item", "tab", "button", "radio"}, task["choices"][0])
+        return heading, anchor.role, state.current(anchor)
+    if kind == "choice":
+        selected = [
+            n.value
+            for n in state.nodes
+            if n.role == "popup" and n.enabled and n.value in task["options"]
+        ]
+        if len(selected) != 1:
+            raise Blocked("ambiguous choice")
+        return heading, selected[0]
+    if kind != "filter":
+        raise Blocked("not reversible")
+    if any(n.role == "search" for n in state.nodes):
+        if state.one({"search"}).value != "":
+            raise Blocked("active query")
+        category = None
+    else:
+        roots = [
+            n.name
+            for n in state.nodes
+            if n.role in {"button", "tab", "radio"} and n.selected and n.name.startswith("All ")
+        ]
+        if len(roots) != 1:
+            raise Blocked("invalid filter root")
+        category = task["target"] + " " + roots[0][4:]
+    return heading, category, tuple(state.results(task["target"], category))
+
+
 def pairs(call, task, scrub, result, runs=6):
     task = {k: v for k, v in task.items() if k != "entry"}
-    if task["kind"] not in {"filter", "visit", "choice"}:
-        raise ValueError("can only repeat reversible operations")
+    starting = None
     for i in range(runs):
-        for mode in ("native", "ordinary") if i % 2 else ("ordinary", "native"):
+        for mode in ("fused", "ordinary") if i % 2 else ("ordinary", "fused"):
             events = []
             record = dict(pair=i + 1, variant=mode, completed=False, events=events)
             result.append(record)
-
-            def invoke(verb, *args, mode=mode):
-                if mode == "native" and verb == "observe":
-                    return call(verb, *args, "--native")
-                return call(verb, *args)
-
             timer = monotonic()
             try:
-                Control(invoke, scrub, events).execute(task)
+                state = Control(call, scrub, events)
+                state.look()
+                before = signature(state, task)
+                if starting is None:
+                    starting = before
+                if starting != before:
+                    raise Blocked("start changed")
+                state.reuse = mode == "fused"
+                state.perform(task)
+                if state.reuse:
+                    state.look()
+                if signature(state, task) != starting:
+                    raise Blocked("restoration changed")
                 record["completed"] = True
             except Blocked as exc:
                 record["blocked"] = str(exc)

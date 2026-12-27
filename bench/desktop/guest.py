@@ -145,7 +145,14 @@ class Desktop:
                     self.process_state["last"] = state.stdout.split()
                     raise
 
-            yield call
+            try:
+                yield call
+            except Blocked:
+                if "last" in self.process_state and processes(binary) == {pid} and marked(pid, token):
+                    from probe import waiting
+
+                    self.process_state["wait"] = waiting(pid, self.root)
+                raise
         finally:
             pids = processes(binary)
             if pids:

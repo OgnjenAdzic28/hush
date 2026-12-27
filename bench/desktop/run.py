@@ -57,6 +57,7 @@ def safe_read(name, text):
 
 def ready(call, item):
     until = time.monotonic() + 25
+    busy_deadline = until + 60
     errors = item["waiting"] = []
     while True:
         try:
@@ -67,7 +68,11 @@ def ready(call, item):
         except Blocked as exc:
             if not errors or errors[-1] != str(exc):
                 errors.append(str(exc))
-            if time.monotonic() > until or "needs Accessibility" in str(exc):
+            state = item.get("process", {}).get("last", [])
+            busy = len(state) > 1 and state[0].startswith(("S", "R")) and float(state[1]) >= 5
+            if time.monotonic() > (busy_deadline if busy else until) or "needs Accessibility" in str(
+                exc
+            ):
                 raise
 
 
@@ -77,7 +82,15 @@ def attempt(desktop, bundle, task, result):
         result["launch_ms"] = round((time.monotonic() - start) * 1000)
         result["new_window"] = desktop.started
         result["process"] = desktop.process_state
-        result["initial"] = safe_read(bundle.stem, ready(call, result))
+        try:
+            result["initial"] = safe_read(bundle.stem, ready(call, result))
+        except Blocked:
+            if bundle.stem not in ("System Information", "Audio MIDI Setup"):
+                try:
+                    result["menus"] = safe_read(bundle.stem, call("observe", "--menus"))
+                except Blocked:
+                    pass
+            raise
         result["ready_ms"] = round((time.monotonic() - start) * 1000)
         actor = Transfer(call, lambda txt: safe_read(bundle.stem, txt), result["events"])
         desktop.times.clear()
@@ -88,7 +101,31 @@ def attempt(desktop, bundle, task, result):
         finally:
             result["wall_ms"] = round((time.monotonic() - hot) * 1000, 2)
             result["calls"] = desktop.times.copy()
-            if not result["completed"] and bundle.stem != "System Information":
+            if not result["completed"] and bundle.stem not in (
+                "System Information",
+                "Audio MIDI Setup",
+            ):
+                if "a newer window in front, a window with no title" in result["initial"]:
+                    try:
+                        modal = call("observe", "--window", "", "--full")
+                        result["modal_buttons"] = [
+                            n.name
+                            for n in parse(modal)
+                            if n.role == "button"
+                            and n.name
+                            in {
+                                "Cancel",
+                                "Open",
+                                "Allow",
+                                "OK",
+                                "Don't Allow",
+                                "Check Automatically",
+                                "Don’t Check",
+                                "Continue",
+                            }
+                        ]
+                    except Blocked:
+                        pass
                 try:
                     result["menus"] = safe_read(bundle.stem, call("observe", "--menus"))
                 except Blocked:
@@ -100,8 +137,8 @@ def attempt(desktop, bundle, task, result):
                 return safe_read(bundle.stem, text)
 
             try:
-                pairs(call, task, scrub, result.setdefault("reads", []))
-                if not result["reads"][-1]["completed"]:
+                pairs(call, task, scrub, result.setdefault("fused", []))
+                if not result["fused"][-1]["completed"]:
                     return
                 if task["kind"] == "visit" and any(
                     n.role == "row" and n.name == task["choices"][0] for n in actor.nodes

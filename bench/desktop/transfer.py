@@ -112,12 +112,23 @@ class Transfer(Agent):
     def windows(self, views):
         if title(self.screen) != views[-1]:
             raise Blocked("initial window mismatch")
+        opened = None
         for window in views:
-            labels = [
-                item
-                for menu, item in menus(self.do("observe", "--menus"))
-                if menu == "Window" and item in {window, "Show " + window}
+            available = [
+                item for menu, item in menus(self.do("observe", "--menus")) if menu == "Window"
             ]
+            hide = "Hide " + opened if opened else None
+            if (
+                opened
+                and title(self.screen) == opened
+                and window == views[-1]
+                and available.count(hide) == 1
+                and window in available
+            ):
+                labels = [hide]
+            else:
+                labels = [item for item in available if item in {window, "Show " + window}]
+            opened = window if labels == ["Show " + window] else None
             if len(labels) != 1:
                 raise Blocked("no unique view command")
             self.act("menu Window > " + labels[0])

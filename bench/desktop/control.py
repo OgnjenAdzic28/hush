@@ -11,6 +11,7 @@ class Control:
         self.call, self.scrub, self.events = call, scrub, events
         self.screen = ""
         self.nodes = []
+        self.reuse = False
 
     def do(self, verb, *args):
         if len(self.events) >= 36:
@@ -33,7 +34,10 @@ class Control:
         return text
 
     def look(self):
-        self.screen = self.do("observe", "--full")
+        return self.load(self.do("observe", "--full"))
+
+    def load(self, text):
+        self.screen = text
         self.nodes = list(parse(self.screen))
         if re.search(
             r"\b(?:consent|allow access|terms and conditions|license agreement|send diagnostics|permissions?|sign in|privacy policy|check for updates automatically)\b",
@@ -50,7 +54,13 @@ class Control:
         if not re.search(r"^# 1/1 steps\b", result, re.M) or "# stopped at step" in result:
             raise Blocked("step refused or unverified")
         if refresh:
-            self.look()
+            if self.reuse:
+                current = result.split("# Previous views", 1)[0]
+                if title(current) is None:
+                    raise Blocked("missing full receipt")
+                self.load(current)
+            else:
+                self.look()
 
     def button(self, *names):
         found = [n for n in self.nodes if n.role == "button" and n.name in names]
@@ -273,6 +283,9 @@ class Control:
 
     def execute(self, task):
         self.look()
+        self.perform(task)
+
+    def perform(self, task):
         if task.get("entry") == "new":
             self.enter()
         if task["kind"] == "filter":
