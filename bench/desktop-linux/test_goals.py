@@ -48,3 +48,27 @@ class Outcomes(unittest.TestCase):
         self.drive(["visit_restore", "B", "C"], map(view, "ABCA"))
         with self.assertRaisesRegex(Blocked, "not verified"):
             self.drive(["visit_restore", "B", "C"], map(view, "ABCC"))
+
+    def test_two_distinct_results_needed_for_a_drawn_display(self):
+        controls = "\n".join(f'b{i} button "{symbol}"' for i, symbol in enumerate("123+*="))
+        task = ["math", "2", "+", "3", "5", "*", "2", "10"]
+
+        def check(pictures):
+            shots = iter(pictures)
+            solve(lambda verb, *a: next(shots) if verb == "see" else controls, task)
+
+        check(["0", "5.", "10"])
+        for repeated in [["0", "5", "5"], ["5", "5", "10"], ["0", "3 + 2 = 5", "10"]]:
+            with self.assertRaises(Blocked):
+                check(repeated)
+
+    def test_read_back_both_cells_by_address(self):
+        def view(addr, v):
+            return f't1 field = "{addr}"\ne1 group "Formula"\nt2 field = "{v}"'
+
+        task = ["sheet", "A4", "3", "B4", "6"]
+        stages = [view("A4", ""), view("B4", ""), view("A4", "3"), view("B4", "6")]
+        self.drive(task, stages)
+        for last in [view("A4", "6"), view("B4", "3")]:
+            with self.assertRaises(Blocked):
+                self.drive(task, [*stages[:3], last])

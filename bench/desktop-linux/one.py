@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 from time import monotonic
 
 from goals import solve, Blocked
@@ -13,6 +14,16 @@ from goals import solve, Blocked
 
 def run(*args):
     return subprocess.run(args, capture_output=True, text=True, timeout=20)
+
+
+def recognize(app):
+    # Read only a fresh Hush capture of the app. Never export pictures from this guest.
+    with tempfile.TemporaryDirectory() as tmp:
+        frame = Path(tmp) / "window.jpg"
+        capture = run("hush", "see", app, "--width", "1920", "--out", frame)
+        if capture.returncode:
+            return capture
+        return run("tesseract", frame, "stdout", "--psm", "11")
 
 
 def desktop_name(package):
@@ -40,10 +51,10 @@ def trial(package, task, data):
     events = data["events"] = []
 
     def call(verb, *args):
-        if len(events) >= 40 or verb not in {"observe", "act", "plan"}:
+        if len(events) >= 40 or verb not in {"observe", "act", "plan", "see"}:
             raise Blocked("call limit")
         start = monotonic()
-        reply = run("hush", verb, app, *args)
+        reply = recognize(app) if verb == "see" else run("hush", verb, app, *args)
         elapsed = round(1000 * (monotonic() - start), 2)
         text = reply.stdout if not reply.returncode else reply.stderr
         events.append(dict(verb=verb, args=args, ms=elapsed, reply=text[:16000], code=reply.returncode))
@@ -60,6 +71,7 @@ def trial(package, task, data):
     view = call("observe", "--full")
     while not re.search(r"^ *[a-z]\d+ ", view, re.M):
         if monotonic() - started > 12:
+            data["apps"] = run("hush", "apps").stdout[:512]
             raise Blocked("no controls")
         view = call("observe", "--full")
     data["launch_ms"] = round(1000 * (monotonic() - started), 2)
