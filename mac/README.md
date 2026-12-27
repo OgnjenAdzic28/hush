@@ -47,7 +47,7 @@ Run the installer on each Mac because the app uses local paths.
 
 ## Build from source
 
-Run `mac/build` from a checkout on macOS 15 or later with a macOS 26 or newer SDK, Rust and
+Run `mac/build` from a checkout on macOS 15 or later with Xcode 26 or newer, Rust and
 uv. It downloads the English speech model, sets up a Python environment in
 Application Support and builds a local ad hoc signed app in target. Give
 the script an unused absolute output path to keep the app elsewhere.

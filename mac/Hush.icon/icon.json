@@ -1,0 +1,120 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.78824,1.00000,0.97647,1.00000",
+          "extended-srgb:0.39216,0.25098,0.99216,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.04314,0.04314,0.14510,1.00000",
+          "extended-srgb:0.40392,0.27059,1.00000,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Eyes",
+      "layers": [
+        {
+          "image-name": "Eyes.svg",
+          "name": "Eyes",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+                  "extended-srgb:1.00000,0.97255,1.00000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.00000,0.00000,0.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.14
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Cursor",
+      "layers": [
+        {
+          "name": "Reflections",
+          "image-name": "Iris.png",
+          "glass": false,
+          "opacity": 1
+        },
+        {
+          "image-name": "Pointer.svg",
+          "name": "Pointer",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:0.01569,0.00784,0.04706,1.00000",
+                  "extended-srgb:0.06275,0.01961,0.12941,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:0.01569,0.00784,0.04706,1.00000",
+                  "extended-srgb:0.06275,0.01961,0.12941,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.95686,0.95686,0.95686,1.00000"
+              }
+            }
+          ],
+          "opacity": 1
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.84
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
