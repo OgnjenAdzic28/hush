@@ -36,8 +36,10 @@ usage:
                                             open an app in the background (APP: name,
                                             bundle id or absolute .app path); if it takes
                                             the user's focus, Hush gives it back
-  hush observe APP [--window W] [--focus REF] [--full] [--menus]
-  hush act APP [--window W] [--full] STEP...  return changes or the full final outline
+  hush observe APP [--window W] [--focus REF] [--full] [--menus | --native]
+  hush act APP [--window W] [--full] [--native] STEP...
+                                            --native uses a running app, no pixel labels,
+                                            one named button or checkbox click or set-exact
   hush plan APP --window W STEP...          verify each named step on one exact window
   hush timeline APP [--window W] EVENT...   events on a schedule; - reads them from stdin
   hush script APP SOURCE [--js]
@@ -128,7 +130,7 @@ fn main() -> ExitCode {
         // Before any thread starts, so every thread inherits the mask.
         signals::clean_up_on_exit(args[0] == "daemon");
     }
-    let args = match cli::with_stdin_events(&args, io::stdin()) {
+    let args = match cli::prepare(&args, io::stdin()) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("hush: {message}");
