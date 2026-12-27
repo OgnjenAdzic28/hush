@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cubicBezier, motion, useInView, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
-import { VoiceIndicator } from './VoiceIndicator'
+import { VoiceIndicator, voiceGlass } from './VoiceIndicator'
 import { ARROW } from './desk/kit'
 import { easeOut as curve } from './ui'
 
@@ -234,14 +234,20 @@ function Overlay({ clock, turn, scene, finished, reduce }: {
   const transition = (time: number) => smooth((clock.get() - time) / 0.3)
   const resting = useTransform(() => transition(mailDone) - transition(resume))
   const working = useTransform(() => transition(firstTask) - resting.get() - transition(notesDone))
-  const light = useTransform(() => transition(0) - transition(mailDone) + transition(scenes[3].start) - transition(notesDone))
-  const blink = useTransform(() => Math.sin(transition(firstTask) * Math.PI) ** 6)
-  const opacity = useTransform(clock, [start, start + 0.15, end - 0.16, end], [0, 1, 1, 0])
+  const speech = useTransform(() => {
+    const age = clock.get() - start
+    return finished ? 0 : smooth(age / 0.16) - smooth((age - speechLength) / 0.22)
+  })
+  const blink = useTransform(() => Math.sin(transition(firstTask) * Math.PI) ** 4)
+  const opacity = useTransform(clock, [start, start + 0.28, end - 0.16, end], [0, 1, 1, 0], { ease: [easeOut, easeOut, smooth] })
+  const filter = useTransform(opacity, v => `blur(${1.25 * (1 - v)}cqw)`)
+  const scale = useTransform(opacity, [0, 1], [0.95, 1])
+  const y = useTransform(opacity, [0, 1], ['-1.75cqw', '0cqw'])
   return (
-    <div className="absolute inset-x-0 top-[2.4cqw]">
-      <VoiceIndicator turn={turn} light={light} working={working} resting={resting} blink={blink} />
-      <motion.div style={{ opacity: reduce ? 1 : opacity }}
-        className="mx-auto mt-[2.4cqw] flex w-fit max-w-[96%] flex-wrap justify-center rounded-[4cqw] bg-black px-[.7em] py-[.36em] text-[3.85cqw] leading-[1.18] tracking-[-.015em] text-white shadow-lg">
+    <div className="absolute inset-x-0 top-[5cqw]">
+      <VoiceIndicator turn={turn} speech={speech} working={working} resting={resting} blink={blink} />
+      <motion.div style={reduce ? {} : { opacity, scale, y, filter }}
+        className={`${voiceGlass} mx-auto mt-[2.5cqw] flex w-fit max-w-[94%] origin-top flex-wrap justify-center px-[4cqw] py-[2.8cqw] text-[3.85cqw] leading-[1.18] font-medium tracking-[-.015em]`}>
         {reduce || finished ? text : words.map((word, i) => (
           <Word key={`${scene}-${i}`} clock={clock} start={start + i * speechLength / words.length} word={i ? ' ' + word : word} />
         ))}
