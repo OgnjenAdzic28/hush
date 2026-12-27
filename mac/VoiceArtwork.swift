@@ -145,10 +145,15 @@ private struct Motion: View {
         .rotationEffect(.degrees(angle))
         .frame(width: 38, height: 38)
         .offset(x: -74)
-      Activity(phase: mix < 0.5 ? from : to, angle: angle, speech: speech)
-        .scaleEffect(from == to ? 1 : 1 - 0.25 * sin(mix * .pi))
-        .opacity(from == to ? 1 : abs(1 - 2 * mix))
-        .offset(x: 36)
+      ZStack {
+        if mix < 1 {
+          Activity(phase: from, angle: angle, speech: speech)
+            .scaleEffect(1 - 0.3 * mix).blur(radius: 2 * mix).opacity(1 - mix)
+        }
+        let reveal = VoiceReveal.ease(mix * mix)
+        Activity(phase: to, angle: angle, speech: speech)
+          .scaleEffect(0.7 + 0.3 * reveal).blur(radius: 2 * (1 - reveal)).opacity(reveal)
+      }.offset(x: 36)
     }
   }
 
@@ -163,21 +168,120 @@ private struct Motion: View {
   }
 }
 
+// Each signal has its own clock. A new audio event shouldn't finish an
+// incoming answer, restart a blink or interrupt the status label.
+struct VoiceChange<Value: Equatable> {
+  let from, to: Value
+  let start: TimeInterval
+
+  init(_ value: Value, after previous: Self?, at time: TimeInterval) {
+    if let previous, previous.to == value {
+      self = previous
+    } else {
+      from = previous?.to ?? value
+      to = value
+      start = time
+    }
+  }
+
+  func progress(at now: TimeInterval, duration: TimeInterval, delay: TimeInterval = 0) -> Double {
+    guard from != to else { return 1 }
+    return min(1, max(0, (now - start - delay) / duration))
+  }
+}
+
+// Reverse a partial swell from its current height, even on short syllables.
+struct VoiceLevel {
+  private let from, to: Double
+  private let start: TimeInterval
+
+  init(_ on: Bool, after previous: Self?, at time: TimeInterval) {
+    let target = on ? 1.0 : 0.0
+    if let previous, previous.to == target {
+      self = previous
+    } else {
+      from = previous?.value(at: time) ?? target
+      to = target
+      start = time
+    }
+  }
+
+  func value(at now: TimeInterval) -> Double {
+    let t = min(1, max(0, (now - start) / (to > from ? 0.16 : 0.22)))
+    return to + (from - to) * VoiceReveal.remaining(t)
+  }
+}
+
+struct VoiceSequence {
+  let phase, activity: VoiceChange<VoiceStatus.Phase>
+  let caption: VoiceChange<String>
+  let speech, warning: VoiceLevel
+  let start, detailsStart: TimeInterval
+  private let showsReview: Bool
+
+  init(_ status: VoiceStatus, after previous: Self? = nil, at time: TimeInterval) {
+    start = time
+    phase = VoiceChange(status.phase, after: previous?.phase, at: time)
+    activity = VoiceChange(status.speaking ? .listening : status.phase, after: previous?.activity, at: time)
+    speech = VoiceLevel(status.speaking, after: previous?.speech, at: time)
+    // The review window occupies the same space as replies and notices.
+    // Clear them on handoff and let the window finish leaving on return.
+    showsReview = status.showsReview
+    let prior = showsReview ? nil : previous
+    if prior?.showsReview == true {
+      detailsStart = time + VoiceReveal.exit
+    } else {
+      detailsStart = max(time, prior?.detailsStart ?? time)
+    }
+    warning = VoiceLevel(status.slowConnection, after: prior?.warning, at: detailsStart)
+    caption = VoiceChange(status.caption, after: prior?.caption, at: detailsStart)
+  }
+}
+
+// Blur the foreground only. Filtering Liquid Glass itself also blurs
+// the desktop behind it and interferes with native glass buttons.
+private extension EnvironmentValues {
+  @Entry var voiceBlur: Double = 0
+}
+
+// Match the native panel animation for content inside an already open panel.
+struct VoiceReveal: ViewModifier, Animatable {
+  static let entry = 0.28
+  static let exit = 0.16
+  var progress: Double
+  var animatableData: Double {
+    get { progress }
+    set { progress = newValue }
+  }
+
+  static func ease(_ t: Double) -> Double {
+    1 - (1 - t) * (1 - t) * (1 - t)
+  }
+
+  static func remaining(_ t: Double) -> Double {
+    1 - t * t * (3 - 2 * t)
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .scaleEffect(0.95 + 0.05 * progress, anchor: .top)
+      .environment(\.voiceBlur, 5 * (1 - progress))
+      // Fade the glass and its shadow together while keeping the desktop
+      // available for sampling. A compositing group changes the glass tint.
+      .mask { Rectangle().padding(-24).opacity(progress) }
+  }
+}
+
 struct VoiceArtwork: View {
-  let from: VoiceStatus
-  let to: VoiceStatus
-  let elapsed: TimeInterval
+  @Environment(\.voiceBlur) private var blur
+  let sequence: VoiceSequence
+  let now: TimeInterval
   var spin = VoiceSpin()
   static let size = CGSize(width: 509, height: 440)
   static let captionY: CGFloat = 92
   private static let pillY: CGFloat = 58
   // The artwork and its separate, nonactivating click target share a frame.
   static let stopFrame = CGRect(x: size.width / 2 + 60, y: pillY - 14, width: 28, height: 28)
-
-  private var mix: CGFloat {
-    let t = min(1, max(0, elapsed / 0.30))
-    return t * t * (3 - 2 * t)
-  }
 
   private func label(_ phase: VoiceStatus.Phase) -> some View {
     Text(phase.rawValue).font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -190,30 +294,34 @@ struct VoiceArtwork: View {
       .lineSpacing(4).multilineTextAlignment(.leading)
       .lineLimit(9).fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, 16).padding(.vertical, 12)
+      .blur(radius: max(blur, 5 * (1 - progress)))
       .modifier(VoiceGlass(shape: shape))
       .frame(maxWidth: 357)
-      .scaleEffect(0.94 + progress * 0.06, anchor: .top)
-      .opacity(progress)
+      .modifier(VoiceReveal(progress: progress))
+      .offset(y: -7 * (1 - progress))
   }
 
   private var capsule: some View {
-    let change = from.phase != to.phase
-    let speech = (from.speaking ? 1 - mix : 0) + (to.speaking ? mix : 0)
-    let resting = (from.phase == .paused ? 1 - mix : 0) + (to.phase == .paused ? mix : 0)
-    let blink = change && to.phase == .working ? pow(sin(mix * .pi), 6) : 0
+    let phase = sequence.phase
+    let t = phase.progress(at: now, duration: 0.24)
+    let out = phase.progress(at: now, duration: 0.14)
+    let incoming = phase.progress(at: now, duration: 0.23, delay: 0.05)
+    let rise = VoiceReveal.ease(incoming)
+    let speech = sequence.speech.value(at: now)
+    let resting = (phase.from == .paused ? 1 - t : 0) + (phase.to == .paused ? t : 0)
+    let blink = phase.to == .working && t < 1 ? pow(sin(t * .pi), 4) : 0
     return ZStack {
-      Motion(spin: spin, from: from.speaking ? .listening : from.phase,
-             to: to.speaking ? .listening : to.phase, mix: mix, speech: speech)
+      Motion(spin: spin, from: sequence.activity.from, to: sequence.activity.to,
+             mix: sequence.activity.progress(at: now, duration: 0.20), speech: speech)
       VoiceMark(openness: (1 - resting) * (1 - blink))
         .scaleEffect(1 + 0.04 * speech).offset(x: -74)
       ZStack(alignment: .leading) {
-        if change && mix < 1 {
-          label(from.phase).offset(y: -12 * mix).blur(radius: 3 * mix)
-            .opacity(max(0, 1 - mix * 1.6))
+        if out < 1 {
+          label(phase.from).offset(y: -9 * out).blur(radius: 3.5 * out)
+            .opacity(1 - out)
         }
-        let remaining = change ? 1 - mix : 0
-        label(to.phase).offset(y: 12 * remaining).blur(radius: 3 * remaining)
-          .opacity(max(0, 1 - remaining * 1.6))
+        label(phase.to).offset(y: 9 * (1 - rise)).blur(radius: 3.5 * (1 - rise))
+          .opacity(rise)
       }.frame(width: 66, height: 20, alignment: .leading).offset(x: -14)
       Circle().frame(width: Self.stopFrame.width, height: Self.stopFrame.height)
         .overlay {
@@ -224,32 +332,43 @@ struct VoiceArtwork: View {
         .offset(x: Self.stopFrame.midX - Self.size.width / 2)
     }
     .frame(width: 196, height: 48)
+    .blur(radius: blur)
     .modifier(VoiceGlass(shape: Capsule()))
   }
 
+  @ViewBuilder private var replies: some View {
+    let text = sequence.caption
+    let leaving = text.progress(at: now, duration: VoiceReveal.exit)
+    if !text.from.isEmpty && leaving < 1 {
+      reply(text.from, progress: VoiceReveal.remaining(leaving))
+    }
+    if !text.to.isEmpty {
+      let delay = text.from.isEmpty ? 0.045 : 0.095
+      let entry = text.progress(at: now, duration: VoiceReveal.entry, delay: delay)
+      reply(text.to, progress: VoiceReveal.ease(entry))
+    }
+  }
+
   var body: some View {
+    let warning = sequence.warning.value(at: now)
     Color.clear.frame(width: Self.size.width, height: Self.size.height)
       .overlay { capsule.position(x: Self.size.width / 2, y: Self.pillY) }
       .overlay(alignment: .top) {
-        if to.slowConnection {
+        if warning > 0 {
           HStack(spacing: 5) {
             Image(systemName: "wifi.exclamationmark").opacity(0.65)
             Text("Slow connection")
           }.font(.system(size: 11, weight: .semibold))
             .frame(width: 126, height: 27)
+            .blur(radius: max(blur, 5 * (1 - warning)))
             .modifier(VoiceGlass(shape: Capsule()))
-            .opacity(from.slowConnection ? 1 : mix).offset(y: Self.captionY)
+            .modifier(VoiceReveal(progress: warning))
+            .offset(y: Self.captionY)
         }
       }
       .overlay(alignment: .top) {
-        if !from.caption.isEmpty && from.caption != to.caption && mix < 1 && to.phase != .review {
-          reply(from.caption, progress: 1 - mix)
-            .offset(y: Self.captionY + (from.slowConnection ? 37 : 0) - 8 * mix)
-        }
-        if !to.caption.isEmpty {
-          let show = from.caption == to.caption ? 1 : mix
-          reply(to.caption, progress: show)
-            .offset(y: Self.captionY + (to.slowConnection ? 37 : 0) - 9 * (1 - show))
+        if now >= sequence.detailsStart {
+          replies.offset(y: Self.captionY + 37 * warning)
         }
       }
   }
@@ -257,6 +376,7 @@ struct VoiceArtwork: View {
 
 /// One proposed step under the pill, in full, with the two possible answers.
 struct ReviewCard: View {
+  @Environment(\.voiceBlur) private var blur
   @Environment(\.accessibilityReduceTransparency) private var opaque
   let job: Job
   let waiting: Int
@@ -281,8 +401,10 @@ struct ReviewCard: View {
         + (waiting > 0 ? " · \(waiting) more after this" : ""))
         .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
+        .blur(radius: blur)
       Text(job.note).font(.system(size: 16, weight: .medium)).lineSpacing(3)
         .fixedSize(horizontal: false, vertical: true)
+        .blur(radius: blur)
       HStack(spacing: 8) {
         Spacer()
         actions
