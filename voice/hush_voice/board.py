@@ -12,6 +12,7 @@ from .edits import edit_request
 from .wording import problem
 from .launch import Opening, launch
 from .liveplan import Draft, LivePlan, instruction
+from .plans import Plan
 from .streaming import LiveEdit, candidate
 
 NUMBER = dict(
@@ -44,6 +45,7 @@ class Job:
     steps: list = field(default_factory=list)
     proof: dict | None = None
     workflow: list | None = None
+    checked: Plan | None = None
     refresh: bool = True
     previous_question: str | None = None
     conversational: bool = False
@@ -349,6 +351,7 @@ class Board:
                         if job is self.early:
                             self.early = None
                     job.revision += 1
+                    job.checked = None
                     asked = job.note if job.state == "paused" else ""
                     job.pending, job.approved, job.confirmation = None, False, False
                     job.note = ""
