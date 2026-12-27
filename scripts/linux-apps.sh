@@ -5,7 +5,7 @@
 #
 #   xvfb-run -a dbus-run-session -- scripts/linux-apps.sh target/release/hush APP...
 #
-# APP is one of: calculator, gtk3, gtk4, writer, qt, firefox, chrome. Append
+# APP is one of: calculator, gtk3, gtk4, fonts, writer, qt, firefox, chrome. Append
 # split_bill correct_note transfer booking in an isolated CI run only. When an
 # app's outline looks wrong, these show what it reports and what Hush reads:
 # scripts/atspi-tree.py, scripts/atspi-raw.sh and the hush-linux `tree` example.
@@ -109,6 +109,16 @@ check_calculator() {
 }
 check_gtk3() { typed Mousepad 20 && pictured Mousepad gtk3; }
 check_gtk4() { typed "Text Editor" 20 && pictured "Text Editor" gtk4; }
+check_fonts() {
+  # A GTK search entry can filter the list even while reporting empty text.
+  opened Fonts 20 &&
+    h act Fonts 'click button "Search"' &&
+    shows Fonts 'field = ""' 10 &&
+    h act Fonts 'set field[1] "DejaVu"' &&
+    shows Fonts 'field = "DejaVu"' 10 &&
+    h act Fonts 'set field[1] ""' &&
+    shows Fonts 'field = ""' 10
+}
 check_writer() { typed "LibreOffice Writer" 60 && pictured "LibreOffice Writer" writer; }
 check_qt() { typed FeatherPad 20 && pictured FeatherPad qt; }
 # Loads a page and reads its text back.
