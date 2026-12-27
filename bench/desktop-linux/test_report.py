@@ -2,9 +2,11 @@ import json
 import os
 import subprocess
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from run import decode, main, run
+from run import collect, decode, main, run
 
 
 class Results(unittest.TestCase):
@@ -33,6 +35,17 @@ class Results(unittest.TestCase):
             record([*events[:-1], dict(events[-1], code=1)]),
         ):
             self.assertFalse(decode("p", text)["verified"])
+
+    def test_timeout_records_the_app_and_stops_before_the_next_desktop(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "results.json"
+            with patch("run.run", side_effect=subprocess.TimeoutExpired("docker", 120)) as start:
+                trials = collect(["editor", "calculator"], path)
+            start.assert_called_once_with("editor")
+            self.assertEqual(json.loads(path.read_text()), trials)
+            self.assertEqual(trials["editor"]["blocked"], "host timeout")
+            self.assertEqual(trials["calculator"]["blocked"], "not run")
+            self.assertFalse(any(v["verified"] for v in trials.values()))
 
     def test_host_refuses_before_starting_a_container(self):
         with patch.dict(os.environ, {}, clear=True), patch("run.subprocess.run") as start:

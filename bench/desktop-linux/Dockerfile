@@ -8,7 +8,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     $(for p in l3afpad ghostwriter notepadqq kcalc mate-calc mate-system-monitor lxappearance \
        kcharselect kolourpaint gnome-calendar retext scite feathernotes speedcrunch \
        deepin-calculator pencil2d mtpaint openshot-qt shotcut gedit geany formiko kalgebra \
-       gnome-system-monitor pavucontrol gimp mypaint calligrasheets kdenlive; do if apt-cache policy "$p" | grep -q '^  Candidate: [0-9]'; then echo "$p"; fi; done) \
+       gnome-system-monitor pavucontrol gimp mypaint calligrasheets kdenlive \
+       xpad cherrytree texmaker extcalc font-manager gnome-logs gpick gpaint lazpaint-gtk2 flowblade; do if apt-cache policy "$p" | grep -q '^  Candidate: [0-9]'; then echo "$p"; fi; done) \
     && rm -rf /var/lib/apt/lists/*
 COPY optional/ /tmp/optional/
 RUN if [ -f /tmp/optional/pinta.deb ]; then dpkg -i /tmp/optional/pinta.deb; fi

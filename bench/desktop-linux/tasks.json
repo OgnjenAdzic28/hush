@@ -38,5 +38,15 @@
   "gimp": ["visit", "Eraser", "Pencil"],
   "mypaint": ["visit", "Eraser", "Brush"],
   "calligrasheets": ["sheet", "A1", "18", "B1", "36"],
-  "kdenlive": ["track", "Video Track"]
+  "kdenlive": ["track", "Video Track"],
+  "xpad": ["draft", "Rowan 817", "Maple 964"],
+  "cherrytree": ["draft", "White hill", "Elm hill"],
+  "texmaker": ["draft", "Fog 803", "Rain 915"],
+  "extcalc": ["math", "16", "+", "43", "59", "*", "3", "177"],
+  "font-manager": ["search", "Sans"],
+  "gnome-logs": ["visit_restore", "Applications", "System"],
+  "gpick": ["visit_restore", "Scheme generation", "Layout preview"],
+  "gpaint": ["visit", "Eraser", "Pencil"],
+  "lazpaint-gtk2": ["visit", "Eraser", "Pen"],
+  "flowblade": ["track", "Video Track"]
 }
