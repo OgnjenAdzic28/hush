@@ -35,6 +35,12 @@ The MCP tool takes the same strings.
 | `click button "Preview" expect window "Preview"` | The same window takes the predicted new title. |
 
 Use one exact running app name, bundle ID or PID and the full title of its main window.
+When the title changes briefly during an action, Hush waits for the expected title
+on the original window. A plan made entirely of tab or radio selections may also
+follow a title change when the same native control stays selected on that window.
+A replacement with the same title requires a new observation
+before continuing in that session. A plan never follows a newly opened window.
+
 Names and values are literal. Escape double quotes and backslashes with a backslash.
 A field edit may end in `from "Old value"` to protect against overwriting another edit.
 A control already in the requested state needs no action. A button whose evidence is

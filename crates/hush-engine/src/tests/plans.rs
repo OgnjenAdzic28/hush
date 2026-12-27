@@ -128,3 +128,62 @@ fn a_later_action_cannot_silently_undo_an_earlier_edit() {
     assert!(error.contains("final check of step 1"), "{error}");
     assert_eq!(engine.platform().world.borrow().received, [7, 7]);
 }
+
+#[test]
+fn a_temporary_title_after_an_edit_never_repeats_the_input() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().busy_titles_after_edit = 2;
+    let report = plan(
+        &mut engine,
+        &[
+            r#"set field "Name" "Ada""#,
+            r#"click button "Save" expect sheet "Saved""#,
+        ],
+    )
+    .unwrap();
+    assert!(report.starts_with("# 2/2 steps verified"));
+    assert_eq!(engine.platform().world.borrow().received, [7, 7]);
+}
+
+#[test]
+fn a_new_call_must_observe_the_replacement_even_if_its_title_matches() {
+    let mut engine = Engine::new(Fake::new());
+    let edit = r#"set field "Name" "Ada""#;
+    plan(&mut engine, &[edit]).unwrap();
+    {
+        let mut world = engine.platform().world.borrow_mut();
+        world.closed = true;
+        world.reopens = true;
+        world.name.clear();
+    }
+    assert!(
+        plan(&mut engine, &[edit])
+            .unwrap_err()
+            .to_string()
+            .contains("observe again")
+    );
+    assert_eq!(engine.platform().world.borrow().received, [7]);
+    engine
+        .observe_native("Editor", ObserveOptions::default())
+        .unwrap();
+    plan(&mut engine, &[edit]).unwrap();
+    assert_eq!(engine.platform().world.borrow().received, [7, 9]);
+}
+
+#[test]
+fn a_view_can_rename_its_window_only_if_the_same_selector_is_now_selected() {
+    for replace in [false, true] {
+        let mut engine = Engine::new(Fake::new());
+        {
+            let mut world = engine.platform().world.borrow_mut();
+            world.view_selector = true;
+            world.replace_selector = replace;
+        }
+        let result = plan(&mut engine, &[r#"select tab "Overview""#]);
+        assert_eq!(result.is_ok(), !replace, "{result:?}");
+        if let Ok(view) = result {
+            assert!(view.contains(r#"window "Summary""#), "{view}");
+        }
+        assert_eq!(engine.platform().world.borrow().received, [7]);
+    }
+}
