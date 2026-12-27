@@ -1,0 +1,51 @@
+name: Disposable desktop
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/desktop.yml"
+      - "bench/desktop/**"
+
+permissions:
+  contents: read
+
+jobs:
+  proof-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s bench/desktop
+
+  mac:
+    if: github.event_name == 'workflow_dispatch'
+    needs: proof-tests
+    runs-on: macos-15-intel
+    concurrency:
+      group: hush-desktop-trials
+      cancel-in-progress: false
+    timeout-minutes: 24
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sw_vers
+          xcode-select -p
+          cargo build --locked --release -p hush
+          shasum -a 256 target/release/hush
+      - name: Run reversible tasks through Hush
+        run: python3 -u bench/desktop/run.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop
+          path: ${{ runner.temp }}/desktop.json
+          retention-days: 2
+          if-no-files-found: error
