@@ -108,6 +108,79 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         await self.settle(1)
         self.assertEqual(self.jobs[1].state, "done")
 
+    async def test_planner_can_use_the_full_result_but_done_still_reads_again(self):
+        from unittest.mock import AsyncMock
+
+        start = '# Notes · window "Draft" 600x400\nt1 field "Name" = "Bob"'
+        changed = start.replace("Bob", "Ada")
+        receipt = "# 1/1 steps · 0.06 s · settled in 34 ms\n" + changed
+        device = self.devices[1]
+        # Someone changed the name again while the planner was thinking.
+        device.call = AsyncMock(side_effect=[start, start, receipt, start, start])
+        self.plans = [
+            {"app": "Notes", "step": "set t1 Ada"},
+            {"app": "Notes", "done": "updated", "evidence": 't1 field "Name" = "Ada"'},
+        ]
+        self.send("Rename the draft")
+        await self.settle(1)
+        self.assertEqual(self.jobs[1].state, "review")
+        self.send("approve 1")
+        await self.settle(1)
+        self.assertEqual(self.jobs[1].state, "paused")
+        self.assertEqual(self.jobs[1].history[-2]["outline"], changed)
+        calls = device.call.await_args_list
+        self.assertEqual([c.args[0] for c in calls], ["observe", "observe", "act", "observe"])
+        self.assertTrue(calls[2].kwargs.get("full"))
+
+    async def test_new_window_after_reused_result_needs_review_again(self):
+        from unittest.mock import AsyncMock
+
+        start = '# Notes · window "Draft" 600x400\nt1 field "Name" = "Bob"'
+        changed = start.replace("Bob", "Ada")
+        receipt = "# 1/1 steps · 0.06 s · settled in 34 ms\n" + changed
+        device = self.devices[1]
+        device.call = AsyncMock(side_effect=[start, start, receipt, changed.replace("Draft", "New")])
+        self.plans = [
+            {"app": "Notes", "step": "set t1 Ada"},
+            {"app": "Notes", "step": "set t1 Bea"},
+        ]
+        self.send("Rename the draft twice")
+        await self.settle(1)
+        for _ in range(2):
+            self.assertEqual(self.jobs[1].state, "review")
+            self.send("approve 1")
+            await self.settle(1)
+        self.assertEqual(self.jobs[1].state, "review")
+        self.assertEqual(self.jobs[1].card[0], "New")
+        self.assertEqual([c.args[0] for c in device.call.await_args_list],
+                         ["observe", "observe", "act", "observe"])
+
+    async def test_unusable_action_results_get_an_independent_read(self):
+        from unittest.mock import AsyncMock
+
+        start = '# Notes · window "Draft" 600x400\nt1 field "Name" = "Bob"'
+        changed = start.replace("Bob", "Ada")
+        header = "# 1/1 steps · 0.06 s · settled in 34 ms\n"
+        for i, receipt in enumerate([
+            header + changed.replace("Draft", "Other"),
+            header + changed + '\n# Previous views (no longer active)\n' + start,
+            header.replace("settled in 34 ms", "still busy") + changed,
+            header + '# no visible change\n' + start,
+        ], 1):
+            device = self.devices[i]
+            device.call = AsyncMock(side_effect=[start, start, receipt, changed, changed])
+            self.plans = [
+                {"app": "Notes", "window": "Draft", "step": "set t1 Ada"},
+                {"app": "Notes", "window": "Draft", "done": "updated", "evidence": "Ada"},
+            ]
+            self.send("Rename the draft")
+            await self.settle(i)
+            self.send(f"approve {i}")
+            await self.settle(i)
+            self.assertEqual(self.jobs[i].state, "done")
+            self.assertEqual(self.jobs[i].history[-2]["outline"], changed)
+            self.assertEqual(device.call.await_count, 5)
+
     async def test_reject_tool_escalation(self):
         self.plans = [
             {"app": "Notes", "step": "confirm click b1"},
