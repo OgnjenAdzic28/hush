@@ -35,6 +35,30 @@ fn a_plan_reads_back_before_continuing_and_skips_satisfied_edits() {
 }
 
 #[test]
+fn a_field_beside_a_button_requires_the_right_value_and_never_presses_the_button() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().unnamed_field = true;
+    let step = r#"set field right-of button "Save" "Alice" from """#;
+    engine.platform().world.borrow_mut().secret_name = true;
+    assert!(plan(&mut engine, &[step]).is_err());
+    engine.platform().world.borrow_mut().secret_name = false;
+    assert!(
+        plan(
+            &mut engine,
+            &[r#"set field right-of button "Save" "Ada" from "old""#]
+        )
+        .is_err()
+    );
+    assert!(engine.platform().world.borrow().received.is_empty());
+    let report = plan(&mut engine, &[step]).unwrap();
+    assert!(report.contains("1/1 steps verified"), "{report}");
+    let world = engine.platform().world.borrow();
+    assert_eq!(world.name, "Alice");
+    assert!(!world.saved);
+    assert_eq!(world.received, [7]);
+}
+
+#[test]
 fn an_ignored_edit_does_not_run_the_following_click() {
     let mut engine = Engine::new(Fake::new());
     engine.platform().world.borrow_mut().ignores_set = true;

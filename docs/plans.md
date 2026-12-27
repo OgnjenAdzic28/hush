@@ -28,6 +28,7 @@ The MCP tool takes the same strings.
 | Step | What Hush checks |
 | --- | --- |
 | `set field "Name" "Ada"` | The exact value. A search control uses `search` instead of `field`. |
+| `set field right-of text "Project" "Demo" from ""` | An unnamed field beside that exact text. A `button` can also label a field. |
 | `set checkbox "Wrap" off` | The requested on or off state. Also works with `switch`. |
 | `select radio "List"` | The selected option. Also works with `tab`. |
 | `click button "Next" expect field "Page" = "2"` | The expected value appears after the press. |
@@ -43,6 +44,11 @@ before continuing in that session. A plan never follows a newly opened window.
 
 Names and values are literal. Escape double quotes and backslashes with a backslash.
 A field edit may end in `from "Old value"` to protect against overwriting another edit.
+If the field has no name, use `right-of` only when the field is directly beside
+the named text or button in the same group. Hush checks the native bounds on each
+read and refuses ambiguous or obstructed rows. The old value is required for these
+edits. Hush never presses the label button.
+
 A control already in the requested state needs no action. A button whose evidence is
 already present stops the plan. The plan cannot grant confirmation for protected actions.
 

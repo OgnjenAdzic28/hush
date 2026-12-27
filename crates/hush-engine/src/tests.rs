@@ -82,6 +82,8 @@ struct World {
     menu_reads: usize,
     /// The Name field is a password field.
     secret_name: bool,
+    /// Place the unnamed input on the same row as the Save button.
+    unnamed_field: bool,
     /// A message shown in the window, as static text.
     message: Option<String>,
     /// The captions the last recording stopped with.
@@ -325,8 +327,16 @@ impl Platform for Fake {
             (8, Some(second)) => second.clone(),
             _ => world.name.clone(),
         });
+        if world.unnamed_field {
+            name.name.clear();
+            name.actions = Actions::SET_VALUE;
+            name.frame.as_mut().unwrap().x = 118.0;
+        }
         nodes.push(name);
         let mut font = element(H::Font, Role::PopUp, "Font", Some(0));
+        if world.unnamed_field {
+            font.frame.as_mut().unwrap().y = 50.0;
+        }
         font.value = Some(world.font.into());
         let font_index = nodes.len();
         nodes.push(font);
