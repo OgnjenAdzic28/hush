@@ -1,4 +1,5 @@
 import unittest
+import unittest.mock
 from goals import solve, Blocked
 from paired import pairs, qualify
 
@@ -45,3 +46,36 @@ class Comparison(unittest.TestCase):
         solve(lambda verb, *a: next(screens) if verb == "observe" else "", ["track", "Track"])
         with self.assertRaises(Blocked):
             solve(lambda *a: initial + "\ne3 dialog", ["track", "Track"])
+
+    def test_calculator_pairs_must_begin_and_end_on_identical_values(self):
+        from paired import arithmetic
+
+        keys = "0123456789+*="
+        ui = (
+            'e1 window\n  e2 window "{}"\n'
+            + "\n".join(f'b{i} button "{s}"' for i, s in enumerate(keys))
+            + '\nb21 button "AC"'
+        )
+        task = ["math", "13", "+", "2", "15", "*", "2", "30"]
+        for fail in ["", "clear", "second"]:
+            self.value = "30"
+
+            def invoke(events, verb, *args):
+                events.append((verb, args))
+                if verb == "observe":
+                    return ui.format(self.value)
+                if args == ("click b21",):
+                    self.value = "3" if fail == "clear" else "0"
+                elif args[0].startswith("type "):
+                    self.assertEqual(args[-1], "key Return")
+                    self.assertEqual(args[0], 'type "13+2"' if self.value == "0" else 'type "*2"')
+                    self.value = "15" if self.value == "0" or fail == "second" else "30"
+                else:
+                    self.value = "15" if self.value == "0" else "30"
+                return ""
+
+            out = []
+            with unittest.mock.patch("goals.monotonic", side_effect=range(0, 999, 2)):
+                arithmetic(invoke, task, None, ("ui", [("window", "e1", "0")]), out)
+            self.assertEqual(len(out), {"": 12, "clear": 1, "second": 2}[fail])
+            self.assertEqual(out[-1]["completed"], not fail)

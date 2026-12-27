@@ -172,6 +172,87 @@ class Outcomes(unittest.TestCase):
         with self.assertRaises(Blocked):
             self.drive(["search", "Sky"], [start, found, later, later.replace("i2", "i9")])
 
+    def test_restore_the_first_row_when_the_grid_preserves_a_scroll_anchor(self):
+        start = 't1 search = ""\ne2 table\n  i1 cell "Oak"\n  i2 cell "Pine"'
+        found = 't1 search = "Sky"\ne2 table\n  i5 cell "Sky"'
+        partial = start.replace('i1 cell "Oak"', 'i9 cell "Nuts"')
+        self.drive(["search", "Sky"], [start, found, partial, partial, start, start])
+        self.assertEqual(self.commands[-2:], [("scroll e2 up 12",)] * 2)
+
+    def test_a_new_unsaved_note_must_be_blank(self):
+        before = 'b1 button "New Note"\nb2 button "Save" [disabled]\nb3 button "Undo" [disabled]'
+        self.drive(["draft", "An idea"], [before, 't1 textarea = ""', 't1 textarea = "An idea"'])
+        self.assertEqual(self.commands, [("click b1",), ('set t1 "An idea"',)])
+        with self.assertRaises(Blocked):
+            self.drive(["draft", "An idea"], [before, 't1 textarea = "private"'])
+        self.assertEqual(self.commands, [("click b1",)])
+
+    def test_named_tools_must_be_unambiguous_and_really_checked(self):
+        start = 'c1 checkbox "Draw Tool (D): Tip" = on\nc2 checkbox "Cut Tool: Tip" = off'
+        end = start.replace(" = on", " = off").replace('"Cut Tool: Tip" = off', '"Cut Tool: Tip" = on')
+        self.drive(["visit", "Cut", "Draw"], [start, end, start])
+        with self.assertRaises(Blocked):
+            self.drive(["visit", "Cut"], [start + '\nc3 checkbox "Cut" = off'])
+        self.assertFalse(self.commands)
+
+    def test_math_accepts_only_two_fresh_results_in_an_expression_editor(self):
+        ui = 't1 textarea = ""\ne2 text "Type an expression here"'
+        task = ["math", "4", "+", "3", "7", "*", "5", "35"]
+        for frames in [["", "7", "35"], ["", "4+3", "35"], ["", "7", "7"]]:
+            pictures = iter(frames)
+            actions = []
+
+            def call(verb, *args):
+                if verb == "act":
+                    actions.append(args)
+                return next(pictures) if verb == "see" else ui
+
+            if "7" in frames and frames[-1] == "35":
+                solve(call, task)
+                self.assertEqual(actions, [('type "4+3"', "key Return"), ('type "*5"', "key Return")])
+            else:
+                with self.assertRaises(Blocked):
+                    solve(call, task)
+
+    def test_search_closes_a_newly_opened_panel_and_recovers_prior_selection(self):
+        start = 'b1 button "Search"\ni1 row "People" [selected]'
+        opened = 'b1 button "Search" [checked]\nt1 field = ""\ne1 group "Search Results"'
+        for restored in [start, start.replace("People", "Places")]:
+            screens = iter([start, opened, opened.replace('""', '"rocket"'), opened, opened, restored])
+            frames = iter(["0.1", "0.96", "0.1"])
+            actions = []
+
+            def call(verb, *args):
+                if verb == "act":
+                    actions.append(args)
+                    return ""
+                return next(screens) if verb == "observe" else next(frames)
+
+            with patch("goals.monotonic", side_effect=range(0, 30, 2)):
+                if restored == start:
+                    solve(call, ["search", "rocket"])
+                else:
+                    with self.assertRaises(Blocked):
+                        solve(call, ["search", "rocket"])
+            self.assertEqual(actions[0], actions[-1])
+
+    def test_empty_timeline_requires_a_visible_new_track_and_undo(self):
+        start = '# Editor · window "Untitled"\ne1 window "Timeline"\ni1 row "<empty>"\nb1 button "Undo" [disabled]\nb2 button "Timeline Menu"'
+        menu = start + '\nm1 menuitem "Add Video Track"'
+        added = start.replace(" [disabled]", "") + '\ne2 text "V1"'
+        for restored in [start, added]:
+            frames = iter([start, menu, added, restored])
+
+            def call(verb, *args):
+                return next(frames) if verb == "observe" else ""
+
+            with patch("goals.monotonic", side_effect=range(0, 30, 2)):
+                if restored == start:
+                    solve(call, ["track", "Video Track"])
+                else:
+                    with self.assertRaises(Blocked):
+                        solve(call, ["track", "Video Track"])
+
     def test_a_changed_category_may_require_a_newly_enabled_back_control(self):
         start = 't1 search = ""\nt2 combo "Food"\nb1 button "Back" [disabled]\ni1 cell "Carrot"'
         found = 't1 search = "Tree"\nt2 combo "Forest"\nb1 button "Back"\ni1 cell "Tree"'

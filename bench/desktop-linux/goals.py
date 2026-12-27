@@ -49,6 +49,10 @@ def items(text):
                 and path[-2][2] == "toolbar"
             ):
                 parent = path[-2][1]
+            if role in {"button", "radio", "checkbox"} and name:
+                tool = re.fullmatch(r"(.+?) Tool(?: \([^)]*\))?(?::.*)?", name, re.I)
+                if tool:
+                    name = tool[1]
             yield Item(
                 ref,
                 role,
@@ -91,6 +95,22 @@ class View:
         return [n for n in self.nodes if n.role in roles and (not labels or n.name in labels)]
 
     def draft(self, *texts):
+        if (
+            not self.matches({"textarea", "document", "dialog", "sheet", "alert", "password"})
+            and self.matches({"button"}, "New Note")
+            and all(
+                len(group) == 1 and "disabled" in group[0].state
+                for group in (self.matches({"button"}, "Save"), self.matches({"button"}, "Undo"))
+            )
+        ):
+            self.act("click " + one(self.matches({"button"}, "New Note")).ref)
+            self.see(
+                lambda: (
+                    not self.matches({"dialog", "sheet", "alert", "password"})
+                    and bool(self.matches({"textarea", "document"}))
+                    and one(self.matches({"textarea", "document"})).value == ""
+                )
+            )
         if not self.matches({"textarea", "document"}) and "Welcome" in self.screen:
             choices = self.matches({"button"}, "New File", "New Document") or self.matches(
                 {"button"}, "New"
@@ -231,7 +251,8 @@ class View:
             raise Blocked("no transition")
 
     def track(self, name):
-        # Only unsaved timelines with a visible stack of tracks qualify.
+        # Check the stack on both sides of a reversible edit. Only a pristine
+        # untitled timeline can start from an empty stack.
         def tracks():
             pattern = (
                 r"(?:video track ?\d+|v\d+)"
@@ -255,16 +276,64 @@ class View:
         if self.matches({"dialog", "alert", "sheet"}) or "Sign in" in self.screen:
             raise Blocked("project setup")
         original = tracks()
+
+        def inactive():
+            undo = controls({"undo"})
+            return len(undo) == 1 and "disabled" in undo[0].state
+
+        def rendered():
+            pattern = (
+                r"(?:video track ?\d+|v\d+)"
+                if name == "Video Track"
+                else r"(?:video |audio )?track ?\d+"
+            )
+            return {
+                s.strip().lower()
+                for s in self.call("see").splitlines()
+                if re.fullmatch(pattern, s.strip(), re.I)
+            }
+
         if not original:
-            raise Blocked("no readable timeline tracks")
-        add = one(controls({"add " + name.lower(), "insert " + name.lower()}))
+            if (
+                not re.search(r'· window "Untitled\b', self.screen)
+                or not self.matches({"window", "group"}, "Timeline")
+                or not inactive()
+                or not self.matches({"row"}, "<empty>")
+                or rendered()
+            ):
+                raise Blocked("no verified empty timeline")
+        verbs = {"add " + name.lower(), "insert " + name.lower()}
+        if not controls(verbs) and self.matches({"button"}, "Timeline Menu"):
+            self.act("click " + one(self.matches({"button"}, "Timeline Menu")).ref)
+            self.see(lambda: bool(controls(verbs | {"track operations"})))
+            if not controls(verbs):
+                self.act("click " + one(controls({"track operations"})).ref)
+                self.see(lambda: bool(controls(verbs)))
+        add = one(controls(verbs))
         self.act("click " + add.ref)
-        self.see(lambda: original < tracks() and len(tracks()) == len(original) + 1)
+        if original:
+            self.see(lambda: original < tracks() and len(tracks()) == len(original) + 1)
+        else:
+            self.see(lambda: not inactive() and len(tracks() or rendered()) == 1)
         undo = one(controls({"undo", "undo add " + name.lower(), "undo insert " + name.lower()}))
         self.act("click " + undo.ref)
-        self.see(lambda: tracks() == original)
+        self.see(lambda: tracks() == original and (bool(original) or (inactive() and not rendered())))
 
-    def math(self, left, op, right, first, op2, factor, second):
+    def expression_field(self):
+        fields = self.matches({"field", "textarea"})
+        if (
+            len(fields) != 1
+            or fields[0].value != ""
+            or self.matches({"password", "dialog", "sheet", "alert"})
+            or self.matches({"button"}, "Send", "Post", "Agree")
+        ):
+            return False
+        if self.matches({"text", "label"}, "Type an expression here"):
+            return True
+        labels = {b.name for b in self.matches({"button"}) if "disabled" not in b.state}
+        return set("0123456789=C") <= labels and not ({"+", "Add", "Plus"} & labels)
+
+    def math(self, left, op, right, first, op2, factor, second, *, typing=False, start=None):
         def display():
             # Some native displays are numeric titles of a child window.
             return [
@@ -283,9 +352,15 @@ class View:
 
         initial = display()
         previous = None if len(initial) == 1 else numbers()
+        state = ("ui", initial) if previous is None else ("ocr", sorted(previous))
+        if start is not None and state != start:
+            raise Blocked("display did not reset")
+        field = start is None and self.expression_field()
+        if not field:
+            self.start_values = state
         for expr, result in [(left + op + right, first), (op2 + factor, second)]:
             steps = []
-            for symbol in expr + "=":
+            for symbol in "" if field else expr + "=":
                 labels = {
                     "*": ["×", "*", "Multiply", "Multiplication"],
                     "+": ["+", "Add", "Plus"],
@@ -296,12 +371,29 @@ class View:
                     "click "
                     + one([n for n in self.matches({"button"}) if n.name.casefold() in allowed]).ref
                 )
+            if (start is not None or field) and (
+                self.matches({"dialog", "sheet", "alert", "password"})
+                or any(n.name.casefold() in {"send", "post", "agree"} for n in self.matches({"button"}))
+            ):
+                raise Blocked("unexpected calculator state")
+            if typing or field:
+                if not re.fullmatch(r"[0-9+*]+", expr) or (typing and start is None):
+                    raise Blocked("invalid keypad operation")
+                steps = ["type " + json.dumps(expr), "key Return"]
             self.act(*steps)
             if previous is None:
                 self.see(lambda result=result: display() == [(*initial[0][:2], result)])
             else:
                 self.read()
                 current = numbers()
+                if (
+                    field
+                    and result not in current - previous
+                    and len(display()) == 1
+                    and display()[0][-1] == result
+                ):
+                    # A native value can appear once an empty display receives its first input.
+                    current.add(result)
                 if result not in current - previous:
                     raise Blocked("no new displayed result")
                 previous = current
@@ -323,8 +415,18 @@ class View:
                 if n.name
             }
 
-        if not self.matches({"search", "field"}):
-            self.act("click " + one(self.matches({"button", "checkbox"}, "Search")).ref)
+        def toggle():
+            return one(self.matches({"button", "checkbox"}, "Search"))
+
+        def selection():
+            return [(n.role, n.name) for n in self.nodes if n.selected and n.name]
+
+        prior = selection()
+        revealed = not self.matches({"search", "field"})
+        if revealed:
+            if toggle().selected:
+                raise Blocked("search already active")
+            self.act("click " + toggle().ref)
             self.see(lambda: bool(self.matches({"search", "field"})))
         if field().value != "":
             raise Blocked("search in use")
@@ -391,10 +493,6 @@ class View:
         ):
             self.act("click " + one(history()).ref)
             self.see(lambda: field().value == "" and filters() == combos)
-        if names() != original and len(table) == 1 and len(self.matches({"table"})) == 1:
-            # A virtual grid sometimes anchors its scroll position to the last
-            # match. Check the original viewport, including the original items.
-            self.act("scroll " + one(self.matches({"table"})).ref + " up 12")
 
         def restored():
             if field().value != "" or filters() != combos:
@@ -410,7 +508,23 @@ class View:
                 )
             return names() == original
 
+        if len(table) == 1 and len(self.matches({"table"})) == 1:
+            # Some grids preserve the last match as the scroll anchor.
+            for _ in range(4):
+                if restored() or not rows or combos:
+                    break
+                self.act("scroll " + one(self.matches({"table"})).ref + " up 12")
+                self.read()
         self.see(restored)
+        if drawn and revealed and toggle().selected:
+            self.act("click " + toggle().ref)
+            self.see(
+                lambda: (
+                    not self.matches({"search", "field"})
+                    and not toggle().selected
+                    and selection() == prior
+                )
+            )
         if drawn:
             until = monotonic() + 1.5
             while float(self.call("see", query)) >= 0.68:
@@ -431,3 +545,4 @@ def solve(call, task):
             "sheet": view.sheet,
             "track": view.track,
         }[verb](*args)
+    return getattr(view, "start_values", None)

@@ -10,7 +10,7 @@ import tempfile
 from time import monotonic
 
 from goals import solve, Blocked
-from paired import pairs, qualify
+from paired import arithmetic, pairs, qualify
 
 
 def run(*args):
@@ -81,7 +81,18 @@ def trial(package, task, data):
         if monotonic() - started > 12:
             data["apps"] = run("hush", "apps").stdout[:512]
             raise Blocked("no controls")
-        view = call("observe", "--full")
+        if "isn't running" in view:
+            # A different reported executable name must never trigger a second launch.
+            listing = run("hush", "apps").stdout
+            data["apps"] = listing[:512]
+            names = re.findall(r"^(.+?) · running$", listing, re.M)
+            if not names:
+                continue
+            if len(names) != 1 or names[0].casefold() != app.split()[0].casefold():
+                raise Blocked("ambiguous running name")
+            app = names[0]
+            data["running_name"] = app
+        view = call("observe", "--full", "--native")
     data["launch_ms"] = round(1000 * (monotonic() - started), 2)
     data["start_index"] = len(events)
     warm = monotonic()
@@ -97,10 +108,15 @@ def trial(package, task, data):
             if decoded != task:
                 raise Blocked("request mismatch")
             task = decoded
-        solve(call, task)
+        start_values = solve(call, task)
         data["verified"] = True
     finally:
         data["warm_ms"] = round(1000 * (monotonic() - warm), 2)
+    if task[0] == "math" and start_values:
+        try:
+            arithmetic(invoke, task, request, start_values, data.setdefault("arithmetic", []))
+        except subprocess.TimeoutExpired:
+            data["timing_error"] = "timed out"
     if qualified := qualify(task, events[-1]["reply"]):
         try:
             pairs(invoke, task, request, qualified, data.setdefault("navigation", []))
