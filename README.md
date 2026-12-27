@@ -313,6 +313,19 @@ agent to show you what it's looking at.
 hush view Notes --out notes.html
 ```
 
+For a local tool that needs the screenshot and control positions together, run
+`hush view Notes --json --out notes.json`. Use a new file each time. The JSON contains screen
+contents, including the window title. Hush creates the file with owner-only access on Unix.
+Read it only after the command succeeds.
+
+Version 1 has `app`, `title`, `window_points` and `image_pixels` (each size is a width and height),
+`jpeg_base64`, and `elements` in outline order. Each element has a `ref`, `depth`, `line` and
+`frame`. A frame is `[x, y, width, height]` in points from the top left of the window, or
+`null` if unknown. To map points to pixels, multiply each axis by its image size divided by
+its window size. Hush can omit rows and clip long labels. A missing control may still exist.
+Both reads target the same window. Its contents can change between reads, so check the live
+control before acting.
+
 ## Recording demos
 
 `record` films a window while Hush works in it, lane included, and draws an agent cursor into the
