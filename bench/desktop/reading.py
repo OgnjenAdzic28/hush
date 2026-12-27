@@ -66,8 +66,9 @@ def parse(screen):
             ]
             if len(labels) == 1:
                 n = replace(n, name=labels[0])
-        if n.role == "popup" and len(parts) == 1:
-            child = parts[0]
+        controls = [p for p in parts if p.role != "menu"]
+        if n.role == "popup" and len(controls) == 1:
+            child = controls[0]
             if child.role == "popup" and not child.name and n.value == child.value and n.enabled:
                 continue
         yield n

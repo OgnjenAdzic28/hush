@@ -134,6 +134,43 @@ class Control:
             raise Blocked("no unique initial selection")
         return selected[0]
 
+    def preview(self, previous, wanted):
+        # Some grid pickers focus the list on a press without selecting an item.
+        # Only navigate if a separate preview proves the previous selection,
+        # and focus is on the list containing both exact names.
+        focus = re.search(r"^# menus: .* · focus ([a-z]\d+)$", self.screen, re.M)
+        if not focus or not any(n.role == "image" and n.name == previous for n in self.nodes):
+            raise Blocked("preview did not change")
+
+        def order():
+            match = re.search(r"^# menus: .* · focus ([a-z]\d+)$", self.screen, re.M)
+            if not match or match[1] != focus[1]:
+                raise Blocked("list focus changed")
+            container = None
+            labels = []
+            for n in self.nodes:
+                if container and n.indent <= container.indent:
+                    break
+                if n.ref == focus[1] and n.role == "list" and n.enabled:
+                    container = n
+                elif container and n.role == "button" and n.enabled:
+                    labels.append(n.name)
+            if not all(s in labels for s in (previous, wanted)) or len(set(labels)) != len(labels):
+                raise Blocked("ambiguous list focus")
+            return labels
+
+        items = order()
+        a, b = items.index(previous), items.index(wanted)
+        direction = 1 if b > a else -1
+        if abs(a - b) > 3:
+            raise Blocked("distant choice")
+        for i in range(a + direction, b + direction, direction):
+            if order() != items:
+                raise Blocked("list changed")
+            self.act("key right" if direction == 1 else "key left")
+            if self.current(self.one({"button"}, items[i])) != items[i]:
+                raise Blocked("unverified preview")
+
     def visit(self, labels, count):
         roles = {"row", "item", "cell", "radio", "tab", "button"}
         first = self.one(roles, labels[0])
@@ -148,6 +185,8 @@ class Control:
                 raise Blocked("no distinct transition")
             verb = "select" if node.role == "row" else "click"
             self.act(verb + " " + node.ref)
+            if node.role == "button" and self.current(self.one({first.role}, name)) == prev:
+                self.preview(prev, name)
             if (
                 self.current(self.one({first.role}, name)) != name
                 or self.one({first.role}, prev).selected
@@ -155,30 +194,80 @@ class Control:
                 raise Blocked("selection not verified")
             prev = name
 
-    def filter(self, query):
-        field = self.one({"search"})
-        if field.value != "":
-            raise Blocked("search already in use")
-
-        def items():
-            return {
+    def results(self, query, category):
+        # Result choices have a common parent. Comparison must ignore help text
+        # and the preview, which can outlive the filter that changed them.
+        path = []
+        groups = {}
+        for n in self.nodes:
+            while path and path[-1].indent >= n.indent:
+                path.pop()
+            if (
                 n.name
-                for n in self.nodes
-                if n.name and n.role in {"row", "item", "cell", "text", "radio"}
-            }
+                and n.role in {"row", "cell", "item", "button", "radio"}
+                and (not path or path[-1].role in {"list", "other", "group", "table", "tree"})
+            ):
+                key = (path[-1].ref if path else None, n.role)
+                groups.setdefault(key, []).append(n.name)
+            path.append(n)
+        matches = {
+            key: values
+            for key, values in groups.items()
+            if any(query.casefold() in name.casefold() for name in values) and category not in values
+        }
+        if len(matches) != 1:
+            raise Blocked("no unique result group")
+        return next(iter(matches.values()))
 
-        before = items()
-        self.act("set " + field.ref + " " + quoted(query))
-        shown = items()
-        field = self.one({"search"})
-        if field.value != query:
-            raise Blocked("search value did not change")
-        self.act("set " + field.ref + ' ""')
-        if self.one({"search"}).value != "" or before != items():
+    def filter(self, query):
+        search = any(n.role == "search" for n in self.nodes)
+        label = None
+        if search:
+            field = self.one({"search"})
+            if field.value != "":
+                raise Blocked("search already in use")
+            restore = ""
+        else:
+            # A category selector may replace typing a search query.
+            choices = [
+                n
+                for n in self.nodes
+                if n.role in {"tab", "button", "radio"} and n.selected and n.name.startswith("All ")
+            ]
+            if len(choices) != 1:
+                raise Blocked("no unfiltered category")
+            root = choices[0]
+            restore = root.name
+            label = query + " " + restore[4:]
+            picked = self.one({root.role}, label)
+            if picked.selected or root.indent != picked.indent:
+                raise Blocked("ambiguous category")
+        before = self.results(query, label)
+        if search:
+            self.act("set " + field.ref + " " + quoted(query))
+            field = self.one({"search"})
+            if field.value != query:
+                raise Blocked("search value did not change")
+        else:
+            self.act("click " + picked.ref)
+            if not self.one({root.role}, label).selected or self.one({root.role}, restore).selected:
+                raise Blocked("unverified category")
+        shown = self.results(query, label)
+        if search:
+            self.act("set " + field.ref + ' ""')
+            reset = self.one({"search"}).value == ""
+        else:
+            self.act("click " + self.one({root.role}, restore).ref)
+            reset = (
+                self.one({root.role}, restore).selected and not self.one({root.role}, label).selected
+            )
+        if not reset or before != self.results(query, label):
             raise Blocked("filter was not cleared")
         if not (
-            any(query.casefold() in x.casefold() for x in shown & before)
-            and any(query.casefold() not in y.casefold() for y in before - shown)
+            len(shown) < len(before)
+            and set(shown).issubset(before)
+            and any(query.casefold() in x.casefold() for x in shown)
+            and any(query.casefold() not in y.casefold() for y in set(before) - set(shown))
         ):
             raise Blocked("no evidence the matching items were filtered")
 

@@ -84,6 +84,15 @@ class Desktop:
                 (
                     reason
                     for reason in (
+                        "Expected one available native row",
+                        "expected state was not observed",
+                        "expected one available main window",
+                        "expected one exact running app",
+                        "view selector changed",
+                        "invalid plan step",
+                        "plan window",
+                        "is behind a dialog",
+                        "the user wants to be asked",
                         "isn't responding",
                         "no open windows",
                         "no windows",

@@ -1,0 +1,23 @@
+[
+  {
+    "kind": "tools",
+    "choices": [
+      "Rectangle",
+      "Select"
+    ]
+  },
+  {
+    "kind": "dimensions",
+    "size": {
+      "Width": 640,
+      "Height": 480
+    }
+  },
+  {
+    "kind": "windows",
+    "views": [
+      "MIDI Studio",
+      "Audio Devices"
+    ]
+  }
+]

@@ -1,4 +1,12 @@
 {
+  "Inkscape": {
+    "url": "https://media.inkscape.org/dl/resources/file/Inkscape-1.4.4_arm64.dmg",
+    "sha256": "eacca94ab01e59467cdd5452a2867c3734450f9a4cfb3346956cc9b07f34f3f1"
+  },
+  "krita": {
+    "url": "https://download.kde.org/stable/krita/5.3.5/krita-5.3.5-signed.dmg",
+    "sha256": "273f61d6b6a0bfacb21084336cc6522b66c1d74b9f92a59e641b69cd66988175"
+  },
   "CotEditor": {
     "url": "https://github.com/coteditor/CotEditor/releases/download/7.0.9/CotEditor_7.0.9.dmg",
     "sha256": "b1cd481dd8f1271ffc7478dcc65d7e3a1f17893a3bc1f4afa38a9a93beaf5877"

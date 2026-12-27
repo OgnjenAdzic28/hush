@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from guest import Blocked, Desktop
-from doccontrol import Agent
+from transfer import Transfer
 from packages import prepare
 from reading import parse, title
 from paired import route, compare, pairs
@@ -18,7 +18,7 @@ HERE = Path(__file__).parent
 
 
 def targets(desktop):
-    more = ["CotEditor", "HandBrake", "Audacity 4"]
+    more = ["CotEditor", "HandBrake", "Audacity 4", "Inkscape", "krita"]
     packages = prepare(desktop.root, ["Keka", *more])
     developer = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
     xcode = Path(developer).parent / "Applications"
@@ -34,11 +34,15 @@ def targets(desktop):
         apps / "Utilities/VoiceOver Utility.app",
         apps / "Stickies.app",
         *(packages.get(name, desktop.root / "missing" / f"{name}.app") for name in more),
+        apps / "Utilities/Audio MIDI Setup.app",
     ]
 
 
 def safe_read(name, text):
     # Keep the visible category names without retaining device values.
+    if name == "Audio MIDI Setup":
+        label = title(text)
+        return label if label in {"Audio Devices", "MIDI Studio"} else ""
     if name == "System Information":
         labels = {"Hardware", "Memory", "Graphics/Displays", "Network", "Software"}
         text = "\n".join(
@@ -75,7 +79,7 @@ def attempt(desktop, bundle, task, result):
         result["process"] = desktop.process_state
         result["initial"] = safe_read(bundle.stem, ready(call, result))
         result["ready_ms"] = round((time.monotonic() - start) * 1000)
-        actor = Agent(call, lambda txt: safe_read(bundle.stem, txt), result["events"])
+        actor = Transfer(call, lambda txt: safe_read(bundle.stem, txt), result["events"])
         desktop.times.clear()
         hot = time.monotonic()
         try:
@@ -124,6 +128,7 @@ def main():
     cases = json.loads((HERE / "cases.json").read_text()) + json.loads(
         (HERE / "newtasks.json").read_text()
     )
+    cases.extend(json.loads((HERE / "transfer.json").read_text()))
     trials = [
         {"app": p.stem, "completed": False, "events": [], "blocked": "not attempted"} for p in bundles
     ]
