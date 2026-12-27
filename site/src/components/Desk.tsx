@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react'
-import { Mascot } from './Mascot'
+import { AppIcon } from './Mascot'
 import { Call } from './desk/Call'
 import { Mail } from './desk/Mail'
 import { Sheet } from './desk/Sheet'
@@ -114,7 +114,7 @@ function Menubar({ total }: { total: number }) {
       {['File', 'Edit', 'View', 'Window'].map(m => <span key={m}>{m}</span>)}
       <span className="ml-auto flex items-center gap-[.6cqw]">
         <motion.span key={total} initial={{ scale: 1.3 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} className="flex">
-          <Mascot className="h-[1.45cqw] w-[1.35cqw] text-ink" eye="var(--color-paper)" />
+          <AppIcon size="1.8cqw" />
         </motion.span>
         <span className="text-desk-3">{AGENTS} agents</span>
       </span>
@@ -174,7 +174,7 @@ function Hud({ calls, total }: { calls: Call[]; total: number }) {
   return (
     <motion.div {...enter(0.2)} className="absolute left-[70.5%] top-[57%] z-20 w-[26.5%] rounded-[1.2cqw] bg-[#171716] px-[1.3cqw] pb-[1cqw] pt-[1.1cqw] font-mono text-[1.02cqw] text-[#d4d2cc] shadow-[0_2cqw_5cqw_-1cqw_rgba(17,17,20,.45)]">
       <div className="mb-[.7cqw] flex items-center gap-[.6cqw] border-b border-white/10 pb-[.9cqw] font-sans">
-        <Mascot className="h-[1.5cqw] w-[1.4cqw] text-white" eye="#171716" />
+        <AppIcon size="1.9cqw" />
         <span className="text-[1.3cqw] font-semibold tracking-[-0.04em] text-white">hush</span>
         <span className="ml-auto flex items-center gap-[.4cqw] text-[1cqw] text-[#8d8a83]">
           <span className="size-[.55cqw] animate-pulse rounded-full bg-[#5aa45a]" />demo
