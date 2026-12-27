@@ -313,18 +313,23 @@ agent to show you what it's looking at.
 hush view Notes --out notes.html
 ```
 
-For a local tool that needs the screenshot and control positions together, run
-`hush view Notes --json --out notes.json`. Use a new file each time. The JSON contains screen
-contents, including the window title. Hush creates the file with owner-only access on Unix.
-Read it only after the command succeeds.
+For a local tool that needs control positions, run `hush controls Notes --out controls.json`.
+Hush reads native controls and skips the screenshot and any labels inferred from pixels.
+For an app that draws its own controls, use `hush view Notes --json --out notes.json` to get
+a fresh outline and picture together. Use that new file on its own. The window can change
+between reads, so check the live control before acting.
 
-Version 1 has `app`, `title`, `window_points` and `image_pixels` (each size is a width and height),
-`jpeg_base64`, and `elements` in outline order. Each element has a `ref`, `depth`, `line` and
-`frame`. A frame is `[x, y, width, height]` in points from the top left of the window, or
-`null` if unknown. To map points to pixels, multiply each axis by its image size divided by
-its window size. Hush can omit rows and clip long labels. A missing control may still exist.
-Both reads target the same window. Its contents can change between reads, so check the live
-control before acting.
+Both commands require a new file. The JSON can contain sensitive text, including the window
+title. Hush creates the file with owner-only access on Unix. Read it only after the command
+succeeds.
+
+Version 1 has `app`, `title`, `window_points` (width and height), and `elements` in outline
+order. Each element has a `ref`, `depth`, `line` and `frame`. A frame is `[x, y, width, height]`
+in points from the top left of the window, or `null` if unknown. Hush can omit rows and clip
+long labels. A missing control may still exist.
+
+`view --json` also includes `image_pixels` (width and height) and `jpeg_base64`. To map points
+to pixels, multiply each axis by its image size divided by its window size.
 
 ## Recording demos
 

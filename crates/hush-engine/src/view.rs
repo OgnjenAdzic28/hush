@@ -1,19 +1,19 @@
-//! What an agent sees in a window, for a person: the screenshot, and each
-//! element of the outline with its ref, its line and where it is. The CLI
-//! can save the same observation for people or local tools.
+//! Each outline element with its ref, display line and position. A local
+//! consumer can request just the native controls or the full view with
+//! a screenshot of the same window.
 
-use hush_core::{Image, Platform, Rect, Ref, Result};
+use hush_core::{AppInfo, Image, Platform, Rect, Ref, Result, Snapshot, WindowInfo};
 
 use crate::Engine;
 
-/// One window as the agent sees it.
+/// One window as the agent sees it. A native controls read has no picture.
 #[derive(Debug)]
-pub struct XRay {
+pub struct XRay<Picture = Image> {
     pub app: String,
     pub title: String,
     /// The window's size in points, the space `frame`s are in.
     pub size: (f64, f64),
-    pub picture: Image,
+    pub picture: Picture,
     pub marks: Vec<Mark>,
 }
 
@@ -37,19 +37,38 @@ impl<P: Platform> Engine<P> {
         let (app, window) = self.target(app, window)?;
         let snapshot = self.platform.read(&app, &window)?;
         let picture = self.platform.capture(&window, None, width)?;
-        let options = self.options.clone();
+        Ok(self.marked(app, window, snapshot, picture))
+    }
+
+    /// A fresh outline and window-relative bounds. Skip both the screenshot
+    /// and the pixel labels that a normal read can add to sparse windows.
+    pub fn controls(&mut self, app: &str, window: Option<&str>) -> Result<XRay<()>> {
+        let (app, window) = self.target(app, window)?;
+        let snapshot = self.read_mode(&app, &window, true)?;
+        Ok(self.marked(app, window, snapshot, ()))
+    }
+
+    fn marked<Picture>(
+        &mut self,
+        app: AppInfo,
+        window: WindowInfo,
+        snapshot: Snapshot<P::Handle>,
+        picture: Picture,
+    ) -> XRay<Picture> {
+        let options = &self.options;
         let mirror = match self.mirrors.entry(crate::key(&app, &window)) {
             std::collections::hash_map::Entry::Occupied(entry) => {
                 let mirror = entry.into_mut();
-                mirror.update(snapshot, &options);
+                mirror.update(snapshot, options);
                 mirror
             }
             std::collections::hash_map::Entry::Vacant(entry) => {
-                entry.insert(crate::mirror::Mirror::new(snapshot, &options))
+                entry.insert(crate::mirror::Mirror::new(snapshot, options))
             }
         };
-        let lines = mirror.current.lines.clone();
-        let marks = lines
+        let marks = mirror
+            .current
+            .lines
             .iter()
             .map(|line| Mark {
                 r: line.r,
@@ -58,13 +77,13 @@ impl<P: Platform> Engine<P> {
                 frame: mirror.node(line.r).and_then(|node| node.frame),
             })
             .collect();
-        Ok(XRay {
-            app: app.name.clone(),
-            title: window.title.clone(),
+        XRay {
+            app: app.name,
+            title: window.title,
             size: (window.frame.w, window.frame.h),
             picture,
             marks,
-        })
+        }
     }
 }
 

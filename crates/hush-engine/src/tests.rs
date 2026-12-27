@@ -86,6 +86,7 @@ struct World {
     /// Whole-window reads so far, and how many had happened when the
     /// first op ran.
     reads: u32,
+    native_reads: u32,
     reads_at_first_op: Option<u32>,
     /// The popup's menu shows its items only after this many more reads, as
     /// a real menu comes up a moment after the press.
@@ -390,6 +391,11 @@ impl Platform for Fake {
         Ok(hush_core::Played::default())
     }
 
+    fn read_native(&self, app: &AppInfo, window: &WindowInfo) -> Result<Snapshot<H>> {
+        self.world.borrow_mut().native_reads += 1;
+        self.read(app, window)
+    }
+
     fn activity(&self, _app: &AppInfo) -> Activity {
         let mut world = self.world.borrow_mut();
         if world.saves_after_polls > 0 {
@@ -513,6 +519,29 @@ fn steps(lines: &[&str]) -> Vec<String> {
 }
 
 #[test]
+fn controls_reads_once_without_pixels_and_keeps_the_outline_refs() {
+    let mut engine = Engine::new(Fake::new());
+    // The fake has no screen and rejects every capture.
+    let view = engine.controls("Editor", Some("Doc")).unwrap();
+    assert_eq!(view.title, "Doc");
+    assert!(
+        view.marks
+            .iter()
+            .any(|mark| mark.line == "b1 button \"Save\"")
+    );
+    assert_eq!(engine.platform().world.borrow().reads, 1);
+    assert_eq!(engine.platform().world.borrow().native_reads, 1);
+    // A private file must not consume the next textual update.
+    let first = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert!(first.contains("b1 button \"Save\""), "{first}");
+    engine.platform().world.borrow_mut().saved = true;
+    let changed = engine.controls("Editor", None).unwrap();
+    assert!(changed.marks.iter().any(|m| m.line == "e2 sheet \"Saved\""));
+    let diff = engine.observe("Editor", ObserveOptions::default()).unwrap();
+    assert_eq!(diff, "- b1 button \"Save\"\n+ e2 sheet \"Saved\"\n");
+}
+
+#[test]
 fn observe_shows_the_outline_once_then_only_changes() {
     let mut engine = Engine::new(Fake::new());
     let first = engine.observe("Editor", ObserveOptions::default()).unwrap();
@@ -571,6 +600,21 @@ fn an_act_starts_from_the_last_read_when_the_app_reported_nothing_since() {
         engine.platform().world.borrow().reads_at_first_op,
         Some(after_observe),
         "no read between the observe and the click"
+    );
+}
+
+#[test]
+fn an_act_refreshes_a_native_only_controls_read_even_without_events() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().activity.events = 1;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.controls("Editor", None).unwrap();
+    let reads = engine.platform().world.borrow().reads;
+    engine.act("Editor", None, &steps(&["click b1"])).unwrap();
+    assert_eq!(
+        engine.platform().world.borrow().reads_at_first_op,
+        Some(reads + 1),
+        "native controls cannot stand in for the whole window"
     );
 }
 
