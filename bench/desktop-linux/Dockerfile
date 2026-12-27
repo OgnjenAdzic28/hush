@@ -7,7 +7,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     focuswriter xournalpp gnome-font-viewer librsvg2-common libgtk-3-bin shared-mime-info \
     $(for p in l3afpad ghostwriter notepadqq kcalc mate-calc mate-system-monitor lxappearance \
        kcharselect kolourpaint gnome-calendar retext scite feathernotes speedcrunch \
-       deepin-calculator pencil2d pinta mtpaint openshot-qt shotcut; do if apt-cache show "$p" >/dev/null 2>&1; then echo "$p"; fi; done) \
+       deepin-calculator pencil2d pinta mtpaint openshot-qt shotcut; do if apt-cache policy "$p" | grep -q '^  Candidate: [0-9]'; then echo "$p"; fi; done) \
     && rm -rf /var/lib/apt/lists/*
 COPY hush /usr/local/bin/hush
 RUN ldd /usr/local/bin/hush && /usr/local/bin/hush --version
