@@ -35,6 +35,15 @@ whose effects you will check yourself. Use `act --full` for the final outline.
 Read an unfamiliar app with `hush observe APP`. Use `hush apps QUERY` for discovery or
 permission troubleshooting. Check the target before any consequential action.
 
+When the app is already running, `hush observe APP --native --full` reads just its
+accessibility tree. It skips pixel labels and never starts the app. Use a PID to
+identify the process and `--window` with the exact title to identify a window.
+For one exact native action, use `hush act APP --native --window "Draft" --full`
+with a step like `'click button "Preview"'`, `'click checkbox "Wrap"'` or
+`'set-exact field "Title" "Quarterly results"'`. Check the outcome before continuing.
+If controls are missing, inspect the running app again with an ordinary full read.
+Check `hush --help` first. Older CLIs ignore unknown flags.
+
 For repeated work, `hush workflows DIR` lists saved tasks and parameters.
 Review the file, then use `hush run DIR/rename.hush 'title=Q4'`. To make one,
 use `hush save` and replace a changing final quoted value with `"@{title}"`.
