@@ -256,8 +256,9 @@ struct VoiceReveal: ViewModifier, Animatable {
     content
       .scaleEffect(0.95 + 0.05 * progress, anchor: .top)
       .environment(\.voiceBlur, 5 * (1 - progress))
-      .compositingGroup()
-      .opacity(progress)
+      // Fade the glass and its shadow together while keeping the desktop
+      // available for sampling. A compositing group changes the glass tint.
+      .mask { Rectangle().padding(-24).opacity(progress) }
   }
 }
 
