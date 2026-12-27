@@ -49,6 +49,20 @@ class Outcomes(unittest.TestCase):
         with self.assertRaisesRegex(Blocked, "not verified"):
             self.drive(["visit_restore", "B", "C"], map(view, "ABCC"))
 
+    def test_remember_an_offscreen_original_and_resolve_new_cell_refs(self):
+        before = 'e4 table\ni1 cell "J" [selected]\ni2 cell "K"'
+        above = 'e9 table\ni3 cell "A"\ni4 cell "B"'
+        first = above.replace('"B"', '"B" [selected]')
+        second = above.replace('"A"', '"A" [selected]')
+        below = before.replace(" [selected]", "")
+        self.drive(["visit_restore", "B", "A"], [before, above, first, second, below, before])
+        self.assertEqual(
+            self.commands,
+            [("scroll e4 up 2",), ("click i4",), ("click i3",), ("scroll e9 down 2",), ("click i1",)],
+        )
+        with self.assertRaisesRegex(Blocked, "not found"):
+            self.drive(["visit_restore", "B", "A"], [before, before])
+
     def test_two_distinct_results_needed_for_a_drawn_display(self):
         controls = "\n".join(f'b{i} button "{symbol}"' for i, symbol in enumerate("123+*="))
         task = ["math", "2", "+", "3", "5", "*", "2", "10"]

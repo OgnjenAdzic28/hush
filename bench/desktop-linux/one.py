@@ -77,6 +77,17 @@ def trial(package, task, data):
     data["launch_ms"] = round(1000 * (monotonic() - started), 2)
     warm = monotonic()
     try:
+        request = json.loads(Path("/prompts.json").read_text()).get(package)
+        if request is not None:
+            from language import predict
+
+            before = monotonic()
+            decoded = predict(request)
+            data["intent_ms"] = round(1000 * (monotonic() - before), 3)
+            data["predicted"] = decoded
+            if decoded != task:
+                raise Blocked("request mismatch")
+            task = decoded
         solve(call, task)
         data["verified"] = True
     finally:
