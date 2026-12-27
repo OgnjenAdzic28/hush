@@ -67,7 +67,17 @@ export function Hero() {
         <motion.h1 variants={rise} className="text-display">
           Your cursor. <span className="block text-mute">Their clicks.</span>
         </motion.h1>
-        <motion.p variants={rise} className="mt-5 max-w-[31em] text-body text-pretty">Hush lets Codex and Claude use your apps in the background.</motion.p>
+        <motion.p variants={rise} className="mt-5 max-w-[31em] text-body text-pretty">Hush lets any AI agent use your apps in the background.</motion.p>
+        <motion.div variants={rise} className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
+          <a href="#speed" className="group grid gap-1 text-caption text-mute">
+            <span className="text-lede text-ink">{BENCH[0].ms} ms</span>
+            <span className="underline-offset-4 group-hover:underline">Fastest of {BENCH.length} tools</span>
+          </a>
+          <a href="#accuracy" className="group grid gap-1 text-caption text-mute">
+            <span className="text-lede text-ink">{TRIALS}/{TRIALS}</span>
+            <span className="underline-offset-4 group-hover:underline">Trials passed</span>
+          </a>
+        </motion.div>
         <motion.div variants={rise} className="mt-7 flex flex-wrap gap-2.5">
           <ButtonLink href="#install">Install</ButtonLink>
           <ButtonLink href={REPO} variant="soft"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
@@ -99,9 +109,9 @@ export function Speed() {
   const inView = useInView(bars, { once: true, amount: 0.4 })
   const max = BENCH[BENCH.length - 1].ms
   return (
-    <section className={`${tile} ${pad} py-(--section-y)`}>
+    <section id="speed" className={`${tile} ${pad} scroll-mt-16 py-(--section-y)`}>
       <Reveal>
-        <p className={`${lede} max-w-[1000px]`}>Hush took 178 ms. <span className="text-mute">Each tool read the same window, clicked, typed and read it again.</span></p>
+        <p className={`${lede} max-w-[1000px]`}>Hush was the fastest of five computer use tools. <span className="text-mute">Each tool read the same window, clicked, typed and read it again. Hush took {BENCH[0].ms} ms. The next fastest took {BENCH[1].ms} ms.</span></p>
       </Reveal>
       <div ref={bars} className="mt-[clamp(48px,6vw,88px)] grid gap-3.5">
         {BENCH.map((b, i) => {
@@ -137,7 +147,7 @@ export function Score() {
   const grid = useRef<HTMLDivElement>(null)
   const inView = useInView(grid, { once: true, amount: 0.5 })
   return (
-    <section className={`${tile} ${pad} grid grid-cols-[auto_1fr] items-end gap-x-[clamp(40px,6vw,110px)] gap-y-12 py-(--section-y) max-[1080px]:grid-cols-1`}>
+    <section id="accuracy" className={`${tile} ${pad} grid scroll-mt-16 grid-cols-[auto_1fr] items-end gap-x-[clamp(40px,6vw,110px)] gap-y-12 py-(--section-y) max-[1080px]:grid-cols-1`}>
       <p className="grid text-[clamp(110px,15vw,240px)] font-medium leading-[0.82] tracking-[-0.07em] tabular-nums">
         {/* The final value reserves the width, so the layout holds still while it counts. */}
         <span className="invisible col-start-1 row-start-1" aria-hidden>100%</span>
@@ -145,7 +155,7 @@ export function Score() {
       </p>
       <div className="max-w-[620px] pb-2">
         <Reveal>
-          <p className={lede}>Eight tasks, three runs each. <span className="text-mute">In December 2026, Claude Opus 5.5 with Hush passed all 24 background trials on Cua Driver Bench v2. The tasks covered mail, chat, calendars, spreadsheets, accounting and Chrome.</span></p>
+          <p className={lede}>A perfect run on Cua Driver Bench v2. <span className="text-mute">In December 2026, Claude Opus 5.5 with Hush passed all {TRIALS} background trials across mail, chat, calendars, spreadsheets, accounting and Chrome.</span></p>
         </Reveal>
         <div ref={grid} className="mt-10 grid w-fit grid-cols-12 gap-2 max-sm:grid-cols-8">
           {Array.from({ length: TRIALS }, (_, i) => (
