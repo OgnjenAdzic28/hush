@@ -32,7 +32,62 @@ pub(crate) fn matching(query: &str) -> Vec<AppInfo> {
 /// --writer`. Among entries for one program, the one whose arguments the
 /// process has wins, so that process is "LibreOffice Writer", not Calc.
 pub(crate) fn by_process(executable: &str, args: &[String]) -> Option<AppInfo> {
-    best(all(), args, |program| runs(program, Path::new(executable)))
+    process_entry(all(), Path::new(executable), args)
+}
+
+fn process_entry(entries: Vec<AppInfo>, executable: &Path, args: &[String]) -> Option<AppInfo> {
+    // The kernel puts the interpreter in /proc/PID/exe and the absolute
+    // launcher in argv[1]. Resolve only a known desktop command. A script
+    // passed as a document to an editor must not identify the editor.
+    if let [first, rest @ ..] = args
+        && Path::new(first).is_absolute()
+    {
+        let script = Path::new(first);
+        let matches = |program: &str| {
+            Path::new(program).file_name() == script.file_name()
+                && resolved(program).is_some_and(|file| {
+                    file == script || script.canonicalize().is_ok_and(|actual| actual == file)
+                })
+        };
+        if entries
+            .iter()
+            .filter_map(|app| app.path.as_deref()?.split_whitespace().next())
+            .any(matches)
+            && interpreted_by(script, executable)
+        {
+            return best(entries, rest, matches);
+        }
+    }
+    best(entries, args, |program| runs(program, executable))
+}
+
+fn interpreted_by(script: &Path, executable: &Path) -> bool {
+    use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = script.metadata() else {
+        return false;
+    };
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        return false;
+    }
+    let mut prefix = [0u8; 256];
+    let Ok(len) = std::fs::File::open(script).and_then(|mut f| f.read(&mut prefix)) else {
+        return false;
+    };
+    let Some(end) = prefix[..len].iter().position(|&c| c == b'\n') else {
+        return false;
+    };
+    let Some(line) = std::str::from_utf8(&prefix[..end])
+        .ok()
+        .and_then(|line| line.strip_prefix("#!"))
+    else {
+        return false;
+    };
+    let interpreter = Path::new(line.trim());
+    interpreter.is_absolute()
+        && interpreter
+            .canonicalize()
+            .is_ok_and(|file| file == executable)
 }
 
 fn best(entries: Vec<AppInfo>, args: &[String], runs: impl Fn(&str) -> bool) -> Option<AppInfo> {
@@ -277,6 +332,42 @@ mod tests {
         assert_eq!(named(&["--calc"]).as_deref(), Some("LibreOffice Calc"));
         assert_eq!(named(&[]).as_deref(), Some("LibreOffice"));
         assert_eq!(best(entries(), &[], |_| false), None);
+    }
+
+    #[test]
+    fn a_script_is_identified_by_its_installed_path_and_interpreter() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("hush-script-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let script = dir.join("editor");
+        std::fs::write(&script, b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let launcher = script.to_str().unwrap().to_string();
+        let shell = std::fs::canonicalize("/bin/sh").unwrap();
+        let lookup = |exe: &Path, args: &[String]| {
+            process_entry(
+                vec![
+                    entry("My Editor", &launcher),
+                    entry("My Viewer", &format!("{launcher} --view")),
+                ],
+                exe,
+                args,
+            )
+            .map(|e| e.name)
+        };
+        let args = std::slice::from_ref(&launcher);
+        assert_eq!(lookup(&shell, args).as_deref(), Some("My Editor"));
+        assert_eq!(
+            lookup(&shell, &[launcher.clone(), "--view".into()]).as_deref(),
+            Some("My Viewer")
+        );
+        assert_eq!(lookup(&shell, &["/unrelated/editor".into()]), None);
+        assert_eq!(lookup(&shell, &["-c".into(), launcher.clone()]), None);
+        assert_eq!(lookup(Path::new("/other/interpreter"), args), None);
+        std::fs::write(&script, b"not a script\n").unwrap();
+        assert_eq!(lookup(&shell, args), None);
+        std::fs::remove_file(script).unwrap();
+        std::fs::remove_dir(dir).unwrap();
     }
 
     #[test]
