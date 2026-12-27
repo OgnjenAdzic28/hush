@@ -2,14 +2,12 @@
 
 import argparse
 import json
+from itertools import chain
 from pathlib import Path
-
-import numpy as np
-from scipy.optimize import minimize
 
 from windows import Control
 
-from .model import ROLES, VERBS, inputs, rank, words
+from .model import ROLES, VERBS, inputs, rank_with, words
 from .recordings import examples
 
 
@@ -22,6 +20,9 @@ def screens(path, fold):
 
 
 def train(data):
+    import numpy as np
+    from scipy.optimize import minimize
+
     records, start, target = [], [], []
     for step, controls, answer, used in data:
         start.append(len(records))
@@ -59,12 +60,18 @@ def train(data):
     return {"label": label, "roles": roles}
 
 
+def fit(path: Path):
+    """Use every eligible decision in the distributed model."""
+    return train(chain(screens(path, "train"), screens(path, "dev")))
+
+
 def evaluate(path: Path) -> None:
-    """Count ties as unresolved, including cases with no named candidates."""
+    """Fit without development sites and count ties as unresolved."""
+    model = train(screens(path, "train"))
     n = hits = baseline = 0
     for step, controls, answer, used in screens(path, "dev"):
         n += 1
-        ranked = rank(step, controls, used=used)
+        ranked = rank_with(model, step, controls, used)
         if ranked and (len(ranked) == 1 or ranked[0].score > ranked[1].score):
             hits += ranked[0].ref == str(answer)
         query = set(words(step))
@@ -90,10 +97,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path, help="Local copy of at-inc/aside-benchmarks")
     parser.add_argument(
-        "--evaluate", action="store_true", help="Evaluate the stored weights"
+        "--evaluate",
+        action="store_true",
+        help="Train on a subset of sites and score on the rest",
     )
     args = parser.parse_args()
     if args.evaluate:
         evaluate(args.path)
     else:
-        print(json.dumps(train(screens(args.path, "train")), indent=2, sort_keys=True))
+        print(json.dumps(fit(args.path), indent=2, sort_keys=True))

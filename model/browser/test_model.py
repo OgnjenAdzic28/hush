@@ -1,10 +1,15 @@
 """No browser, trained service or network required."""
 
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
 
-from browser import rank
-from browser.recordings import demonstrated, snapshot
 from windows import Control
+
+from browser import rank, train
+from browser.recordings import demonstrated, snapshot
 
 
 class Ranking(unittest.TestCase):
@@ -88,6 +93,25 @@ class Recordings(unittest.TestCase):
             list(demonstrated("Explore", "page.locator('e9').click()", view)), []
         )
         self.assertEqual(snapshot('- link "One" [ref=e3]\n- link "Two" [ref=e3]'), {})
+
+
+class DataUsage(unittest.TestCase):
+    def test_evaluation_never_scores_the_full_fit(self):
+        def row(name):
+            return ("Open " + name, (Control("0", "link", name),), 0, frozenset())
+
+        rows = {"train": [row("Reports")], "dev": [row("Finances")]}
+        source = Path("recordings")
+        with (
+            patch.object(train, "screens", side_effect=lambda path, fold: rows[fold]),
+            patch.object(train, "train", side_effect=list),
+            patch.object(train, "rank_with", return_value=()) as score,
+            redirect_stdout(StringIO()),
+        ):
+            self.assertEqual(train.fit(source), rows["train"] + rows["dev"])
+            train.evaluate(source)
+        step, controls, _, used = rows["dev"][0]
+        score.assert_called_once_with(rows["train"], step, controls, used)
 
 
 if __name__ == "__main__":
