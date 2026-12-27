@@ -12,23 +12,19 @@ use crate::base64;
 
 pub(crate) fn list() -> Value {
     let act = format!(
-        "Group actions and direct edits to fields or spreadsheet cells in one call. Each step waits for the app and resolves names in the new view. Stops on failure. \
-         To read several items, use steps like [\"click i2\", \"click Details\", \"click Back\", \"click i3\", \"click Details\"] in one call. \
-         Returns intermediate text and final changes. For menu commands use their path, e.g. menu Tools > Word Count. Steps: {}",
+        "Batch actions and edits. Each waits and resolves names anew. Stops on failure. Returns intermediate text and final changes. E.g. click i2, click Details, click Back, click i3. Use menu Tools > Word Count for menu paths. {}",
         step::SYNTAX
     );
     let timeline = format!(
-        "Play key and pointer events on a millisecond schedule in an app's window, in the background. \
-         For input whose timing matters: music, games, drags, holds. Plan the whole sequence, then send it \
-         once. {}",
+        "Send timed keys and pointer events together (ms, background). {}",
         timeline::SYNTAX
     );
-    let see = json!({"type": "boolean", "description": "Include the resulting screenshot here to avoid a separate see call"});
+    let see = json!({"type": "boolean", "description": "Include screenshot"});
     let width = json!({"type":"integer","description":"Max screenshot width (default 960)"});
     json!([
         {
             "name": "apps",
-            "description": "List running apps, or find running and installed apps by name.",
+            "description": "Running apps. Search includes installed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"query": {"type": "string", "description": "Part of an app name"}}
@@ -36,19 +32,16 @@ pub(crate) fn list() -> Value {
         },
         {
             "name": "observe",
-            "description": "Outline of an app's window: one line per element, each with a ref like b3 or t1 \
-                for act. Later calls return only what changed. Long parts are folded; pass focus to open one. \
-                In apps that draw their own interface, labels read from the pixels appear as `seen` (v refs): \
-                click or drag them.",
+            "description": "Window outline with refs for act (b3, t1). Later calls return changes. Use focus to unfold. Click or drag seen pixel labels (v refs).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "app": {"type": "string", "description": "App name, bundle id or pid"},
                     "window": {"type": "string", "description": "Part of a window title (default: main window)"},
-                    "focus": {"type": "string", "description": "A ref: show only this part, unfolded"},
-                    "full": {"type": "boolean", "description": "The whole outline instead of changes"},
+                    "focus": {"type": "string", "description": "Unfold only this ref"},
+                    "full": {"type": "boolean", "description": "Whole outline"},
                     "native": {"type": "boolean", "description": "Running app, no pixel labels. Named window needs a unique full title"},
-                    "menus": {"type": "boolean", "description": "Instead: every menu command with its shortcut"}
+                    "menus": {"type": "boolean", "description": "Menu commands and shortcuts"}
                 },
                 "required": ["app"]
             }
@@ -73,10 +66,23 @@ pub(crate) fn list() -> Value {
                     },
                     "window": {"type": "string"},
                     "native": {"type": "boolean", "description": "One exact native button or checkbox click or {field,value} edit. Named window needs a unique full title"},
-                    "full": {"type": "boolean", "description": "Return the final outline with refs instead of only changes. Saves a separate observe call."},
+                    "full": {"type": "boolean", "description": "Final outline with refs"},
                     "see": see, "width": width
                 },
                 "required": ["app", "steps"]
+            }
+        },
+        {
+            "name": "plan",
+            "description": format!("Verify each step in one running app, exact window title and names. Stop on mismatch. {}", hush_core::plan::SYNTAX),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "app": {"type":"string"},
+                    "window": {"type":"string"},
+                    "steps": {"type":"array","items":{"type":"string"},"minItems":1,"maxItems":8}
+                },
+                "required": ["app","window","steps"],"additionalProperties":false
             }
         },
         {
@@ -190,6 +196,15 @@ fn run<P: Platform>(engine: &mut Engine<P>, name: &str, args: &Value) -> Result<
                 engine.observe(app()?, options)
             };
             text(outline.map_err(|e| e.to_string())?)
+        }
+        "plan" => {
+            let title = string("window").ok_or("plan requires a window title")?;
+            let steps = strings(args, "steps")?;
+            let app = app()?;
+            if args.as_object().is_none_or(|fields| fields.len() != 3) {
+                return Err("plan takes only app, window and steps".into());
+            }
+            text(engine.plan(app, title, &steps).map_err(|e| e.to_string())?)
         }
         "act" | "timeline" => {
             let see = args.get("see").and_then(Value::as_bool) == Some(true);

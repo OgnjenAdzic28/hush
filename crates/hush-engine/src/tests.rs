@@ -13,6 +13,8 @@ use hush_core::{
 
 use crate::{Engine, ObserveOptions};
 
+mod plans;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum H {
     Window,
@@ -69,6 +71,12 @@ struct World {
     /// That save reports no event, as some apps' changes don't.
     saves_silently: bool,
     ignores_pointer: bool,
+    ignores_set: bool,
+    retitles_on_save: bool,
+    busy_titles_after_edit: usize,
+    view_selector: bool,
+    replace_selector: bool,
+    reset_on_save: bool,
     save_hover: Option<HoverDelivery>,
     drawn: bool,
     menu_reads: usize,
@@ -205,6 +213,16 @@ impl Platform for Fake {
         }
         let mut windows = vec![window()];
         windows[0].minimized = self.world.borrow().minimized;
+        if !self.world.borrow().name.is_empty() && self.world.borrow().busy_titles_after_edit > 0 {
+            self.world.borrow_mut().busy_titles_after_edit -= 1;
+            windows[0].title = "Working…".into();
+        }
+        if self.world.borrow().view_selector && self.world.borrow().saved {
+            windows[0].title = "Summary".into();
+        }
+        if self.world.borrow().retitles_on_save && self.world.borrow().saved {
+            windows[0].title = "Saved".into();
+        }
         if self.world.borrow().closed && self.world.borrow().reopens {
             windows[0].id = if self.world.borrow().older { 3 } else { 9 };
             if self.world.borrow().renamed {
@@ -337,7 +355,17 @@ impl Platform for Fake {
             let role = if world.drawn { Role::Seen } else { Role::Text };
             nodes.push(element(H::Message, role, message, Some(0)));
         }
-        if world.saved {
+        if world.view_selector {
+            let handle = if world.saved && world.replace_selector {
+                H::Sheet
+            } else {
+                H::Save
+            };
+            let mut tab = element(handle, Role::Tab, "Overview", Some(0));
+            tab.actions = Actions::PRESS;
+            tab.states.set(States::SELECTED, world.saved);
+            nodes.push(tab);
+        } else if world.saved {
             nodes.push(element(H::Sheet, Role::Sheet, "Saved", Some(0)));
         } else {
             nodes.push(element(H::Save, Role::Button, "Save", Some(0)));
@@ -426,6 +454,9 @@ impl Platform for Fake {
             Op::Press(H::Save) | Op::Click { .. } => {
                 let mut world = self.world.borrow_mut();
                 world.saved = true;
+                if world.reset_on_save {
+                    world.name.clear();
+                }
                 world.closed = world.closes_on_save;
             }
             Op::Press(H::Font) => self.world.borrow_mut().menu_open = true,
@@ -464,6 +495,9 @@ impl Platform for Fake {
             }
             Op::Lane if self.world.borrow().opens_on_cmd_n => {
                 self.world.borrow_mut().second = Some(String::new());
+            }
+            Op::SetValue(H::Name, text) if !self.world.borrow().ignores_set => {
+                self.world.borrow_mut().name = text.to_owned();
             }
             Op::Type { text, .. } => {
                 let mut world = self.world.borrow_mut();
