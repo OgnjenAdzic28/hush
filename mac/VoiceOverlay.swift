@@ -87,7 +87,8 @@ private struct Transition: View {
       VoiceArtwork(sequence: sequence, now: sequence.start + 1)
     } else {
       // Only the small activity indicator needs ticks after the reveal.
-      let end = Int(ceil((VoiceReveal.entry + 0.10) * 120))
+      let duration = sequence.detailsStart - sequence.start + VoiceReveal.entry + 0.10
+      let end = Int(ceil(duration * 120))
       let frames = (0...end).map {
         Date(timeIntervalSinceReferenceDate: sequence.start + Double($0) / 120)
       }

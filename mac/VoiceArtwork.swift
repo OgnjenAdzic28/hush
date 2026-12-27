@@ -216,15 +216,19 @@ struct VoiceSequence {
   let phase, activity: VoiceChange<VoiceStatus.Phase>
   let caption: VoiceChange<String>
   let speech, warning: VoiceLevel
-  let start: TimeInterval
+  let start, detailsStart: TimeInterval
 
   init(_ status: VoiceStatus, after previous: Self? = nil, at time: TimeInterval) {
     start = time
     phase = VoiceChange(status.phase, after: previous?.phase, at: time)
     activity = VoiceChange(status.speaking ? .listening : status.phase, after: previous?.activity, at: time)
     speech = VoiceLevel(status.speaking, after: previous?.speech, at: time)
-    warning = VoiceLevel(status.slowConnection, after: previous?.warning, at: time)
-    caption = VoiceChange(status.caption, after: previous?.caption, at: time)
+    // The review window occupies the same space as replies and notices.
+    // Clear them on handoff and let the window finish leaving on return.
+    let prior = status.phase == .review ? nil : previous
+    detailsStart = phase.from == .review ? max(time, phase.start + VoiceReveal.exit) : time
+    warning = VoiceLevel(status.slowConnection, after: prior?.warning, at: detailsStart)
+    caption = VoiceChange(status.caption, after: prior?.caption, at: detailsStart)
   }
 }
 

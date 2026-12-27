@@ -191,6 +191,14 @@ import SwiftUI
     let restored = VoiceSequence(status, after: slow, at: 2.08)
     precondition(restored.warning.value(at: 2.08) == slow.warning.value(at: 2.08))
     precondition(restored.warning.value(at: 2.4) == 0)
+
+    let review = VoiceSequence(VoiceStatus(phase: .review), after: slow, at: 3)
+    precondition(review.caption.from.isEmpty && review.warning.value(at: 3) == 0)
+    status.slowConnection = true
+    let returned = VoiceSequence(status, after: review, at: 4)
+    precondition(returned.caption.progress(at: 4.1, duration: VoiceReveal.entry) == 0)
+    precondition(returned.warning.value(at: 4.1) == 0)
+    precondition(returned.caption.progress(at: 4.5, duration: VoiceReveal.entry) == 1)
   }
 
   /// An update keeps captions as they were and never turns on changes without review.
