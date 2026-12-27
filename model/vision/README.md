@@ -35,6 +35,33 @@ Inference uses a 768 by 768 image, packed 8-bit linear weights and two
 coordinate predictions. The converted weights take about 255 MB on disk.
 The vision layers expand in memory at startup.
 
+## Keep the CLI running
+
+For repeated requests, start one worker from `model/`. Give it the path
+where your agent saves its screenshot. Use a private directory and a
+regular file. The worker reads that single path and never calls Hush.
+
+```sh
+../scripts/quiet python -m vision "$store/local" "$store/screen.png" --stream
+```
+
+Send one JSON object per line and read one reply before continuing.
+
+1. Write the new screenshot and send `{"observe":true}`. The reply
+   contains a fresh `frame` ID and the `image_size` in pixels.
+2. Send `{"frame":"ID","target":"the search field"}` with that ID.
+   The reply gives the same ID, image size and one proposed `point`.
+   You can ask about other targets on that same screen.
+3. Send `{"discard":true}` when the view changes. The reply is
+   `{"discarded":true}`. Capture a fresh screenshot before continuing.
+   Closing standard input ends the worker.
+
+The worker checks the file for changes before and after each prediction.
+It cannot detect changes in the app itself. Each observation replaces the
+previous one. An invalid request, missing file or stale ID returns `null`
+and drops the current frame. Each UTF-8 request may use up to 32 KiB,
+including its newline.
+
 ## Reuse an unchanged observation
 
 ```python
