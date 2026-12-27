@@ -1,14 +1,13 @@
-[
-  {
+{
+  "Create ML": {
     "goal": "Filter the blank project's templates to images and restore the list",
     "kind": "filter",
     "target": "Image",
     "entry": "new"
   },
-  {
+  "Icon Composer": {
     "goal": "Switch platform preview in a new blank icon and switch back",
     "kind": "choice",
-    "scope": "platform",
     "options": [
       "iOS",
       "macOS",
@@ -19,13 +18,13 @@
     ],
     "entry": "new"
   },
-  {
+  "Instruments": {
     "goal": "Filter the available trace templates by Time Profiler and clear the filter",
     "kind": "filter",
     "target": "Time Profiler",
     "entry": "new"
   },
-  {
+  "Automator": {
     "goal": "Visit two workflow types and return to the original",
     "kind": "visit",
     "choices": [
@@ -37,7 +36,7 @@
     "entry": "new",
     "count": 2
   },
-  {
+  "System Information": {
     "goal": "View Memory and Graphics/Displays and return to the original selection",
     "kind": "visit",
     "choices": [
@@ -46,10 +45,9 @@
     ],
     "count": 2
   },
-  {
+  "Keka": {
     "goal": "Change compression format and restore it",
     "kind": "choice",
-    "scope": "format",
     "options": [
       "7Z",
       "ZIP",
@@ -64,4 +62,4 @@
       "ZSTD"
     ]
   }
-]
+}

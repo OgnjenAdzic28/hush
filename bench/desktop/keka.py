@@ -1,7 +1,6 @@
 """Pinned public releases. Install only into this job's temporary directory."""
 
 import hashlib
-import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -9,14 +8,17 @@ from pathlib import Path
 from guest import check_host
 
 KIB = 1024
-HERE = Path(__file__).parent
+URL = "https://github.com/aonez/Keka/releases/download/v1.6.8/Keka-1.6.8.dmg"
+CHECKSUM = "25a4daf0492b7e3bca043c8a7ba1ae97507dd8dbf872811daf74b01f16a12125"
 
 
 def run(*argv):
     subprocess.run(argv, check=True, timeout=105)
 
 
-def install(root, name, source):
+def prepare_keka(root):
+    check_host()
+    name = "Keka"
     with tempfile.TemporaryDirectory(dir=root) as temp:
         dmg = Path(temp) / "app.dmg"
         run(
@@ -31,13 +33,13 @@ def install(root, name, source):
             "=https",
             "-o",
             dmg,
-            source["url"],
+            URL,
         )
         digest = hashlib.sha256()
         with dmg.open("rb") as f:
             while data := f.read(1024 * KIB):
                 digest.update(data)
-        if digest.hexdigest() != source["sha256"]:
+        if digest.hexdigest() != CHECKSUM:
             raise ValueError("download checksum failed")
         mount = root / ("volume-" + name)
         run("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, dmg)
@@ -52,16 +54,3 @@ def install(root, name, source):
             return target
         finally:
             run("hdiutil", "detach", mount)
-
-
-def prepare(root, names):
-    check_host()
-    sources = json.loads((HERE / "packages.json").read_text())
-    result = {}
-    for name in names:
-        try:
-            result[name] = install(root, name, sources[name])
-        except (ValueError, OSError, subprocess.SubprocessError) as exc:
-            # A failed download must not launch a similarly named or partially copied app.
-            print("Unavailable:", name, type(exc).__name__)
-    return result

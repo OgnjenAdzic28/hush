@@ -1,8 +1,8 @@
 """Parse only the live Hush outline. All commands are built from validated refs and quoted targets."""
 
-from dataclasses import dataclass, replace
-import re
 import json
+import re
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -26,7 +26,7 @@ class Node:
 LINE = re.compile(
     r'^( *)([a-z]\d+) ([\w-]+)(?: "([^"]*)")?(?: = (?:"([^"]*)"|([^ \[\]]+)))?(?: \[([\w, -]+)\])?$'
 )
-HEADER = re.compile(r'^# (.+?) · window "([^"]*)" \d+x\d+', re.M)
+HEADER = re.compile(r'^# (.+?) · window "([^"]*)" \d+x\d+', re.MULTILINE)
 
 
 def raw_nodes(screen):

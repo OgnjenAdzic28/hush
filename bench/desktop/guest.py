@@ -46,7 +46,7 @@ def processes(binary):
 def marked(pid, token):
     # Inspect only the process at the launched bundle path. Never print its environment.
     result = subprocess.run(
-        ["/bin/ps", "eww", "-p", pid, "-o", "command="], capture_output=True, timeout=5
+        ["/bin/ps", "eww", "-p", pid, "-o", "command="], check=False, capture_output=True, timeout=5
     )
     return result.returncode == 0 and token.encode() in result.stdout.split()
 
@@ -60,37 +60,25 @@ class Desktop:
             name: os.environ[name] for name in ("PATH", "HOME", "USER", "LANG") if name in os.environ
         }
         self.env.update(TMPDIR=str(self.root), HUSH_SESSION=secrets.token_hex(12))
-        self.times = []
         self._run("apps")
-        self.started = False
-        self.process_state = {}
 
     def _run(self, *args):
-        start = time.monotonic()
         try:
             result = subprocess.run(
                 [self.command, *args],
                 env=self.env,
+                check=False,
                 capture_output=True,
                 text=True,
                 timeout=55 if args[0] == "open" else 25,
             )
         except subprocess.TimeoutExpired:
             raise Blocked(f"{args[0]} timed out") from None
-        finally:
-            self.times.append([args[0], round((time.monotonic() - start) * 1000, 2)])
         if result.returncode:
             reason = next(
                 (
                     reason
                     for reason in (
-                        "Expected one available native row",
-                        "expected state was not observed",
-                        "expected one available main window",
-                        "expected one exact running app",
-                        "view selector changed",
-                        "invalid plan step",
-                        "plan window",
                         "is behind a dialog",
                         "the user wants to be asked",
                         "isn't responding",
@@ -121,42 +109,25 @@ class Desktop:
         if processes(binary):
             raise SystemExit("Unexpected running target before launch")
         token = "HUSH_TRIAL=" + secrets.token_hex(20)
+        pid = None
         try:
-            opened = self._run("open", str(bundle), "--new", "--env", token)
-            self.started = ' · window "' in opened
+            self._run("open", str(bundle), "--new", "--env", token)
             pids = processes(binary)
             if len(pids) != 1 or not marked(pid := next(iter(pids)), token):
                 raise Blocked("could not identify process")
 
-            self.process_state = {}
-
             def call(verb, *args):
                 if processes(binary) != {pid} or not marked(pid, token):
                     raise Blocked("process changed")
-                try:
-                    return self._run(verb, pid, *args)
-                except Blocked:
-                    state = subprocess.run(
-                        ["/bin/ps", "-p", pid, "-o", "state=,%cpu=,etime="],
-                        capture_output=True,
-                        timeout=5,
-                        text=True,
-                    )
-                    self.process_state["last"] = state.stdout.split()
-                    raise
+                if verb not in ("observe", "act"):
+                    raise Blocked("unsupported command")
+                return self._run(verb, pid, *args)
 
-            try:
-                yield call
-            except Blocked:
-                if "last" in self.process_state and processes(binary) == {pid} and marked(pid, token):
-                    from probe import waiting
-
-                    self.process_state["wait"] = waiting(pid, self.root)
-                raise
+            yield call
         finally:
             pids = processes(binary)
             if pids:
-                if len(pids) != 1 or not marked(pid := next(iter(pids)), token):
+                if not pid or pids != {pid} or not marked(pid, token):
                     raise SystemExit("Cannot identify target. Discard this guest.")
                 try:
                     os.kill(int(pid), signal.SIGTERM)

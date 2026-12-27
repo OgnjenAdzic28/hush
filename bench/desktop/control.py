@@ -2,8 +2,9 @@
 
 import re
 from time import monotonic
+
 from guest import Blocked
-from reading import parse, menus, quoted, title
+from reading import menus, parse, quoted, title
 
 
 class Control:
@@ -11,16 +12,13 @@ class Control:
         self.call, self.scrub, self.events = call, scrub, events
         self.screen = ""
         self.nodes = []
-        self.reuse = False
 
     def do(self, verb, *args):
         if len(self.events) >= 36:
             raise Blocked("call limit")
-        event = dict(verb=verb)
-        if verb in ("act", "plan"):
-            event["steps"] = [
-                "<window>" if i and args[i - 1] == "--window" else arg for i, arg in enumerate(args)
-            ]
+        event = {"verb": verb}
+        if verb == "act":
+            event["steps"] = list(args)
         self.events.append(event)
         started = monotonic()
         try:
@@ -34,15 +32,12 @@ class Control:
         return text
 
     def look(self):
-        return self.load(self.do("observe", "--full"))
-
-    def load(self, text):
-        self.screen = text
+        self.screen = self.do("observe", "--full")
         self.nodes = list(parse(self.screen))
         if re.search(
             r"\b(?:consent|allow access|terms and conditions|license agreement|send diagnostics|permissions?|sign in|privacy policy|check for updates automatically)\b",
             self.screen,
-            re.I,
+            re.IGNORECASE,
         ):
             raise Blocked("consent or account setup")
         if " has a newer window in front," in self.screen:
@@ -51,16 +46,10 @@ class Control:
 
     def act(self, command, *, refresh=True):
         result = self.do("act", "--full", command)
-        if not re.search(r"^# 1/1 steps\b", result, re.M) or "# stopped at step" in result:
+        if not re.search(r"^# 1/1 steps\b", result, re.MULTILINE) or "# stopped at step" in result:
             raise Blocked("step refused or unverified")
         if refresh:
-            if self.reuse:
-                current = result.split("# Previous views", 1)[0]
-                if title(current) is None:
-                    raise Blocked("missing full receipt")
-                self.load(current)
-            else:
-                self.look()
+            self.look()
 
     def button(self, *names):
         found = [n for n in self.nodes if n.role == "button" and n.name in names]
@@ -71,11 +60,6 @@ class Control:
         if len(found) != 1 or not found[0].enabled:
             raise Blocked("no unique available control")
         return found[0]
-
-    def command(self, menu, name):
-        if (menu, name) not in set(menus(self.do("observe", "--menus"))):
-            raise Blocked("menu action unavailable")
-        self.act(f"menu {menu} > {name}")
 
     def new_button(self):
         candidates = [
@@ -148,12 +132,12 @@ class Control:
         # Some grid pickers focus the list on a press without selecting an item.
         # Only navigate if a separate preview proves the previous selection,
         # and focus is on the list containing both exact names.
-        focus = re.search(r"^# menus: .* · focus ([a-z]\d+)$", self.screen, re.M)
+        focus = re.search(r"^# menus: .* · focus ([a-z]\d+)$", self.screen, re.MULTILINE)
         if not focus or not any(n.role == "image" and n.name == previous for n in self.nodes):
             raise Blocked("preview did not change")
 
         def order():
-            match = re.search(r"^# menus: .* · focus ([a-z]\d+)$", self.screen, re.M)
+            match = re.search(r"^# menus: .* · focus ([a-z]\d+)$", self.screen, re.MULTILINE)
             if not match or match[1] != focus[1]:
                 raise Blocked("list focus changed")
             container = None
@@ -283,9 +267,6 @@ class Control:
 
     def execute(self, task):
         self.look()
-        self.perform(task)
-
-    def perform(self, task):
         if task.get("entry") == "new":
             self.enter()
         if task["kind"] == "filter":

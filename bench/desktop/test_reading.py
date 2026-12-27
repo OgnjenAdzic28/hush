@@ -1,5 +1,6 @@
 import unittest
-from reading import parse, title, menus
+
+from reading import menus, parse, title
 
 
 class Reading(unittest.TestCase):

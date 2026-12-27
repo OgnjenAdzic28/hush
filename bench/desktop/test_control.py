@@ -1,7 +1,8 @@
 """Fast negative checks. No simulated result counts toward the live score."""
 
 import unittest
-from control import Control, Blocked
+
+from control import Blocked, Control
 
 
 class Proof(unittest.TestCase):
