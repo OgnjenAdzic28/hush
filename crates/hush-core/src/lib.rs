@@ -13,6 +13,7 @@ pub mod menus;
 pub mod model;
 pub mod outline;
 pub mod pixels;
+pub mod plan;
 pub mod platform;
 pub mod reader;
 pub mod refs;

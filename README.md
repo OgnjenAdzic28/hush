@@ -229,6 +229,9 @@ hush act Notes 'click b2' 'type t1 "Groceries"' 'key enter'
 hush see Notes --out notes.jpg
 ```
 
+When each action has a result you can check, use a [short plan](docs/plans.md).
+Hush checks the result in the same window before moving to the next action.
+
 ## Many agents at once
 
 One Hush host serves every agent on your machine. It starts with the first command and goes away after

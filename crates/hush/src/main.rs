@@ -38,6 +38,7 @@ usage:
                                             the user's focus, Hush gives it back
   hush observe APP [--window W] [--focus REF] [--full] [--menus]
   hush act APP [--window W] [--full] STEP...  return changes or the full final outline
+  hush plan APP --window W STEP...          verify each named step on one exact window
   hush timeline APP [--window W] EVENT...   events on a schedule; - reads them from stdin
   hush script APP SOURCE [--js]
   hush see APP [--window W] [--ref REF] [--width N] [--out FILE]
@@ -60,8 +61,9 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
         println!(
-            "{USAGE}{}\n\ntimeline: {}",
+            "{USAGE}{}\n\nplan: {}\n\ntimeline: {}",
             hush_core::step::SYNTAX,
+            hush_core::plan::SYNTAX,
             hush_core::timeline::SYNTAX
         );
         return ExitCode::SUCCESS;

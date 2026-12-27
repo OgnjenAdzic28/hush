@@ -45,6 +45,18 @@ pub(crate) fn command<P: Platform>(
                 )
                 .map_err(|e| e.to_string())
         }
+        "plan" => {
+            let app = flags.app()?;
+            if flags.named.len() != 1 {
+                return Err("plan requires exactly one --window and no other flags".into());
+            }
+            let title = flags
+                .value("--window")
+                .ok_or("plan requires --window TITLE")?;
+            engine
+                .plan(&app, title, &flags.positional[1..])
+                .map_err(|e| e.to_string())
+        }
         "timeline" => {
             let app = flags.app()?;
             // `-` was replaced with stdin's lines by `with_stdin_events`.

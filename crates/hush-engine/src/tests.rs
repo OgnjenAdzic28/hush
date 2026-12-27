@@ -13,6 +13,8 @@ use hush_core::{
 
 use crate::{Engine, ObserveOptions};
 
+mod plans;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum H {
     Window,
@@ -69,6 +71,9 @@ struct World {
     /// That save reports no event, as some apps' changes don't.
     saves_silently: bool,
     ignores_pointer: bool,
+    ignores_set: bool,
+    retitles_on_save: bool,
+    reset_on_save: bool,
     save_hover: Option<HoverDelivery>,
     drawn: bool,
     menu_reads: usize,
@@ -205,6 +210,9 @@ impl Platform for Fake {
         }
         let mut windows = vec![window()];
         windows[0].minimized = self.world.borrow().minimized;
+        if self.world.borrow().retitles_on_save && self.world.borrow().saved {
+            windows[0].title = "Saved".into();
+        }
         if self.world.borrow().closed && self.world.borrow().reopens {
             windows[0].id = if self.world.borrow().older { 3 } else { 9 };
             if self.world.borrow().renamed {
@@ -426,6 +434,9 @@ impl Platform for Fake {
             Op::Press(H::Save) | Op::Click { .. } => {
                 let mut world = self.world.borrow_mut();
                 world.saved = true;
+                if world.reset_on_save {
+                    world.name.clear();
+                }
                 world.closed = world.closes_on_save;
             }
             Op::Press(H::Font) => self.world.borrow_mut().menu_open = true,
@@ -464,6 +475,9 @@ impl Platform for Fake {
             }
             Op::Lane if self.world.borrow().opens_on_cmd_n => {
                 self.world.borrow_mut().second = Some(String::new());
+            }
+            Op::SetValue(H::Name, text) if !self.world.borrow().ignores_set => {
+                self.world.borrow_mut().name = text.to_owned();
             }
             Op::Type { text, .. } => {
                 let mut world = self.world.borrow_mut();

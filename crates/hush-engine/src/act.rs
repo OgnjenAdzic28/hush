@@ -2,6 +2,7 @@
 //! stop at the first failure, and answer with what changed.
 
 mod native;
+mod plan;
 
 use native::Native;
 use std::collections::HashSet;
