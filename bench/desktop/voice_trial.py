@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from time import monotonic
+from unittest.mock import patch
 
 from control import Control
 from guest import Blocked, Desktop
@@ -96,6 +97,16 @@ class Visit:
 
 
 async def exercise(visit):
+    # A large change can include a full view even without --full. Restore the
+    # earlier read policy in the control arm without altering Hush's response.
+    if visit.result["mode"] == "ordinary":
+        with patch("hush_voice.driver.intermediate_view", new=lambda *_: None):
+            await run_board(visit)
+    else:
+        await run_board(visit)
+
+
+async def run_board(visit):
     from hush_voice.board import Board
     from hush_voice.driver import Runner
 
@@ -119,8 +130,7 @@ async def exercise(visit):
         ):
             raise Blocked("voice task incomplete")
         checked_row(visit.control.screen, visit.path[-1], visit.path[-1])
-        # Hush can send a full outline even when none was requested. If that
-        # saved the control arm a read, we did not measure the intended baseline.
+        # Initial and final read, plus pre-read, action and post-read per step.
         if visit.result["mode"] == "ordinary" and len(visit.result["calls"]) != 2 + 3 * visit.sent:
             raise Blocked("unexpected number of ordinary calls")
     finally:

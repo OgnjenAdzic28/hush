@@ -22,8 +22,8 @@ class Pair(unittest.TestCase):
                 header = "# 1/1 steps · 0.05 s · settled in 22 ms\n"
                 if not ignore:
                     active = int(args[-1].removeprefix("select i"))
-                if "--full" not in args:
-                    return header
+                self.assertEqual("--full" in args, mode == "reuse")
+                # Hush may also return the whole view for a large diff.
             labels = ["General", "Verbosity", "Navigation"]
             return (
                 header
