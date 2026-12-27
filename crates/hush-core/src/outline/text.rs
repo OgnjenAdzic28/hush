@@ -74,6 +74,15 @@ pub(super) fn tail<H>(node: &Node<H>, name: &str, max: usize) -> String {
             states.push(word);
         }
     }
+    // Toolbars often expose the active tool as a pressed button. Keep it
+    // distinct from selection, which a checked row need not have.
+    if matches!(node.role, Role::Button | Role::MenuItem) {
+        if node.states.has(States::MIXED) {
+            states.push("mixed");
+        } else if node.states.has(States::CHECKED) {
+            states.push("checked");
+        }
+    }
     if node.states.has(States::COLLAPSED) {
         states.push(if node.role == Role::Seen {
             "collapsed tree row (select, then try Right or Shift+Right)"
@@ -103,4 +112,28 @@ fn clip(text: &str, max: usize) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::node;
+
+    #[test]
+    fn checked_buttons_are_distinct_from_selections_and_plain_presses() {
+        let mut tool = node(1, Role::Button, "Line", None);
+        assert_eq!(tail(&tool, "Line", 80), "");
+        tool.states = States::CHECKED;
+        assert_eq!(tail(&tool, "Line", 80), " [checked]");
+        tool.states.set(States::MIXED, true);
+        assert_eq!(tail(&tool, "Line", 80), " [mixed]");
+        tool.states.set(States::MIXED, false);
+        tool.states.set(States::DISABLED, true);
+        tool.role = Role::MenuItem;
+        assert_eq!(tail(&tool, "Line", 80), " [disabled, checked]");
+        tool.role = Role::CheckBox;
+        assert_eq!(tail(&tool, "Line", 80), " = on [disabled]");
+        tool.role = Role::Row;
+        assert_eq!(tail(&tool, "Line", 80), " [disabled]");
+    }
 }
