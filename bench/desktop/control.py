@@ -112,11 +112,12 @@ class Control:
         if not any(n.role == "popup" and n.value in options for n in self.nodes):
             # A preferences window may be the initial window. Try only an
             # advertised sibling whose title names a possible current value.
-            others = re.findall(
-                r'^# .+ also has window "([^"]+)" open \(name one with window\)$',
+            groups = re.findall(
+                r'^# .+ also has window ("[^"\n]*"(?:, "[^"\n]*")*) open \(name one with window\)$',
                 self.screen,
                 re.MULTILINE,
             )
+            others = re.findall(r'"([^"]*)"', groups[0]) if len(groups) == 1 else []
             hints = [
                 (name, value)
                 for name in others
@@ -243,18 +244,17 @@ class Control:
         search = any(n.role == "search" for n in self.nodes)
         label = None
         if search:
-            deadline = monotonic() + 6
-            initial = title(self.screen)
-            # A result list may stay disabled even once populated. Wait
-            # for a visible candidate before reading the full starting set.
-            while any(n.role in {"table", "list", "tree"} for n in self.nodes) and not any(
+            if self.one({"search"}).value != "":
+                raise Blocked("search already in use")
+            # An apparently ready chooser can still be loading. Hush can
+            # wait for visible text within the guest's 25 s command budget.
+            if any(n.role in {"table", "list", "tree"} for n in self.nodes) and not any(
                 n.role in {"button", "item", "row", "cell", "radio"}
                 and query.casefold() in n.name.casefold()
                 for n in self.nodes
             ):
-                if monotonic() >= deadline:
-                    raise Blocked("result list unavailable")
-                self.look()
+                initial = title(self.screen)
+                self.act("wait text " + quoted(query) + " within 18s")
                 if title(self.screen) != initial:
                     raise Blocked("window changed")
             field = self.one({"search"})

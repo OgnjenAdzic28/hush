@@ -51,7 +51,14 @@ class Proof(unittest.TestCase):
         during = before.replace('""', '"Cap"').split("\n  i2")[0]
         trial = self.rig(busy, before, during, before)
         trial.execute({"kind": "filter", "target": "Cap"})
-        self.assertEqual([e["verb"] for e in trial.events[:3]], ["observe", "observe", "act"])
+        self.assertEqual([e["verb"] for e in trial.events[:4]], ["observe", "act", "observe", "act"])
+        self.assertEqual(trial.events[1]["steps"], ["--full", 'wait text "Cap" within 18s'])
+        invalid = self.rig(busy, busy)
+        with self.assertRaises(Blocked):
+            invalid.execute({"kind": "filter", "target": "Cap"})
+        self.assertFalse(
+            any(v["steps"][-1].startswith("set ") for v in invalid.events if v["verb"] == "act")
+        )
         with self.assertRaises(Blocked):
             self.rig(busy, busy.replace("Cloth", "Consent")).execute(
                 {"kind": "filter", "target": "Cap"}
@@ -61,9 +68,16 @@ class Proof(unittest.TestCase):
         settings = '# Utility also has window "Document (Wide)" open (name one with window)\n# Utility · window "General" 45x60\np1 popup = "Automatic"'
         main = '# Utility · window "Document (Wide)" 50x65\np2 popup = "Wide"'
         task = {"kind": "choice", "options": ["Narrow", "Wide"]}
-        trial = self.rig(settings, main, main, main.replace("Wide", "Narrow"), main)
-        trial.execute(task)
-        self.assertEqual(trial.events[3]["steps"], ["--full", 'pick p2 "Narrow"'])
+        more = settings.replace('window "Document (Wide)"', 'window "Status", "Document (Wide)"')
+        for header in [settings, more]:
+            trial = self.rig(header, main, main, main.replace("Wide", "Narrow"), main)
+            trial.execute(task)
+            self.assertEqual(trial.events[3]["steps"], ["--full", 'pick p2 "Narrow"'])
+        for header in [more.replace("Status", "Another (Wide)"), more.replace("Status", "Narrow")]:
+            trial = self.rig(header)
+            with self.assertRaises(Blocked):
+                trial.execute(task)
+            self.assertEqual(len(trial.events), 1)
         for wrong in [settings, main.replace("Wide", "Narrow"), main + '\nb2 button "Allow access"']:
             invalid = self.rig(settings, main, wrong)
             with self.assertRaises(Blocked):
