@@ -123,6 +123,7 @@ struct VoiceSettings: View {
       }
     }
     .onChange(of: desk.options) { desk.applySettings() }
+    .tint(Color.voiceAccent)
     .formStyle(.grouped).frame(width: 460).fixedSize(horizontal: false, vertical: true)
     .alert("Add Hush to " + desk.agent + "?", isPresented: $confirmConnect) {
       Button("Add server") { desk.connect() }

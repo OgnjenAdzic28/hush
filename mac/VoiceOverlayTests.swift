@@ -1,4 +1,4 @@
-// Build with -DVOICE_OVERLAY_TEST and the two app sources. No mic or windows.
+// Build with -DVOICE_OVERLAY_TEST and the Voice app sources. No mic or windows.
 import AppKit
 import SwiftUI
 
@@ -40,7 +40,7 @@ import SwiftUI
     precondition(input(false, false, [], "", "", false) == nil)
     precondition(input(true, false, [], "", "", false)?.phase == .starting)
     precondition(input(false, true, [], "", "", false) == idle)
-    precondition(input(false, true, [], "Hello", "", false)?.bright == true)
+    precondition(input(false, true, [], "Hello", "", false) == speaking)
     func job(_ state: String) -> Job {
       Job(id: 1, goal: "Check", state: state, note: "", steps: 0, verified: false)
     }
@@ -72,10 +72,16 @@ import SwiftUI
     desk.listening = true
     desk.overlay.prepare(desk)
     precondition(desk.overlay.status == idle)
+    let target = desk.overlay.stop.window!.frame
+    precondition(target.size == VoiceArtwork.stopFrame.size)
     desk.receive(#"{"jobs":[{"id":1,"goal":"Check","state":"working","note":"","steps":0,"verified":false}]}"#)
-    precondition(desk.overlay.status == working)
+    precondition(desk.overlay.status == working && desk.overlay.stop.window?.frame == target)
     desk.receive(#"{"jobs":[{"id":1,"goal":"Check","state":"failed","note":"Connection timed out","steps":0,"verified":false}]}"#)
     precondition(desk.overlay.status?.slowConnection == true)
+    desk.receive(#"{"jobs":[{"id":2,"goal":"Check","state":"review","note":"Save?","steps":0,"verified":false}]}"#)
+    precondition(desk.overlay.reviewing?.id == 2 && desk.overlay.status?.slowConnection == false)
+    desk.receive(#"{"jobs":[]}"#)
+    precondition(desk.overlay.reviewing == nil && desk.overlay.status?.slowConnection == true)
     // A partial match must never open the eight-second follow-up window.
     for (kind, value) in [("transcript", "Hush."), ("partial", "Open Notes")] {
       let data = try JSONEncoder().encode([kind: value])
@@ -108,7 +114,9 @@ import SwiftUI
     guard CommandLine.arguments.count == 2 else { return }
     let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
     func render(_ name: String, _ from: VoiceStatus, _ to: VoiceStatus, _ time: TimeInterval) throws {
-      let view = VoiceArtwork(from: from, to: to, elapsed: time).background(Color.white)
+      let paper = Color(red: 0.96, green: 0.95, blue: 0.93)
+      let view = VoiceArtwork(from: from, to: to, elapsed: time)
+        .background(name.hasPrefix("Light") ? paper : Color(white: 0.14))
       let renderer = ImageRenderer(content: view.environment(\.colorScheme, name.hasPrefix("Light") ? .light : .dark))
       renderer.scale = 2
       guard let image = renderer.cgImage, image.width == 1018, image.height == 880,
@@ -123,6 +131,7 @@ import SwiftUI
       try render(name, state, state, 1)
     }
     let answer = VoiceStatus(phase: .listening, caption: "I only see “Ready” here.\nWhere is the blue button?")
+    try render("LightSpeaking", speaking, speaking, 1)
     try render("LightReply", answer, answer, 1)
     let done = VoiceStatus(phase: .listening, caption: "Capacity is now 30.\nSeats left: 14\nRoom is now Studio B.")
     try render("Done", done, done, 1)

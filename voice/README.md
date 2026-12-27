@@ -331,17 +331,20 @@ about eight seconds. They can show private text from an app. To hide results, tu
 Questions, problems and reviews still show. The pill is left out of screen
 recordings and shared screens.
 
-The frame turns once every 24 seconds at rest and once every 4 seconds
-during speech. It responds to the local audio level before transcription,
-so sustained background noise can also speed it up. Only the Mac overlay
-uses these activity events. They never start a task or reach the planner.
+The bars beside the cursor respond to speech. Moving dots mean a task is
+underway. The highlight around the cursor turns once every 24 seconds at
+rest and once every 4 seconds during speech. Reduce Motion keeps the
+indicators still. Voice detects speech from the local audio level before
+transcription, so sustained background noise can also trigger the bars.
+Only the Mac overlay uses these activity events. They never start a task
+or reach the planner.
 
 To test the controls and render sample frames without a microphone,
 a running agent or an on-screen window, run from the repository root.
 
 ```sh
 frames=$(mktemp -d)
-scripts/quiet swiftc -parse-as-library -DVOICE_OVERLAY_TEST mac/HushVoice.swift mac/VoiceOverlay.swift mac/VoiceSettings.swift mac/VoiceOverlayTests.swift -o "$frames/check"
+scripts/quiet swiftc -parse-as-library -DVOICE_OVERLAY_TEST mac/HushVoice.swift mac/VoiceOverlay.swift mac/VoiceArtwork.swift mac/VoiceSettings.swift mac/VoiceOverlayTests.swift -o "$frames/check"
 scripts/quiet "$frames/check" "$frames"
 ```
 
