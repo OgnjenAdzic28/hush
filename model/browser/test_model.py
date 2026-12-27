@@ -65,6 +65,17 @@ class Ranking(unittest.TestCase):
 
 
 class Recordings(unittest.TestCase):
+    def test_skipped_actions_can_still_invalidate_a_snapshot(self):
+        tree = snapshot('- button "Share" [ref=e1]\n- link "Details" [ref=e2]')
+        for action in (
+            "page.locator('e1').click()",
+            "page.locator('e1').dblclick()",
+            "page.locator('e9').press('Enter')",
+        ):
+            with self.subTest(action=action):
+                program = action + "; page.locator('e2').click()"
+                self.assertEqual(list(demonstrated("Open details", program, tree)), [])
+
     def test_validate_references_and_forget_the_snapshot_after_navigation(self):
         view = snapshot('- textbox "Origin" [ref=e1]\n- button "Explore" [ref=e2]')
         program = "page.locator('e1').fill('x'); page.locator('e2').click(); page.locator('e1').click()"

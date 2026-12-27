@@ -137,16 +137,15 @@ def demonstrated(hint, program, tree):
         return
     prior = []
     for ref, verb in refpat.findall(program):
-        if ref not in tree:
-            continue
-        name = tree[ref][1]
-        if inactive.search(name) or bad.search(name):
-            continue
-        target = list(tree).index(ref)
-        yield verb, hint, tuple(tree.values()), tuple(prior[-6:]), target
+        if ref in tree:
+            name = tree[ref][1]
+            if not (inactive.search(name) or bad.search(name)):
+                target = list(tree).index(ref)
+                yield verb, hint, tuple(tree.values()), tuple(prior[-6:]), target
+                prior.append(target)
+        # Even a click we cannot label can replace the page.
         if verb in ("click", "dblclick", "press"):
             break
-        prior.append(target)
 
 
 def examples(source, fold):
