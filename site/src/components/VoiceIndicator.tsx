@@ -1,5 +1,5 @@
 import { motion, useTransform, type MotionValue } from 'motion/react'
-import cursor from '../assets/hush-default.webp'
+import { IconArtwork } from './Mascot'
 
 type Value = MotionValue<number>
 type IndicatorProps = { turn: Value; speech: Value; working: Value; resting: Value; blink: Value }
@@ -42,9 +42,9 @@ export function VoiceIndicator({ turn, speech, working, resting, blink }: Indica
   return (
     <div className={`${voiceGlass} relative mx-auto flex h-[12cqw] w-[49cqw] items-center`}>
       <div className="absolute left-[1.25cqw] grid size-[9.5cqw] place-items-center">
-        <motion.span className="absolute inset-0 rounded-full bg-linear-to-b from-white to-[#c1a788]" style={{ rotate: turn }} />
+        <motion.span className="absolute inset-0 rounded-full bg-linear-to-b from-white to-[#c1a788] dark:from-[#655748] dark:to-[#b29a82]" style={{ rotate: turn }} />
         <motion.div className="relative size-[9cqw] overflow-hidden rounded-full" style={{ scale }}>
-          <img src={cursor} alt="" className="size-full" />
+          <IconArtwork />
           <svg viewBox="0 0 1024 1024" className="absolute inset-0 size-full fill-white">
             <motion.g style={{ scaleY: eyes, transformOrigin: 'center', transformBox: 'fill-box' }}>
               <ellipse cx="398" cy="511" rx="53" ry="94" transform="rotate(-16 398 511)" />

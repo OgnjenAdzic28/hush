@@ -69,6 +69,15 @@ export function Mascot({ className = '', eye = 'var(--color-surface)', track = f
   )
 }
 
+export function IconArtwork({ size = 240 }: { size?: number }) {
+  return (
+    <picture className="block size-full">
+      <source media="(prefers-color-scheme: dark)" srcSet={darkIcon} />
+      <img src={lightIcon} alt="" width={size} height={size} className="size-full" />
+    </picture>
+  )
+}
+
 export function AppIcon({ size = 76, track = false }: { size?: number; track?: boolean }) {
   return (
     <motion.span
@@ -78,10 +87,7 @@ export function AppIcon({ size = 76, track = false }: { size?: number; track?: b
       style={{ width: size, height: size, fontSize: size }}
       aria-hidden="true"
     >
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcSet={darkIcon} />
-        <img src={lightIcon} alt="" width={size} height={size} />
-      </picture>
+      <IconArtwork size={size} />
       <Mascot className="absolute inset-0 size-full" eye="white" track={track} eyesOnly />
     </motion.span>
   )
