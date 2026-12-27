@@ -1,6 +1,6 @@
 # Mac distribution
 
-Use the universal CLI archive from the tagged release. The bundle contains the same executable, the license and a manifest. It starts `hush mcp` over stdio without running `hush setup`.
+Use the universal CLI archive from the tagged release. The bundle contains the same executable, the app icon, the license and a manifest. It starts `hush mcp` over stdio without running `hush setup`.
 
 1. Update the version and published archive hashes in `Formula/hush.rb`. Update both JSON files and the release URL here.
 2. Run `python3 distribution/bundle.py hush-macos.tar.gz hush-macos.mcpb`. For a new version, check the printed hash against an independent build from the same release before recording it in `server.json`. The script fails until the hashes match.

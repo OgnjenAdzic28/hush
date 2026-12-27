@@ -8,6 +8,7 @@ import zipfile
 
 here = Path(__file__).resolve().parent
 manifest = (here / "manifest.json").read_bytes()
+icon = here / "icon.png"
 version = json.loads(manifest)["version"]
 registry = json.loads((here / "server.json").read_text())
 if version != registry["version"]:
@@ -22,6 +23,7 @@ output = Path(sys.argv[2])
 with zipfile.ZipFile(output, "w") as bundle:
     for name, data, mode in [
         ("manifest.json", manifest, 0o100644),
+        (icon.name, icon.read_bytes(), 0o100644),
         ("LICENSE", (here.parent / "LICENSE").read_bytes(), 0o100644),
         ("server/hush", binary, 0o100755),
     ]:
