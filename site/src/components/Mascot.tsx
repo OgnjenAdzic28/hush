@@ -74,7 +74,7 @@ export function AppIcon({ size = 76, track = false }: { size?: number; track?: b
     <motion.span
       whileHover={{ rotate: -4, scale: 1.03 }}
       transition={{ type: 'spring', stiffness: 400, damping: 18 }}
-      className="relative block shrink-0 drop-shadow-[0_0.06em_0.12em_#32216a29]"
+      className="relative block shrink-0 drop-shadow-[0_0.06em_0.12em_#30231729]"
       style={{ width: size, height: size, fontSize: size }}
       aria-hidden="true"
     >
