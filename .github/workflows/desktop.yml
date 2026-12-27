@@ -2,6 +2,11 @@ name: Disposable desktop
 
 on:
   workflow_dispatch:
+    inputs:
+      voice:
+        description: Compare intermediate reads in Voice on two reversible tasks
+        type: boolean
+        default: false
   pull_request:
     paths:
       - ".github/workflows/desktop.yml"
@@ -40,7 +45,11 @@ jobs:
           xcode-select -p
           cargo build --locked --release -p hush
           shasum -a 256 target/release/hush
+      - name: Compare Voice calls
+        if: inputs.voice
+        run: python3 -u bench/desktop/voice_trial.py
       - name: Run reversible tasks through Hush
+        if: ${{ !inputs.voice }}
         run: python3 -u bench/desktop/run.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
