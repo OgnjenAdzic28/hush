@@ -12,14 +12,26 @@ macOS and Linux, with Windows next.
 
 ## Start with the task
 
-If you know the running app, window and controls, send the authorized steps together.
-For example, fill and verify a form with one call.
+Group the authorized steps you already know. Use `hush plan` for up to eight predictable
+changes in one running app when you can name the exact window, native controls and results.
+For example, update a draft only if the title still has its earlier value.
 
 ```sh
-hush act Editor --window "Draft" 'set-exact field "Title" "Q4"' 'wait field "Title" = "Q4"'
+hush plan Editor --window "Draft" 'set field "Title" "Q4" from "Q3"' 'set checkbox "Wrap" on'
 ```
 
-Use `act --full` when you need the final outline to decide what comes next.
+A plan can also `select tab "Details"`, `select radio "List"` or
+`click button "Next" expect field "Page" = "2"`. Hush resolves each name on the
+current screen, checks each result and returns the final outline. Keep field and toggle
+assignments visible for the final check. A verified step may already have been satisfied.
+Check that the result proves the whole task.
+
+If a plan stops, earlier changes remain and the last action may have run. Observe again
+with `--full`. Send only what remains after checking the new state. Never repeat an
+uncertain press or grant confirmation through a plan.
+
+Use `hush act` for refs, keys, other gestures, transitions to another window or a batch
+whose effects you will check yourself. Use `act --full` for the final outline.
 Read an unfamiliar app with `hush observe APP`. Use `hush apps QUERY` for discovery or
 permission troubleshooting. Check the target before any consequential action.
 
@@ -54,8 +66,8 @@ user to run `hush setup` or let `hush` run outside your sandbox. Don't try to wo
    t2 textarea = "milk, eggs" (10 chars)
    ```
 
-3. **Act, in one batch.** Put every step you already know into one call. Steps run in order, each
-   waits for the app to settle, and the batch stops at the first failure:
+3. **Act in a batch.** Use a checked plan as above when each outcome is predictable.
+   For other actions, `act` runs the steps in order and stops at the first failure.
 
    ```sh
    hush act Notes 'click b1' 'type t2 "Call the dentist"' 'key cmd+s'
