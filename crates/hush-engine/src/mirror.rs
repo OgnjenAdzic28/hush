@@ -212,6 +212,16 @@ impl<H: Clone + Eq + Hash> Mirror<H> {
         self.index.get(&r).map(|&i| &self.snapshot.nodes[i])
     }
 
+    pub(crate) fn press_label(&self, r: Ref) -> Option<String> {
+        let &i = self.index.get(&r)?;
+        let node = &self.snapshot.nodes[i];
+        Some(if node.role == Role::Row && node.name.trim().is_empty() {
+            self.snapshot.row_label(i)
+        } else {
+            node.name.clone()
+        })
+    }
+
     /// Why `r` can't be acted on, when it's behind a sheet: a dialog attached
     /// to the window holds all of its input until it's answered, and a person
     /// can't reach anything else in the window. Accessibility can, so a step

@@ -217,27 +217,102 @@ impl<H> Walk<'_, H> {
     /// An unnamed row reads as the first three texts inside it, so
     /// `row "Invoice.pdf · 2 MB"` replaces a row plus its text lines.
     fn row_label(&mut self, row: usize) -> String {
-        let mut parts: Vec<String> = Vec::new();
-        self.collect_text(row, &mut parts);
-        parts.join(" · ")
+        self.snapshot
+            .row_text(row, &mut |i| self.plan.consumed[i] = true)
+            .parts
+            .join(" · ")
+    }
+}
+
+#[derive(Default)]
+struct RowText<'a> {
+    parts: Vec<&'a str>,
+    uncertain: bool,
+}
+
+impl<H> Snapshot<H> {
+    /// The label used in a confirmation prompt for a row without a native name.
+    pub fn row_label(&self, index: usize) -> String {
+        self.row_text(index, &mut |_| {}).parts.join(" · ")
     }
 
-    fn collect_text(&mut self, index: usize, parts: &mut Vec<String>) {
-        for &child in self.snapshot.children(index) {
-            let node = &self.snapshot.nodes[child];
+    /// Find one row across the entire snapshot, before folding or clipping.
+    /// A summary with several labels isn't an exact name for a selection.
+    pub fn named_row(&self, name: &str) -> Option<&Node<H>> {
+        if name.trim().is_empty() {
+            return None;
+        }
+        let mut found = None;
+        for (index, row) in self
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.role == Role::Row)
+        {
+            if row.name.trim().is_empty() {
+                let text = self.row_text(index, &mut |_| {});
+                match text.parts.as_slice() {
+                    [part] if *part == name.trim() => {
+                        if text.uncertain || *part != name {
+                            return None;
+                        }
+                    }
+                    [_, _, ..] if text.parts.join(" · ") == name.trim() => return None,
+                    _ => continue,
+                }
+            } else if row.name.trim() != name.trim() {
+                continue;
+            } else if row.name != name {
+                return None;
+            }
+            if found.replace(row).is_some() {
+                return None;
+            }
+        }
+        found
+    }
+
+    fn row_text(&self, row: usize, consumed: &mut impl FnMut(usize)) -> RowText<'_> {
+        let mut text = RowText::default();
+        self.collect_text(row, &mut text, consumed);
+        text
+    }
+
+    fn collect_text<'a>(
+        &'a self,
+        index: usize,
+        text: &mut RowText<'a>,
+        consumed: &mut impl FnMut(usize),
+    ) {
+        let parent = &self.nodes[index];
+        text.uncertain |= parent.unread > 0 || unavailable(parent);
+        for &child in self.children(index) {
+            let node = &self.nodes[child];
             match node.role {
                 Role::Text | Role::Heading => {
-                    let text = node.name.trim();
-                    if !text.is_empty() && parts.len() < 3 && !parts.iter().any(|p| p == text) {
-                        parts.push(text.to_owned());
+                    let part = node.name.trim();
+                    text.uncertain |= unavailable(node) || part != node.name || node.unread > 0;
+                    if !part.is_empty() && text.parts.len() < 3 && !text.parts.contains(&part) {
+                        text.parts.push(part);
                     }
-                    self.plan.consumed[child] = true;
+                    consumed(child);
                 }
-                Role::Cell | Role::Group | Role::Other => self.collect_text(child, parts),
+                Role::Cell | Role::Group | Role::Other => self.collect_text(child, text, consumed),
                 _ => {}
             }
         }
     }
+}
+
+fn unavailable<H>(node: &Node<H>) -> bool {
+    [
+        States::DISABLED,
+        States::HIDDEN,
+        States::OFFSCREEN,
+        States::BUSY,
+    ]
+    .iter()
+    .any(|&flag| node.states.has(flag))
 }
 
 fn worth_a_line<H>(node: &Node<H>, name: &str, context: &Context<'_>) -> bool {
@@ -257,5 +332,42 @@ fn worth_a_line<H>(node: &Node<H>, name: &str, context: &Context<'_>) -> bool {
         role if role.is_transparent() => !context.in_control && !name.is_empty() && !repeats_parent,
         role if role.is_control() && context.in_control => !repeats_parent,
         _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{node, snapshot};
+
+    #[test]
+    fn a_row_summary_or_a_hidden_duplicate_is_not_an_exact_selection() {
+        let mut nodes = vec![
+            node(1, Role::Window, "Doc", None),
+            node(2, Role::Row, "", Some(0)),
+            node(3, Role::Cell, "", Some(1)),
+            node(4, Role::Heading, "Inbox", Some(2)),
+        ];
+        let ui = snapshot(nodes.clone());
+        assert_eq!(ui.row_label(1), "Inbox");
+        assert_eq!(ui.named_row("Inbox").unwrap().handle, 2);
+        assert!(ui.named_row("inbox").is_none());
+        assert!(ui.named_row(" Inbox").is_none());
+        nodes[2].unread = 1;
+        assert!(snapshot(nodes.clone()).named_row("Inbox").is_none());
+        nodes[2].unread = 0;
+        nodes[3].states = States::HIDDEN;
+        assert!(snapshot(nodes.clone()).named_row("Inbox").is_none());
+        nodes[3].states = States::default();
+        let mut duplicate = node(5, Role::Row, "Inbox", Some(0));
+        duplicate.states = States::DISABLED;
+        nodes.push(duplicate);
+        assert!(snapshot(nodes.clone()).named_row("Inbox").is_none());
+        nodes.pop();
+        nodes.push(node(6, Role::Text, "3", Some(2)));
+        let ui = snapshot(nodes);
+        assert_eq!(ui.row_label(1), "Inbox · 3");
+        assert!(ui.named_row("Inbox · 3").is_none());
+        assert!(ui.named_row("Inbox").is_none());
     }
 }

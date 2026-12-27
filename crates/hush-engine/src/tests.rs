@@ -78,6 +78,7 @@ struct World {
     busy_titles_after_edit: usize,
     view_selector: Option<Role>,
     replace_selector: bool,
+    label_in_cell: bool,
     reset_on_save: bool,
     save_hover: Option<HoverDelivery>,
     drawn: bool,
@@ -381,7 +382,15 @@ impl Platform for Fake {
             view.states.set(States::SELECTED, world.saved);
             // A checked row can still be unselected.
             view.states.set(States::CHECKED, role == Role::Row);
-            nodes.push(view);
+            if world.label_in_cell {
+                view.name.clear();
+                let index = nodes.len();
+                nodes.push(view);
+                nodes.push(element(H::Stray, Role::Cell, "", Some(index)));
+                nodes.push(element(H::Message, Role::Text, "Overview", Some(index + 1)));
+            } else {
+                nodes.push(view);
+            }
         } else if world.saved {
             nodes.push(element(H::Sheet, Role::Sheet, "Saved", Some(0)));
         } else {

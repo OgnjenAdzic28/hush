@@ -60,7 +60,7 @@ fn label<H: Clone + Eq + std::hash::Hash>(step: &Step, mirror: &Mirror<H>) -> Op
             target: Target::Ref(r),
             ..
         }
-        | Step::Select { r } => mirror.node(*r).map(|node| node.name.clone()),
+        | Step::Select { r } => mirror.press_label(*r),
         Step::Click {
             target: Target::Point(x, y),
             ..
