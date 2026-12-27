@@ -161,52 +161,44 @@ private struct RotateGlass: ViewModifier {
   }
 }
 
+// Use opaque surfaces on older Macs and when transparency is disabled.
+private struct VoiceGlass<S: Shape>: ViewModifier {
+  @Environment(\.accessibilityReduceTransparency) private var opaque
+  let shape: S
+  var tint: Color?
+
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *), !opaque {
+      content.glassEffect(.regular.tint(tint), in: shape)
+    } else {
+      content
+        .background(tint ?? .clear, in: shape)
+        .background(Color(nsColor: .windowBackgroundColor), in: shape)
+        .background { shape.stroke(.primary.opacity(0.16), lineWidth: 1.5) }
+        .shadow(color: .black.opacity(0.14), radius: 9, y: 4)
+    }
+  }
+}
+
 private struct VoiceMark: View {
-  @Environment(\.colorScheme) private var appearance
   let light: Double
   let spin: VoiceSpin
   let openness: CGFloat
 
   var body: some View {
-    let pale = appearance == .light
-    let bloom = GlassBloom()
-    let base = pale ? [
-      Color(red: 0.83, green: 0.95, blue: 1),
-      Color(red: 0.64, green: 0.69, blue: 0.94)
-    ] : [
-      Color(red: 0.52, green: 0.75, blue: 0.85),
-      Color(red: 0.32, green: 0.32, blue: 0.61)
-    ]
+    let tint = Color(red: 0.43 - 0.20 * light, green: 0.38 + 0.38 * light, blue: 1)
     ZStack {
-      bloom.fill(LinearGradient(colors: base, startPoint: .topLeading, endPoint: .bottomTrailing))
-        .overlay {
-          bloom.fill(RadialGradient(colors: [Color(red: 0.30, green: 0.37, blue: 0.96),
-                                             Color(red: 0.25, green: 0.68, blue: 1),
-                                             Color(red: 0.50, green: 0.96, blue: 0.92)],
-                                    center: UnitPoint(x: 0.7, y: 0.85),
-                                    startRadius: 4, endRadius: 46)).opacity(light)
-        }
-        .overlay {
-          bloom.stroke(.white.opacity(pale ? 0.82 : 0.52), lineWidth: 8)
-            .blur(radius: 4).clipShape(bloom)
-        }
-        .overlay {
-          bloom.stroke(LinearGradient(colors: [.white, .white.opacity(0.24), .white.opacity(0.72)],
-                                      startPoint: .topLeading, endPoint: .bottomTrailing),
-                       lineWidth: 1.6).clipShape(bloom)
-        }
-        .overlay { bloom.stroke(.black.opacity(pale ? 0.13 : 0.42), lineWidth: 0.6) }
+      Color.clear
+        .modifier(VoiceGlass(shape: GlassBloom(), tint: tint.opacity(0.38 + light * 0.32)))
         .modifier(RotateGlass(spin: spin))
-        .shadow(color: .black.opacity(0.13), radius: 12, y: 3)
       HushCursor(openness: openness)
-        .fill(Color(red: 0.07, green: 0.10, blue: 0.18), style: FillStyle(eoFill: true))
+        .fill(.primary, style: FillStyle(eoFill: true))
         .frame(width: 22, height: 25).offset(x: 1, y: 1)
     }.frame(width: 56, height: 55)
   }
 }
 
 struct VoiceArtwork: View {
-  @Environment(\.colorScheme) private var appearance
   let from: VoiceStatus
   let to: VoiceStatus
   let elapsed: TimeInterval
@@ -219,28 +211,17 @@ struct VoiceArtwork: View {
     let t = min(1, max(0, elapsed / 0.30))
     return t * t * (3 - 2 * t)
   }
-  private var ink: Color {
-    Color(white: appearance == .light ? 0.14 : 0.94)
-  }
-
-  private var glass: some View {
-    Capsule().fill(Color(white: appearance == .light ? 0.95 : 0.13))
-      .overlay(Capsule().strokeBorder(ink.opacity(0.15), lineWidth: 0.8))
-      .shadow(color: .black.opacity(0.13), radius: 9, y: 4)
-  }
   private func label(_ phase: VoiceStatus.Phase) -> some View {
     Text(phase.rawValue).font(.system(size: 11, weight: .semibold))
-      .foregroundStyle(ink).fixedSize()
+      .fixedSize()
   }
   private func reply(_ text: String, progress: CGFloat) -> some View {
     let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
     return Text(text).font(.system(size: 17, weight: .medium)).tracking(-0.16)
-      .lineSpacing(4).foregroundStyle(.white).multilineTextAlignment(.leading)
+      .lineSpacing(4).multilineTextAlignment(.leading)
       .lineLimit(9).fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, 16).padding(.vertical, 11)
-      .background(Color(white: 0.055).opacity(0.96), in: shape)
-      .overlay(shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.75))
-      .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+      .modifier(VoiceGlass(shape: shape))
       .frame(maxWidth: 357)
       .scaleEffect(0.94 + progress * 0.06, anchor: .top)
       .opacity(progress)
@@ -255,23 +236,23 @@ struct VoiceArtwork: View {
     let blink = change && from.phase != .paused && to.phase == .working ? pow(movement, 6) : 0
     VStack(spacing: 0) {
       ZStack {
-        glass.frame(width: width, height: 27)
         ZStack {
           if change && mix < 1 {
             label(from.phase).offset(y: -14 * mix).opacity(1 - mix)
           }
           label(to.phase).offset(y: change ? 14 * (1 - mix) : 0).opacity(change ? mix : 1)
         }.frame(height: 21).clipped().offset(x: -9)
-        Circle().fill(ink)
-          .overlay(RoundedRectangle(cornerRadius: 1.4).fill(Color(white: appearance == .light ? 0.96 : 0.13))
-            .frame(width: 6, height: 6))
-          .frame(width: 16, height: 16).offset(x: width / 2 - 14.5)
-      }.position(x: Self.size.width / 2, y: Self.pillY)
+        Image(systemName: "stop.circle.fill")
+          .resizable().frame(width: 16, height: 16).offset(x: width / 2 - 14.5)
+      }
+      .frame(width: width, height: 27)
+      .modifier(VoiceGlass(shape: Capsule()))
+      .position(x: Self.size.width / 2, y: Self.pillY)
     }
     .overlay(alignment: .top) {
       VoiceMark(light: light, spin: spin,
                 openness: (1 - resting) * (1 - blink))
-        .scaleEffect(1 + 0.035 * movement).offset(y: 32.5)
+        .scaleEffect(1 + 0.035 * movement).offset(y: 26.5)
     }
     .overlay(alignment: .top) {
       if to.slowConnection {
@@ -279,8 +260,9 @@ struct VoiceArtwork: View {
           Image(systemName: "wifi.exclamationmark").opacity(0.65)
           Text("Slow connection")
         }.font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(ink).frame(width: 126, height: 27)
-          .background(glass).opacity(from.slowConnection ? 1 : mix).offset(y: 115.5)
+          .frame(width: 126, height: 27)
+          .modifier(VoiceGlass(shape: Capsule()))
+          .opacity(from.slowConnection ? 1 : mix).offset(y: 115.5)
       }
     }
     .overlay(alignment: .top) {
@@ -320,36 +302,40 @@ private struct Transition: View {
 
 /// One proposed step under the pill, in full, with the two possible answers.
 struct ReviewCard: View {
+  @Environment(\.accessibilityReduceTransparency) private var opaque
   let job: Job
   let waiting: Int
   let decide: (Bool) -> Void
 
-  private func button(_ title: String, primary: Bool, _ go: Bool) -> some View {
-    Button { decide(go) } label: {
-      Text(title).font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(primary ? .black : .white)
-        .padding(.horizontal, 15).frame(height: 30)
-        .background(.white.opacity(primary ? 1 : 0.16), in: Capsule())
-        .contentShape(Capsule())
-    }.buttonStyle(.plain)
+  @ViewBuilder
+  private var actions: some View {
+    let skip = Button("Skip") { decide(false) }
+    let approve = Button("Do it") { decide(true) }
+    if #available(macOS 26, *), !opaque {
+      skip.buttonStyle(.glass)
+      approve.buttonStyle(.glassProminent)
+    } else {
+      skip.buttonStyle(.bordered)
+      approve.buttonStyle(.borderedProminent)
+    }
   }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       Text([job.app ?? "Hush", job.window ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         + (waiting > 0 ? " · \(waiting) more after this" : ""))
-        .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+        .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
-      Text(job.note).font(.system(size: 17)).foregroundStyle(.white).lineSpacing(3)
+      Text(job.note).font(.system(size: 17)).lineSpacing(3)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
         Spacer()
-        button("Skip", primary: false, false)
-        button("Do it", primary: true, true)
-      }.padding(.top, 7)
+        actions
+      }.controlSize(.large).padding(.top, 7)
     }
     .padding(.leading, 16).padding([.trailing, .bottom], 12).padding(.top, 12)
     .frame(width: 330)
-    .background(.black, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    .modifier(VoiceGlass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
   }
 }
 
