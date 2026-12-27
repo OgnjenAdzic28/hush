@@ -5,7 +5,7 @@ mod neighbor;
 use crate::{Node, Role, States, locator::take_quoted};
 pub use neighbor::field_right_of;
 
-pub const SYNTAX: &str = r#"set field|search "Name" "Value" [from "Old"] · set field right-of text|button "Label" "Value" from "Old" · set checkbox|switch "Name" on|off · select tab|radio "Name" · click button "Name" expect ROLE "Label" [= "Value"]"#;
+pub const SYNTAX: &str = r#"set field|search "Name" "Value" [from "Old"] · set field right-of text|button "Label" "Value" from "Old" · set checkbox|switch "Name" on|off · select tab|radio|row "Name" · click button "Name" expect ROLE "Label" [= "Value"]"#;
 
 #[derive(Debug, PartialEq)]
 pub struct Control {
@@ -77,7 +77,7 @@ impl Action {
                 " off" => false,
                 _ => return None,
             }),
-            ("select", Role::Tab | Role::Radio) if tail.is_empty() => Goal::Selected,
+            ("select", Role::Tab | Role::Radio | Role::Row) if tail.is_empty() => Goal::Selected,
             ("click", Role::Button) => {
                 let (proof, tail) = named(tail.strip_prefix(" expect ")?)?;
                 if matches!(proof.role, Role::SecureField | Role::Seen | Role::Other) {
@@ -113,7 +113,8 @@ impl Action {
             }
             Goal::Selected => {
                 !node.states.has(States::MIXED)
-                    && (node.states.has(States::SELECTED) || node.states.has(States::CHECKED))
+                    && (node.states.has(States::SELECTED)
+                        || (node.role != Role::Row && node.states.has(States::CHECKED)))
             }
             Goal::Appears(_, None) => true,
             Goal::Window(_) => false,
@@ -160,6 +161,7 @@ mod tests {
             r#"set field right-of text "Title" "New" from "Old""#,
             r#"set checkbox "Gift" off"#,
             r#"select radio "Blue""#,
+            r#"select row "Archive""#,
             r#"click button "Open" expect text "Inside""#,
             r#"click button "Next" expect field "Page" = "2""#,
         ] {
@@ -175,6 +177,8 @@ mod tests {
             r#"set search "Name" "a\nb""#,
             r#"click button "Open""#,
             r#"select tab "Title" now"#,
+            r#"select row[2] "Archive""#,
+            r#"select row """#,
             "click b1",
             r#"click button "A" expect seen "B""#,
             r#"confirm click button "A" expect text "B""#,

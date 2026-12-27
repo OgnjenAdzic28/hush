@@ -76,7 +76,7 @@ struct World {
     ignores_set: bool,
     retitles_on_save: bool,
     busy_titles_after_edit: usize,
-    view_selector: bool,
+    view_selector: Option<Role>,
     replace_selector: bool,
     reset_on_save: bool,
     save_hover: Option<HoverDelivery>,
@@ -224,7 +224,7 @@ impl Platform for Fake {
             self.world.borrow_mut().busy_titles_after_edit -= 1;
             windows[0].title = "Working…".into();
         }
-        if self.world.borrow().view_selector && self.world.borrow().saved {
+        if self.world.borrow().view_selector.is_some() && self.world.borrow().saved {
             windows[0].title = "Summary".into();
         }
         if self.world.borrow().retitles_on_save && self.world.borrow().saved {
@@ -370,16 +370,18 @@ impl Platform for Fake {
             let role = if world.drawn { Role::Seen } else { Role::Text };
             nodes.push(element(H::Message, role, message, Some(0)));
         }
-        if world.view_selector {
+        if let Some(role) = world.view_selector {
             let handle = if world.saved && world.replace_selector {
                 H::Sheet
             } else {
                 H::Save
             };
-            let mut tab = element(handle, Role::Tab, "Overview", Some(0));
-            tab.actions = Actions::PRESS;
-            tab.states.set(States::SELECTED, world.saved);
-            nodes.push(tab);
+            let mut view = element(handle, role, "Overview", Some(0));
+            view.actions = Actions::PRESS;
+            view.states.set(States::SELECTED, world.saved);
+            // A checked row can still be unselected.
+            view.states.set(States::CHECKED, role == Role::Row);
+            nodes.push(view);
         } else if world.saved {
             nodes.push(element(H::Sheet, Role::Sheet, "Saved", Some(0)));
         } else {
@@ -465,6 +467,9 @@ impl Platform for Fake {
         match op {
             Op::Press(_) if self.world.borrow().press_unsupported => {
                 return Err(Error::Unsupported("no press here".into()));
+            }
+            Op::Select(H::Save) if !self.world.borrow().ignores_set => {
+                self.world.borrow_mut().saved = true;
             }
             Op::Press(H::Save) | Op::Click { .. } => {
                 let mut world = self.world.borrow_mut();

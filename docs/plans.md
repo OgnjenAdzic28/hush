@@ -31,16 +31,21 @@ The MCP tool takes the same strings.
 | `set field right-of text "Project" "Demo" from ""` | An unnamed field beside that exact text. A `button` can also label a field. |
 | `set checkbox "Wrap" off` | The requested on or off state. Also works with `switch`. |
 | `select radio "List"` | The selected option. Also works with `tab`. |
+| `select row "Overview"` | The named row reports that it is selected. A check mark alone is insufficient. |
 | `click button "Next" expect field "Page" = "2"` | The expected value appears after the press. |
 | `click button "Details" expect text "Summary"` | A newly visible named element. |
 | `click button "Preview" expect window "Preview"` | The same window takes the predicted new title. |
 
 Use one exact running app name, bundle ID or PID and the full title of its main window.
 When the title changes briefly during an action, Hush waits for the expected title
-on the original window. A plan made entirely of tab or radio selections may also
+on the original window. A plan made entirely of tab, radio or row selections may also
 follow a title change when the same native control stays selected on that window.
 A replacement with the same title requires a new observation
 before continuing in that session. A plan never follows a newly opened window.
+
+Use `select row` for a row with a unique native name. Check the final selection.
+An app may open an item or change the view when selecting it. A row that only
+has a label drawn inside it may need inspection after an ordinary `act` instead.
 
 Names and values are literal. Escape double quotes and backslashes with a backslash.
 A field edit may end in `from "Old value"` to protect against overwriting another edit.

@@ -107,7 +107,7 @@ impl<P: Platform> Engine<P> {
                     );
                 }
                 let selected = views_only.then(|| {
-                    let r = super::target_ref(&step).expect("selection is a native press");
+                    let r = super::target_ref(&step).expect("selection has a native target");
                     (
                         window.title.clone(),
                         self.mirror(&app, &window)
@@ -285,6 +285,10 @@ fn resolve<H: Clone + Eq + std::hash::Hash>(
     }
     if node.states.has(States::MIXED) {
         return Err(Error::Stale("control has mixed state".into()));
+    }
+    if action.target.label().role == hush_core::Role::Row {
+        // A press can open the item. Ask for selection even on pressable rows.
+        return Ok(Some(Step::Select { r }));
     }
     Ok(Some(Step::Click {
         target: Target::Ref(r),
