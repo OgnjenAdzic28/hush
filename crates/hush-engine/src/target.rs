@@ -32,6 +32,12 @@ pub(super) enum Lookup {
     Picture,
 }
 
+fn new_main<'a>(windows: &'a [WindowInfo], known: &HashSet<u64>) -> Option<&'a WindowInfo> {
+    windows
+        .iter()
+        .find(|w| w.main && !w.minimized && !known.contains(&w.id))
+}
+
 fn unique_title<'a>(windows: &'a [WindowInfo], title: &str) -> Result<&'a WindowInfo> {
     let mut matches = windows.iter().filter(|w| w.title == title);
     match (matches.next(), matches.next()) {
@@ -216,10 +222,7 @@ impl<P: Platform> Engine<P> {
     /// window seen is added to `known`, so each one is followed once.
     pub(crate) fn opened(&self, app: &AppInfo, known: &mut HashSet<u64>) -> Option<WindowInfo> {
         let windows = self.platform.windows(app).ok()?;
-        let new = windows
-            .iter()
-            .find(|w| w.main && !w.minimized && !known.contains(&w.id))
-            .cloned();
+        let new = new_main(&windows, known).cloned();
         known.extend(windows.iter().map(|w| w.id));
         new
     }
@@ -320,10 +323,13 @@ impl<P: Platform> Engine<P> {
             known.extend(self.platform.windows(&running)?.iter().map(|w| w.id));
         }
         self.platform.open(&app, opening)?;
+        // Compare every poll to the windows from before launch. A new window
+        // can appear before it becomes main, or while still minimized.
         let deadline = Instant::now() + START_LIMIT;
         while Instant::now() < deadline {
             if let Ok(running) = self.find_app(&app.name)
-                && let Some(window) = self.opened(&running, &mut known)
+                && let Ok(windows) = self.platform.windows(&running)
+                && let Some(window) = new_main(&windows, &known)
             {
                 return Ok(format!(
                     "# opened {} in the background · window \"{}\"\n",
