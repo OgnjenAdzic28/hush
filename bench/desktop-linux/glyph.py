@@ -2,15 +2,15 @@
 Read only pixels captured from this Hush target. Never return click coordinates.
 """
 
-from functools import cache
 import unicodedata
+from functools import cache
 
 
 @cache
 def symbol(query):
+    import cv2
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
-    import cv2
 
     cv2.setNumThreads(1)
     font = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf", 109)

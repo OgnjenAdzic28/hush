@@ -2,7 +2,7 @@ FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     fonts-noto-color-emoji python3-pil python3-opencv python3-numpy \
     python3 xvfb xauth dbus dbus-x11 at-spi2-core libatk-adaptor libgail-common \
-    fonts-dejavu-core tesseract-ocr tesseract-ocr-eng fontconfig libxkbcommon-x11-0 libx11-6 libxcb1 \
+    pulseaudio fonts-dejavu-core tesseract-ocr tesseract-ocr-eng fontconfig libxkbcommon-x11-0 libx11-6 libxcb1 \
     abiword gnumeric galculator gnome-clocks gnome-characters gucharmap kwrite \
     focuswriter xournalpp gnome-font-viewer librsvg2-common libgtk-3-bin shared-mime-info \
     $(for p in l3afpad ghostwriter notepadqq kcalc mate-calc mate-system-monitor lxappearance \
@@ -14,7 +14,7 @@ COPY optional/ /tmp/optional/
 RUN if [ -f /tmp/optional/pinta.deb ]; then dpkg -i /tmp/optional/pinta.deb; fi
 COPY hush /usr/local/bin/hush
 RUN ldd /usr/local/bin/hush && /usr/local/bin/hush --version
-COPY goals.py glyph.py bounds.py one.py paired.py tasks.json language.py weights.json prompts.json /
+COPY goals.py glyph.py bounds.py one.py view.py tasks.json /
 USER ubuntu
 ENV HOME=/home/ubuntu OMP_THREAD_LIMIT=1 OPENBLAS_NUM_THREADS=1 LANG=C.UTF-8 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 \
     XDG_RUNTIME_DIR=/tmp/seat PYTHONDONTWRITEBYTECODE=1 HUSH_SESSION=trial

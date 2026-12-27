@@ -1,17 +1,55 @@
+import json
+import os
+import subprocess
 import unittest
+from unittest.mock import patch
 
-from run import decode
+from run import decode, main, run
 
 
 class Results(unittest.TestCase):
     def test_accept_one_identified_result_even_with_noisy_children(self):
-        record = 'HUSH-RESULT {"package":"p","verified":true}\n'
-        self.assertTrue(decode("p", "Registry started\n" + record + "shutdown\n")["verified"])
+        events = [
+            {"verb": v, "code": 0, "reply": "ok"} for v in ("observe", "observe", "act", "observe")
+        ]
+
+        def record(items):
+            return (
+                "HUSH-RESULT "
+                + json.dumps({"package": "p", "verified": True, "events": items, "start_index": 1})
+                + "\n"
+            )
+
+        ok = record(events)
+        self.assertTrue(decode("p", "Registry started\n" + ok + "shutdown\n")["verified"])
         for text in (
             "",
             "HUSH-RESULT {",
-            record + record,
-            record.replace('"p"', '"another"'),
-            record.replace("true", '"true"'),
+            ok + ok,
+            ok.replace('"p"', '"another"'),
+            ok.replace("true", '"true"'),
+            record(events[:-1]),
+            record([events[0]] * 5),
+            record([*events[:-1], dict(events[-1], code=1)]),
         ):
             self.assertFalse(decode("p", text)["verified"])
+
+    def test_host_refuses_before_starting_a_container(self):
+        with patch.dict(os.environ, {}, clear=True), patch("run.subprocess.run") as start:
+            with self.assertRaises(SystemExit):
+                main()
+            start.assert_not_called()
+
+    def test_trial_cannot_see_network_or_host_mounts(self):
+        with patch("run.subprocess.run", return_value=subprocess.CompletedProcess([], 137)) as start:
+            self.assertFalse(run("sample")["verified"])
+        args = start.call_args.args[0]
+        for arg in (
+            "--network=none",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--rm",
+            "--security-opt=no-new-privileges",
+        ):
+            self.assertIn(arg, args)
+        self.assertFalse(set(args) & {"--mount", "-v", "--volume", "--privileged"})

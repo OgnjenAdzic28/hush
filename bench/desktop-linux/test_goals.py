@@ -1,13 +1,17 @@
 """The checker consumes a new observation after each action."""
 
+import re
 import unittest
 from unittest.mock import patch
 
-from goals import Blocked, solve
+from goals import solve
+from one import choose_entry
+from view import Blocked
 
 
 class Outcomes(unittest.TestCase):
-    def drive(self, task, views):
+    def drive(self, task, views, pictures=()):
+        frames = iter(pictures)
         reads = iter(views)
         self.commands = []
 
@@ -16,11 +20,45 @@ class Outcomes(unittest.TestCase):
                 return next(reads)
             if verb == "controls":
                 return "50,80"
+            if verb == "see":
+                return str(next(frames))
             self.commands.append(args)
             return "# 1/1 steps · 0.02 s"
 
-        with patch("goals.monotonic", side_effect=range(0, 30, 2)):
+        with patch("view.monotonic", side_effect=range(0, 30, 2)):
             solve(call, task)
+
+    def test_multiple_launchers_require_an_exact_package_entry(self):
+        apps = {"draw": "New draw", "draw-test": "Draft"}
+        self.assertEqual(choose_entry("draw", apps), "New draw")
+        self.assertEqual(choose_entry("writer", {"editor": "New"}), "New")
+        for options in [{}, apps]:
+            with self.assertRaises(Blocked):
+                choose_entry("dra", options)
+
+    def test_named_buttons_in_table_cells_share_one_tool_palette(self):
+        palette = "e1 table"
+        for idx, title in enumerate(["Brush", "Pencil", "Ink"], 1):
+            label = title + r"\nShortcut key: " + title[0]
+            palette += f'\n  i{idx} cell "{label}"\n    b{idx} button "{label}"'
+
+        def selected(i):
+            return re.sub(rf'(b{i} button ".*")', r"\1 [checked]", palette)
+
+        self.drive(["visit", "Pencil", "Ink"], [selected(i) for i in range(1, 4)])
+        self.assertEqual(self.commands, [("click b2",), ("click b3",)])
+        with self.assertRaises(Blocked):
+            self.drive(["visit", "Pencil", "Ink"], [selected(1), selected(2), selected(2)])
+
+    def test_only_start_from_a_selected_empty_template(self):
+        blank = 'i1 cell "Blank Workbook" [selected]\nb2 button "Open Existing Document"'
+        for wrong in [blank.replace(" [selected]", ""), blank + '\ne2 dialog "Warning"']:
+            with self.assertRaises(Blocked):
+                self.drive(["sheet", "A1", "21", "B1", "42"], [wrong])
+            self.assertFalse(self.commands)
+        with self.assertRaises(Blocked):
+            self.drive(["sheet", "A1", "21", "B1", "42"], [blank, blank])
+        self.assertEqual(self.commands, [("double i1",)])
 
     def test_each_draft_is_read_back(self):
         task = ["draft", "first", "next"]
@@ -161,10 +199,10 @@ class Outcomes(unittest.TestCase):
                 + '"\ne7 text "Ln 1, Col 4    Sel 0 (1)    3 chars, 1 lines"'
             )
 
-        self.drive(["draft", "red", "sky"], [start, draft("red"), draft("sky")])
+        self.drive(["draft", "red", "sky"], [start, draft("red"), draft("sky")], [""])
         for wrong in [draft("old"), draft("red").replace("3 chars", "4 chars")]:
             with self.assertRaises(Blocked):
-                self.drive(["draft", "red"], [start, wrong])
+                self.drive(["draft", "red"], [start, wrong], ["", ""])
 
     def test_clear_only_accepts_original_cell_prefix(self):
         start = 't1 search = ""\ne2 table\n  i1 cell "Bright"\n  i2 cell "Bright"'
@@ -197,65 +235,55 @@ class Outcomes(unittest.TestCase):
             self.drive(["visit", "Cut"], [start + '\nc3 checkbox "Cut" = off'])
         self.assertFalse(self.commands)
 
+    def test_calculator_preview_requires_both_the_right_expression_and_answer(self):
+        start = 't1 textarea = ""\ne2 text "Type an expression here"'
+        first = 't1 textarea = "4+3"\ne3 text "Current result: 7"'
+        second = 't1 textarea = "7*5"\ne3 text "Current result: 35"'
+        case = ["math", "4", "+", "3", "7", "*", "5", "35"]
+        self.drive(case, [start, first, second])
+        self.assertEqual(self.commands, [('type "4+3"',), ("key ctrl+a", 'type "7*5"')])
+        for wrong in [
+            first,
+            second.replace("7*5", "6*5"),
+            second.replace("35", "28"),
+            second + '\ne4 text "Current result: 34"',
+        ]:
+            with self.assertRaises(Blocked):
+                self.drive(case, [start, first, wrong])
+
     def test_math_accepts_only_two_fresh_results_in_an_expression_editor(self):
-        ui = 't1 textarea = ""\ne2 text "Type an expression here"'
+        ui = 't1 textarea = ""\ne2 tabs "Calculator"'
         task = ["math", "4", "+", "3", "7", "*", "5", "35"]
-        for frames in [["", "7", "35"], ["", "4+3", "35"], ["", "7", "7"]]:
-            pictures = iter(frames)
-            actions = []
-
-            def call(verb, *args):
-                if verb == "act":
-                    actions.append(args)
-                return next(pictures, frames[-1]) if verb == "see" else ui
-
-            if "7" in frames and frames[-1] == "35":
-                solve(call, task)
-                self.assertEqual(actions, [('type "4+3"', "key Return"), ('type "*5"', "key Return")])
-            else:
-                with self.assertRaises(Blocked):
-                    solve(call, task)
+        self.drive(task, [ui] * 3, ["", "7", "35"])
+        self.assertEqual(self.commands, [('type "4+3"', "key Return"), ('type "*5"', "key Return")])
+        for frames in [["", "4+3", "4+3"], ["", "7", "7", "7"]]:
+            with self.assertRaises(Blocked):
+                self.drive(task, [ui] * 3, frames)
 
     def test_search_closes_a_newly_opened_panel_and_recovers_prior_selection(self):
         start = 'b1 button "Search"\ni1 row "People" [selected]'
         opened = 'b1 button "Search" [checked]\nt1 field = ""\ne1 group "Search Results"'
         for restored in [start, start.replace("People", "Places")]:
-            screens = iter([start, opened, opened.replace('""', '"rocket"'), opened, opened, restored])
-            frames = iter(["0.1", "0.96", "0.1"])
-            actions = []
-
-            def call(verb, *args):
-                if verb == "act":
-                    actions.append(args)
-                    return ""
-                return next(screens) if verb == "observe" else next(frames)
-
-            with patch("goals.monotonic", side_effect=range(0, 30, 2)):
-                if restored == start:
-                    solve(call, ["search", "rocket"])
-                else:
-                    with self.assertRaises(Blocked):
-                        solve(call, ["search", "rocket"])
-            self.assertEqual(actions[0], actions[-1])
+            screens = [start, opened, opened.replace('""', '"rocket"'), opened, opened, restored]
+            args = (["search", "rocket"], screens, [0.1, 0.96, 0.1])
+            if restored == start:
+                self.drive(*args)
+            else:
+                with self.assertRaises(Blocked):
+                    self.drive(*args)
+            self.assertEqual(self.commands[0], self.commands[-1])
 
     def test_empty_timeline_requires_a_visible_new_track_and_undo(self):
         start = '# Editor · window "Untitled"\ne1 window "Timeline"\ni1 row "<empty>"\nb1 button "Undo" [disabled]\nb2 button "Timeline Menu"'
         menu = start + '\nm1 menuitem "Add Video Track"'
         added = start.replace(" [disabled]", "") + '\ne2 text "V1"'
         for restored in [start, added]:
-            frames = iter([start, menu, menu, added, restored])
-
-            def call(verb, *args):
-                if verb == "controls":
-                    return "20,15"
-                return next(frames) if verb == "observe" else ""
-
-            with patch("goals.monotonic", side_effect=range(0, 30, 2)):
-                if restored == start:
-                    solve(call, ["track", "Video Track"])
-                else:
-                    with self.assertRaises(Blocked):
-                        solve(call, ["track", "Video Track"])
+            screens = [start, menu, menu, added, restored]
+            if restored == start:
+                self.drive(["track", "Video Track"], screens, ["", ""])
+            else:
+                with self.assertRaises(Blocked):
+                    self.drive(["track", "Video Track"], screens, ["", ""])
 
     def test_a_changed_category_may_require_a_newly_enabled_back_control(self):
         start = 't1 search = ""\nt2 combo "Food"\nb1 button "Back" [disabled]\ni1 cell "Carrot"'
@@ -277,17 +305,10 @@ class Outcomes(unittest.TestCase):
             ([0.99], False),
             ([0.1, 0.9, 0.8], False),
         ]:
-            frames = iter(scores)
-            screens = iter([before, after, before, before])
-
-            def call(verb, *args):
-                if verb == "observe":
-                    return next(screens)
-                return str(next(frames, scores[-1])) if verb == "see" else ""
-
             try:
-                with patch("goals.monotonic", side_effect=range(0, 30, 2)):
-                    solve(call, ["search", "smiling face with halo"])
+                self.drive(
+                    ["search", "smiling face with halo"], [before, after, before, before], scores
+                )
             except Blocked:
                 self.assertFalse(verified)
             else:

@@ -2,19 +2,20 @@
 
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from time import monotonic
 
-from goals import solve, Blocked
 from bounds import target
+from goals import solve
+from view import Blocked
 
 
 def run(*args):
-    return subprocess.run(args, capture_output=True, text=True, timeout=20)
+    return subprocess.run(args, check=False, capture_output=True, text=True, timeout=20)
 
 
 def recognize(app, *glyph):
@@ -40,17 +41,27 @@ def recognize(app, *glyph):
 
 def desktop_name(package):
     files = run("dpkg-query", "-L", package)
-    choices = []
+    choices = {}
     for item in files.stdout.splitlines():
         if not item.startswith("/usr/share/applications/") or not item.endswith(".desktop"):
             continue
         text = Path(item).read_text().partition("[Desktop Entry]")[2].split("\n[", 1)[0]
-        match = re.search(r"^Name=(.+)$", text, re.M)
-        if match and not re.search(r"^(Hidden|NoDisplay)=true$", text, re.M):
-            choices.append(match[1])
-    if len(choices) != 1:
-        raise Blocked("no unique desktop entry")
-    return choices[0]
+        match = re.search(r"^Name=(.+)$", text, re.MULTILINE)
+        if (
+            match
+            and re.search(r"^Type=Application$", text, re.MULTILINE)
+            and not re.search(r"^(Hidden|NoDisplay)=true$", text, re.MULTILINE)
+        ):
+            choices[Path(item).stem] = match[1]
+    return choose_entry(package, choices)
+
+
+def choose_entry(package, choices):
+    if package in choices:
+        return choices[package]
+    if len(choices) == 1:
+        return next(iter(choices.values()))
+    raise Blocked("no unique desktop entry")
 
 
 def trial(package, task, data):
@@ -58,11 +69,21 @@ def trial(package, task, data):
         raise SystemExit("Run only in a disposable desktop")
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
     runtime.mkdir(mode=0o700)
+    # Serve a disposable silent sound device. The guest has no hardware or host sockets.
+    audio = run(
+        "pulseaudio",
+        "--start",
+        "--exit-idle-time=-1",
+        "-n",
+        "--load=module-null-sink",
+        "--load=module-native-protocol-unix",
+    )
+    data["virtual_audio"] = audio.returncode == 0
     app = desktop_name(package)
     data["app"] = app
     events = data["events"] = []
 
-    def invoke(events, verb, *args):
+    def call(verb, *args):
         if len(events) >= 40 or verb not in {"observe", "act", "see", "controls"}:
             raise Blocked("call limit")
         start = monotonic()
@@ -81,52 +102,30 @@ def trial(package, task, data):
             reply = recognize(app, *args) if verb == "see" else run("hush", verb, app, *args)
         elapsed = round(1000 * (monotonic() - start), 2)
         text = reply.stdout if not reply.returncode else reply.stderr
-        events.append(dict(verb=verb, args=args, ms=elapsed, reply=text[:16000], code=reply.returncode))
+        events.append(
+            {"verb": verb, "args": args, "ms": elapsed, "reply": text[:16000], "code": reply.returncode}
+        )
         if reply.returncode:
             raise Blocked(f"{verb} failed")
         if verb == "act":
-            steps = len(args) - int("--full" in args) - 2 * int("--window" in args)
+            steps = len(args)
             if f"# {steps}/{steps} steps" not in text or "# stopped at step" in text:
                 raise Blocked("action stopped")
         return text
 
-    def call(verb, *args):
-        return invoke(events, verb, *args)
-
     # Include the first launch in cold time. Count the proof reads inside the task time.
     started = monotonic()
     view = call("observe", "--full")
-    while not re.search(r"^ *[a-z]\d+ ", view, re.M):
+    while not re.search(r"^ *[a-z]\d+ ", view, re.MULTILINE):
         if monotonic() - started > 12:
             data["apps"] = run("hush", "apps").stdout[:512]
             raise Blocked("no controls")
-        if "isn't running" in view:
-            # A different reported executable name must never trigger a second launch.
-            listing = run("hush", "apps").stdout
-            data["apps"] = listing[:512]
-            names = re.findall(r"^(.+?) · running$", listing, re.M)
-            if not names:
-                continue
-            if len(names) != 1 or names[0].casefold() != app.split()[0].casefold():
-                raise Blocked("ambiguous running name")
-            app = names[0]
-            data["running_name"] = app
+        # Observe the already launched process without starting a second copy.
         view = call("observe", "--full", "--native")
     data["launch_ms"] = round(1000 * (monotonic() - started), 2)
     data["start_index"] = len(events)
     warm = monotonic()
     try:
-        request = json.loads(Path("/prompts.json").read_text()).get(package)
-        if request is not None:
-            from language import predict
-
-            before = monotonic()
-            decoded = predict(request)
-            data["intent_ms"] = round(1000 * (monotonic() - before), 3)
-            data["predicted"] = decoded
-            if decoded != task:
-                raise Blocked("request mismatch")
-            task = decoded
         solve(call, task)
         data["verified"] = True
     finally:
@@ -136,7 +135,7 @@ def trial(package, task, data):
 def main():
     name = sys.argv[1]
     task = json.loads(Path("/tasks.json").read_text())[name]
-    data = dict(package=name, verified=False)
+    data = {"package": name, "verified": False}
     try:
         trial(name, task, data)
     except (Blocked, subprocess.TimeoutExpired) as exc:

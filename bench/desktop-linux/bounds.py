@@ -1,5 +1,6 @@
 """Only native Hush bounds, only in the guest. No image positions."""
 
+import json
 import re
 
 
@@ -8,10 +9,10 @@ def target(screen, ref, view):
         if not ok:
             raise ValueError("control no longer available")
 
-    head = re.search(r'^# (.+?) · window "([^"]*)" (\d+)x(\d+)', screen, re.M)
+    head = re.search(r'^# (.+?) · window ("(?:[^"\\]|\\.)*") (\d+)x(\d+)', screen, re.MULTILINE)
     ensure(head and "newer window in front" not in screen and "also has window" not in screen)
     width, height = map(int, head.groups()[-2:])
-    ensure(view["version"] == 1 and view["app"] == head[1] and view["title"] == head[2])
+    ensure(view["version"] == 1 and view["app"] == head[1] and view["title"] == json.loads(head[2]))
     ensure(view["window_points"] == [width, height])
     (source,) = [s.strip() for s in screen.splitlines() if s.strip().startswith(ref + " ")]
     (node,) = [v for v in view["elements"] if v["ref"] == ref]
