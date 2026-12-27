@@ -1,0 +1,130 @@
+use super::*;
+
+fn plan(engine: &mut Engine<Fake>, steps: &[&str]) -> Result<String> {
+    engine.plan(
+        "Editor",
+        "Doc",
+        &steps.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+    )
+}
+
+#[test]
+fn a_plan_reads_back_before_continuing_and_skips_satisfied_edits() {
+    let mut engine = Engine::new(Fake::new());
+    let edit = r#"set field "Name" "Ada {literal}""#;
+    let report = plan(&mut engine, &[edit]).unwrap();
+    assert!(
+        report.starts_with("# 1/1 steps verified · 0 already"),
+        "{report}"
+    );
+    assert!(report.contains("Ada {literal}"), "{report}");
+    assert!(plan(&mut engine, &[edit]).unwrap().contains("1 already"));
+    let report = plan(
+        &mut engine,
+        &[
+            r#"set field "Name" "Ben" from "Ada {literal}""#,
+            r#"click button "Save" expect sheet "Saved""#,
+        ],
+    )
+    .unwrap();
+    assert!(report.starts_with("# 2/2 steps verified"), "{report}");
+    let world = engine.platform().world.borrow();
+    assert_eq!(world.received, [7, 7, 7]);
+    assert_eq!(world.name, "Ben");
+    assert!(world.saved);
+}
+
+#[test]
+fn an_ignored_edit_does_not_run_the_following_click() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().ignores_set = true;
+    let err = plan(
+        &mut engine,
+        &[
+            r#"set field "Name" "Ada""#,
+            r#"click button "Save" expect sheet "Saved""#,
+        ],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("0/2") && err.contains("may have run"), "{err}");
+    let world = engine.platform().world.borrow();
+    assert_eq!(world.received, [7]);
+    assert!(!world.saved);
+}
+
+#[test]
+fn a_bad_tail_or_ambiguous_target_never_gets_an_action() {
+    let mut engine = Engine::new(Fake::new());
+    let edit = r#"set field "Name" "Ada""#;
+    for steps in [
+        vec![edit, "key enter"],
+        vec![edit, edit],
+        vec![edit; 9],
+        vec![r#"set field "Na" "Ada""#],
+        vec![r#"set field "Name" "Ada" from "Bob""#],
+        vec![r#"click button "Save" expect field "Name""#],
+    ] {
+        assert!(plan(&mut engine, &steps).is_err(), "{steps:?}");
+    }
+    assert!(engine.plan("Edit", "Doc", &[edit.into()]).is_err());
+    assert!(engine.plan("Editor", "Do", &[edit.into()]).is_err());
+    engine.platform().world.borrow_mut().secret_name = true;
+    assert!(plan(&mut engine, &[edit]).is_err());
+    assert!(engine.platform().world.borrow().received.is_empty());
+}
+
+#[test]
+fn a_plan_cannot_override_a_confirmation_or_follow_a_replaced_window() {
+    let mut engine = Engine::new(Fake::new());
+    let click = r#"click button "Save" expect sheet "Saved""#;
+    engine.set_limits(hush_core::Limits::parse("confirm Editor: save").unwrap());
+    assert!(
+        plan(&mut engine, &[click])
+            .unwrap_err()
+            .to_string()
+            .contains("asked before")
+    );
+    assert!(engine.platform().world.borrow().received.is_empty());
+    engine.set_limits(hush_core::Limits::default());
+    {
+        let mut world = engine.platform().world.borrow_mut();
+        world.closes_on_save = true;
+        world.reopens = true;
+    }
+    assert!(plan(&mut engine, &[click, r#"set field "Name" "Ada""#]).is_err());
+    assert_eq!(engine.platform().world.borrow().received, [7]);
+}
+
+#[test]
+fn only_a_predicted_title_change_on_the_same_window_is_a_checkpoint() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().retitles_on_save = true;
+    let click = r#"click button "Save" expect window "Saved""#;
+    assert!(plan(&mut engine, &[click]).is_ok());
+    let mut engine = Engine::new(Fake::new());
+    {
+        let mut world = engine.platform().world.borrow_mut();
+        world.retitles_on_save = true;
+        world.closes_on_save = true;
+        world.reopens = true;
+    }
+    assert!(plan(&mut engine, &[click]).is_err());
+}
+
+#[test]
+fn a_later_action_cannot_silently_undo_an_earlier_edit() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().reset_on_save = true;
+    let error = plan(
+        &mut engine,
+        &[
+            r#"set field "Name" "Ada""#,
+            r#"click button "Save" expect sheet "Saved""#,
+        ],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("final check of step 1"), "{error}");
+    assert_eq!(engine.platform().world.borrow().received, [7, 7]);
+}

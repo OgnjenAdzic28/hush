@@ -60,44 +60,7 @@ impl Native {
         &self,
         mirror: &Mirror<H>,
     ) -> Result<Step> {
-        let missing = || {
-            Error::NotFound(format!(
-                "Expected one available native {}",
-                self.role.word()
-            ))
-        };
-        // Check the full tree for ambiguous names, including a disabled or
-        // folded duplicate. Only a control present in the outline can be used.
-        let nodes = &mirror.snapshot().nodes;
-        let mut matches = nodes
-            .iter()
-            .filter(|node| node.role == self.role && node.name.trim() == self.name.trim());
-        let (Some(target), None) = (matches.next(), matches.next()) else {
-            return Err(missing());
-        };
-        if target.name != self.name {
-            return Err(missing());
-        }
-        let mut node = target;
-        loop {
-            if [
-                States::DISABLED,
-                States::HIDDEN,
-                States::BUSY,
-                States::OFFSCREEN,
-            ]
-            .iter()
-            .any(|&state| node.states.has(state))
-            {
-                return Err(missing());
-            }
-            let Some(parent) = node.parent else { break };
-            node = &nodes[parent];
-        }
-        let (r, _) = mirror
-            .nodes()
-            .find(|(_, n)| n.role == self.role && n.name == self.name)
-            .ok_or_else(missing)?;
+        let (r, _) = exact(mirror, self.role, &self.name)?;
         Ok(match &self.value {
             Some(value) => Step::Set {
                 r,
@@ -110,4 +73,45 @@ impl Native {
             },
         })
     }
+}
+
+pub(super) fn exact<'a, H: Clone + Eq + std::hash::Hash>(
+    mirror: &'a Mirror<H>,
+    role: Role,
+    name: &str,
+) -> Result<(hush_core::Ref, &'a hush_core::Node<H>)> {
+    let missing = || Error::NotFound(format!("Expected one available native {}", role.word()));
+    // Check the full tree for ambiguous names, including a disabled or
+    // folded duplicate. Only a control present in the outline can be used.
+    let nodes = &mirror.snapshot().nodes;
+    let mut matches = nodes
+        .iter()
+        .filter(|node| node.role == role && node.name.trim() == name.trim());
+    let (Some(target), None) = (matches.next(), matches.next()) else {
+        return Err(missing());
+    };
+    if target.name != name {
+        return Err(missing());
+    }
+    let mut node = target;
+    loop {
+        if [
+            States::DISABLED,
+            States::HIDDEN,
+            States::BUSY,
+            States::OFFSCREEN,
+        ]
+        .iter()
+        .any(|&state| node.states.has(state))
+        {
+            return Err(missing());
+        }
+        let Some(parent) = node.parent else { break };
+        node = &nodes[parent];
+    }
+    let found = mirror
+        .nodes()
+        .find(|(_, n)| n.role == role && n.name == name)
+        .ok_or_else(missing)?;
+    Ok(found)
 }

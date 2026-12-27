@@ -274,7 +274,7 @@ fn a_session_initializes_lists_tools_and_calls_them() {
     assert_eq!(
         names,
         [
-            "apps", "observe", "act", "timeline", "script", "see", "record"
+            "apps", "observe", "act", "plan", "timeline", "script", "see", "record"
         ]
     );
     assert!(
@@ -332,6 +332,31 @@ fn actions_and_timelines_only_include_a_scaled_picture_when_requested() {
         );
         assert_eq!(result[1]["data"], "/9j/");
     }
+}
+
+#[test]
+fn plan_never_falls_back_to_an_unverified_action() {
+    let mut engine = Engine::new(One {
+        fields: vec!["Name"],
+        ..One::default()
+    });
+    let step = r#"set field "Name" "Ada""#;
+    for args in [
+        json!({"app":"Notes","steps":[step]}),
+        json!({"app":"Notes","window":"Notes","steps":[step],"confirm":true}),
+        json!({"app":"Notes","window":"Notes","steps":[step, {"field":"x","value":"y"}]}),
+    ] {
+        assert_eq!(
+            crate::tools::call(&mut engine, "plan", &args)["isError"],
+            true
+        );
+    }
+    assert!(!engine.platform().acted.get());
+    let args = json!({"app":"Notes","window":"Notes","steps":[step]});
+    let reply = crate::tools::call(&mut engine, "plan", &args);
+    assert_eq!(reply["isError"], true);
+    assert!(reply.to_string().contains("may have run"), "{reply}");
+    assert_eq!(engine.platform().edits.borrow().len(), 1);
 }
 
 #[test]
