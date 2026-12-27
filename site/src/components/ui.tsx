@@ -22,9 +22,9 @@ export function Reveal({ delay = 0, className, children, ...rest }: HTMLMotionPr
 
 type Variant = 'dark' | 'soft' | 'soft-dark'
 const variants: Record<Variant, string> = {
-  dark: 'bg-accent text-on-accent hover:bg-accent/90',
+  dark: 'bg-ink text-on-ink hover:bg-ink/85',
   soft: 'bg-paper-2 text-ink hover:bg-line',
-  'soft-dark': 'bg-[#26263d] text-[#eeefff] hover:bg-[#343452]',
+  'soft-dark': 'bg-[#272725] text-[#edece8] hover:bg-[#31312e]',
 }
 /** Every button on the page is this one size, from the header to the closing block. */
 export function buttonClass(variant: Variant = 'dark') {
