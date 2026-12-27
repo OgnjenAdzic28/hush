@@ -38,16 +38,7 @@ jobs:
       - if: steps.binary.outputs.cache-hit != 'true'
         run: cargo build --locked --release -p hush
       - run: shasum -a 256 target/release/hush
-      - name: Install Keka in the guest
-        run: |
-          cd "$RUNNER_TEMP"
-          curl --fail --location --max-time 90 -o keka.dmg https://github.com/aonez/Keka/releases/download/v1.6.8/Keka-1.6.8.dmg
-          echo "25a4daf0492b7e3bca043c8a7ba1ae97507dd8dbf872811daf74b01f16a12125  keka.dmg" | shasum -a 256 -c -
-          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/keka" keka.dmg
-          ditto keka/Keka.app /Applications/Keka.app
-          codesign --verify --deep --strict /Applications/Keka.app
-          hdiutil detach "$RUNNER_TEMP/keka"
-      - name: Inspect each app through Hush
+      - name: Verify six guest tasks through Hush
         run: python3 -u bench/desktop/run.py
       - uses: actions/upload-artifact@v4
         if: always()

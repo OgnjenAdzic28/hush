@@ -16,13 +16,21 @@ class Isolation(unittest.TestCase):
             run.assert_not_called()
 
     def test_self_hosted_is_not_disposable(self):
-        env = dict(GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="self-hosted", RUNNER_OS="macOS",
-                   GITHUB_RUN_ID="100", GITHUB_WORKSPACE="/Users/runner/work/hush/hush",
-                   RUNNER_TEMP="/Users/runner/work/_temp")
-        with patch.dict(os.environ, env, clear=True), patch("guest.sys.platform", "darwin"), \
-                patch("guest.Path.home", return_value=Path("/Users/runner")), \
-                patch("guest.Path.cwd", return_value=Path(env["GITHUB_WORKSPACE"])), \
-                patch("guest.subprocess.run") as run:
+        env = dict(
+            GITHUB_ACTIONS="true",
+            RUNNER_ENVIRONMENT="self-hosted",
+            RUNNER_OS="macOS",
+            GITHUB_RUN_ID="100",
+            GITHUB_WORKSPACE="/Users/runner/work/hush/hush",
+            RUNNER_TEMP="/Users/runner/work/_temp",
+        )
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("guest.sys.platform", "darwin"),
+            patch("guest.Path.home", return_value=Path("/Users/runner")),
+            patch("guest.Path.cwd", return_value=Path(env["GITHUB_WORKSPACE"])),
+            patch("guest.subprocess.run") as run,
+        ):
             with self.assertRaises(SystemExit):
                 Desktop()
             run.assert_not_called()
@@ -32,11 +40,15 @@ class Isolation(unittest.TestCase):
             bundle = Path(tmp) / "Sample.app"
             (bundle / "Contents").mkdir(parents=True)
             (bundle / "Contents/Info.plist").write_bytes(
-                b"<plist><dict><key>CFBundleExecutable</key><string>Sample</string></dict></plist>")
+                b"<plist><dict><key>CFBundleExecutable</key><string>Sample</string></dict></plist>"
+            )
             guest = Desktop.__new__(Desktop)
             guest._run = Mock(return_value='# opened Sample in the background · window "Home"')
-            with patch("guest.processes", side_effect=[set(), {"21"}, {"29"}, {"29"}]), \
-                    patch("guest.marked", side_effect=[True, False]), patch("guest.os.kill") as kill:
+            with (
+                patch("guest.processes", side_effect=[set(), {"21"}, {"29"}, {"29"}]),
+                patch("guest.marked", side_effect=[True, False]),
+                patch("guest.os.kill") as kill,
+            ):
                 with self.assertRaisesRegex(SystemExit, "Discard"):
                     with guest.launch(bundle) as call:
                         call("observe", "--full")
@@ -44,9 +56,11 @@ class Isolation(unittest.TestCase):
                 self.assertEqual([x.args[0] for x in guest._run.call_args_list], ["open"])
 
     def test_hardware_report_keeps_only_exact_category_lines(self):
-        screen = ('# Report "Personal device"\n  i1 row "Memory" [selected]\n'
-                  '  t2 text "Graphics/Displays" = "device identifier"\n'
-                  '  i3 row "Serial Number" = "sample"')
+        screen = (
+            '# Report "Personal device"\n  i1 row "Memory" [selected]\n'
+            '  t2 text "Graphics/Displays" = "device identifier"\n'
+            '  i3 row "Serial Number" = "sample"'
+        )
         self.assertEqual(safe_read("System Information", screen), '  i1 row "Memory" [selected]')
 
 

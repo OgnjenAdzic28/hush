@@ -36,15 +36,18 @@ def processes(binary):
     listing = subprocess.check_output(["/bin/ps", "-axww", "-o", "pid=,comm="], timeout=5)
     return {
         pid.decode()
-        for row in listing.splitlines() if len(parts := row.split(None, 1)) == 2
-        for pid, path in [parts] if path == os.fsencode(binary)
+        for row in listing.splitlines()
+        if len(parts := row.split(None, 1)) == 2
+        for pid, path in [parts]
+        if path == os.fsencode(binary)
     }
 
 
 def marked(pid, token):
     # Inspect only the process at the launched bundle path. Never print its environment.
-    result = subprocess.run(["/bin/ps", "eww", "-p", pid, "-o", "command="],
-                            capture_output=True, timeout=5)
+    result = subprocess.run(
+        ["/bin/ps", "eww", "-p", pid, "-o", "command="], capture_output=True, timeout=5
+    )
     return result.returncode == 0 and token.encode() in result.stdout.split()
 
 
@@ -53,8 +56,9 @@ class Desktop:
         check_host()
         self.root = Path(tempfile.mkdtemp(prefix="hush-", dir=os.environ["RUNNER_TEMP"]))
         self.command = Path.cwd() / "target/release/hush"
-        self.env = {name: os.environ[name] for name in ("PATH", "HOME", "USER", "LANG")
-                    if name in os.environ}
+        self.env = {
+            name: os.environ[name] for name in ("PATH", "HOME", "USER", "LANG") if name in os.environ
+        }
         self.env.update(TMPDIR=str(self.root), HUSH_SESSION=secrets.token_hex(12))
         self.times = []
         self._run("apps")
@@ -69,18 +73,32 @@ class Desktop:
             del env["HUSH_SESSION"]
         start = time.monotonic()
         try:
-            result = subprocess.run([self.command, *args], env=env, capture_output=True,
-                                    text=True, timeout=25)
+            result = subprocess.run(
+                [self.command, *args], env=env, capture_output=True, text=True, timeout=25
+            )
         except subprocess.TimeoutExpired:
             raise Blocked(f"{args[0]} timed out") from None
         finally:
-            self.times.append([args[0], round((time.monotonic()-start)*1000, 2)])
+            self.times.append([args[0], round((time.monotonic() - start) * 1000, 2)])
         if result.returncode:
-            reason = next((reason for reason in ("isn't responding", "no open windows",
-                                                   "no windows", "no running app", "no window",
-                                                   "isn't running", "needs Accessibility",
-                                                   "host", "access was turned off")
-                           if reason in result.stderr), "failed")
+            reason = next(
+                (
+                    reason
+                    for reason in (
+                        "isn't responding",
+                        "no open windows",
+                        "no windows",
+                        "no running app",
+                        "no window",
+                        "isn't running",
+                        "needs Accessibility",
+                        "host",
+                        "access was turned off",
+                    )
+                    if reason in result.stderr
+                ),
+                "failed",
+            )
             raise Blocked(f"{args[0]} {reason}")
         return result.stdout
 
@@ -103,32 +121,23 @@ class Desktop:
                 raise Blocked("could not identify process")
 
             self.process_state = {}
+
             def call(verb, *args):
                 if processes(binary) != {pid} or not marked(pid, token):
                     raise Blocked("process changed")
                 try:
                     return self._run(verb, pid, *args)
                 except Blocked:
-                    state = subprocess.run(["/bin/ps", "-p", pid, "-o", "state=,%cpu=,etime="],
-                                           capture_output=True, timeout=5, text=True)
+                    state = subprocess.run(
+                        ["/bin/ps", "-p", pid, "-o", "state=,%cpu=,etime="],
+                        capture_output=True,
+                        timeout=5,
+                        text=True,
+                    )
                     self.process_state["last"] = state.stdout.split()
                     raise
 
-            try:
-                yield call
-            except Blocked:
-                if "last" in self.process_state and processes(binary)=={pid} and marked(pid, token):
-                    from probe import waiting
-                    self.process_state["wait"] = waiting(pid,self.root)
-                    env=dict(self.env, HUSH_NO_DAEMON="1")
-                    del env["HUSH_SESSION"]
-                    try:
-                        probe=subprocess.run([self.command,"observe",pid,"--full"],env=env,
-                                             capture_output=True,text=True,timeout=15)
-                        self.process_state["independent_read"]=probe.returncode==0 and ' · window "' in probe.stdout
-                    except subprocess.TimeoutExpired:
-                        self.process_state["independent_read"]=False
-                raise
+            yield call
         finally:
             pids = processes(binary)
             if pids:

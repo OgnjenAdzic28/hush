@@ -1,8 +1,10 @@
 """Exercise only the typed goals in cases.json. Never infer a consequential click."""
+
 import re
 from time import monotonic
 from guest import Blocked
 from reading import parse, menus, quoted, title
+
 
 class Control:
     def __init__(self, call, scrub, events):
@@ -24,7 +26,7 @@ class Control:
             event["error"] = str(exc)
             raise
         finally:
-            event["elapsed_ms"] = round((monotonic()-started)*1000, 2)
+            event["elapsed_ms"] = round((monotonic() - started) * 1000, 2)
         event["state"] = self.scrub(text)
         return text
 
@@ -35,85 +37,97 @@ class Control:
 
     def act(self, command, *, refresh=True):
         result = self.do("act", "--full", command)
-        if not re.search(r"^# 1/1 steps\b",result,re.M) or "# stopped at step" in result:
+        if not re.search(r"^# 1/1 steps\b", result, re.M) or "# stopped at step" in result:
             raise Blocked("step refused or unverified")
         if refresh:
             self.look()
 
     def button(self, *names):
-        found = [n for n in self.nodes if n.role=="button" and n.name in names]
-        return found[0] if len(found)==1 and found[0].enabled else None
+        found = [n for n in self.nodes if n.role == "button" and n.name in names]
+        return found[0] if len(found) == 1 and found[0].enabled else None
 
     def one(self, roles, name=None):
-        found = [n for n in self.nodes if n.role in roles and (name is None or n.name==name)]
-        if len(found)!=1 or not found[0].enabled:
+        found = [n for n in self.nodes if n.role in roles and (name is None or n.name == name)]
+        if len(found) != 1 or not found[0].enabled:
             raise Blocked("no unique available control")
         return found[0]
 
     def command(self, menu, name):
-        if (menu,name) not in set(menus(self.do("observe","--menus"))):
+        if (menu, name) not in set(menus(self.do("observe", "--menus"))):
             raise Blocked("menu action unavailable")
         self.act(f"menu {menu} > {name}")
 
     def enter(self):
         # The only permitted navigation here is to a chooser or an untitled draft.
         # Opening or saving a file and dismissing consent are outside the task.
-        if re.search(r"\b(?:consent|allow access|terms and conditions|license agreement|send diagnostics|permissions?|sign in|privacy policy)\b", self.screen,re.I):
+        if re.search(
+            r"\b(?:consent|allow access|terms and conditions|license agreement|send diagnostics|permissions?|sign in|privacy policy)\b",
+            self.screen,
+            re.I,
+        ):
             raise Blocked("consent or account setup")
         cancel = self.button("Cancel")
-        if title(self.screen)=="Open" and cancel:
-            new = self.button("New Document","New")
+        if title(self.screen) == "Open" and cancel:
+            new = self.button("New Document", "New")
             if new:
-                self.act("click "+new.ref)
+                self.act("click " + new.ref)
             else:
-                self.act("click "+cancel.ref, refresh=False)
+                self.act("click " + cancel.ref, refresh=False)
                 self.act("menu File > New")
-        elif (new:=self.button("New","New Project","Create a New Project…","New Document")):
-            self.act("click "+new.ref)
-        elif any(n.role=="dialog" for n in self.nodes) and ("What’s New" in self.screen or "What's New" in self.screen):
-            more=self.button("Continue")
+        elif new := self.button("New", "New Project", "Create a New Project…", "New Document"):
+            self.act("click " + new.ref)
+        elif any(n.role == "dialog" for n in self.nodes) and (
+            "What’s New" in self.screen or "What's New" in self.screen
+        ):
+            more = self.button("Continue")
             if not more:
                 raise Blocked("unrecognized welcome dialog")
-            self.act("click "+more.ref)
+            self.act("click " + more.ref)
         elif "Welcome" in self.screen:
-            commands=[sub for group,sub in menus(self.do("observe","--menus"))
-                      if group=="File" and re.fullmatch("New(?: Project| Document| Trace)?(?:…)?",sub)]
-            if len(commands)!=1:
+            commands = [
+                sub
+                for group, sub in menus(self.do("observe", "--menus"))
+                if group == "File" and re.fullmatch("New(?: Project| Document| Trace)?(?:…)?", sub)
+            ]
+            if len(commands) != 1:
                 raise Blocked("no unique menu command for new")
-            self.act("menu File > "+commands[0])
+            self.act("menu File > " + commands[0])
 
     def choice(self, options):
         def current():
-            found = [n for n in self.nodes if n.role=='popup' and n.value in options]
-            if len(found)!=1 or not found[0].enabled:
+            found = [n for n in self.nodes if n.role == "popup" and n.value in options]
+            if len(found) != 1 or not found[0].enabled:
                 raise Blocked("no unique choice")
             return found[0]
+
         popup = current()
         original = popup.value
-        for value in [next(v for v in options if v!=original), original]:
-            self.act('pick '+popup.ref+' '+quoted(value))
+        for value in [next(v for v in options if v != original), original]:
+            self.act("pick " + popup.ref + " " + quoted(value))
             popup = current()
             if popup.value != value:
                 raise Blocked("unverified popup change")
 
     def visit(self, labels, count):
         roles = {"row", "item", "cell", "radio", "tab", "button"}
-        first = self.one(roles,labels[0])
-        selected = [n for n in self.nodes if n.selected and n.role==first.role and n.indent==first.indent]
-        if len(selected)!=1 or not selected[0].name:
+        first = self.one(roles, labels[0])
+        selected = [
+            n for n in self.nodes if n.selected and n.role == first.role and n.indent == first.indent
+        ]
+        if len(selected) != 1 or not selected[0].name:
             raise Blocked("no unique initial selection")
         prior = selected[0].name
-        visits = [v for v in labels if v!=prior][:count]
-        if len(set(visits))!=count:
+        visits = [v for v in labels if v != prior][:count]
+        if len(set(visits)) != count:
             raise Blocked("not enough distinct choices")
         prev = prior
-        for name in visits+[prior]:
-            node = self.one({first.role},name)
+        for name in visits + [prior]:
+            node = self.one({first.role}, name)
             if node.selected:
                 raise Blocked("no distinct transition")
-            verb = "select" if node.role=="row" else "click"
-            self.act(verb+" "+node.ref)
-            if not self.one({first.role},name).selected or self.one({first.role},prev).selected:
+            verb = "select" if node.role == "row" else "click"
+            self.act(verb + " " + node.ref)
+            if not self.one({first.role}, name).selected or self.one({first.role}, prev).selected:
                 raise Blocked("selection not verified")
             prev = name
 
@@ -121,30 +135,38 @@ class Control:
         field = self.one({"search"})
         if field.value != "":
             raise Blocked("search already in use")
+
         def items():
-            return {n.name for n in self.nodes if n.name and n.role in {"row","item","cell","text","radio"}}
-        before=items()
-        self.act("set "+field.ref+" "+quoted(query))
-        shown=items()
-        field=self.one({"search"})
-        if field.value!=query:
+            return {
+                n.name
+                for n in self.nodes
+                if n.name and n.role in {"row", "item", "cell", "text", "radio"}
+            }
+
+        before = items()
+        self.act("set " + field.ref + " " + quoted(query))
+        shown = items()
+        field = self.one({"search"})
+        if field.value != query:
             raise Blocked("search value did not change")
-        self.act("set "+field.ref+' ""')
-        if self.one({"search"}).value!="" or before!=items():
+        self.act("set " + field.ref + ' ""')
+        if self.one({"search"}).value != "" or before != items():
             raise Blocked("filter was not cleared")
-        if not (any(query.casefold() in x.casefold() for x in shown & before) and
-                any(query.casefold() not in y.casefold() for y in before-shown)):
+        if not (
+            any(query.casefold() in x.casefold() for x in shown & before)
+            and any(query.casefold() not in y.casefold() for y in before - shown)
+        ):
             raise Blocked("no evidence the matching items were filtered")
 
     def execute(self, task):
         self.look()
-        if task.get("entry")=="new":
+        if task.get("entry") == "new":
             self.enter()
-        if task["kind"]=="filter":
+        if task["kind"] == "filter":
             self.filter(task["target"])
-        elif task["kind"]=="choice":
+        elif task["kind"] == "choice":
             self.choice(task["options"])
-        elif task["kind"]=="visit":
-            self.visit(task["choices"],task["count"])
+        elif task["kind"] == "visit":
+            self.visit(task["choices"], task["count"])
         else:
             raise Blocked("unsupported goal")
