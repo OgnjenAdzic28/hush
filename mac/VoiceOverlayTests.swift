@@ -131,8 +131,10 @@ import SwiftUI
                   VoiceStatus(phase: .review), VoiceStatus(phase: .question), VoiceStatus(phase: .off)] {
       let name = state.slowConnection ? "Slow" : state.phase.rawValue
       try render(name, state, state, 1)
+      try render("Light" + name, state, state, 1)
     }
     let answer = VoiceStatus(phase: .listening, caption: "I only see “Ready” here.\nWhere is the blue button?")
+    try render("Speaking", speaking, speaking, 1)
     try render("LightSpeaking", speaking, speaking, 1)
     try render("LightReply", answer, answer, 1)
     let done = VoiceStatus(phase: .listening, caption: "Capacity is now 30.\nSeats left: 14\nRoom is now Studio B.")
@@ -150,7 +152,6 @@ import SwiftUI
       }
     }
     let slow = VoiceStatus(phase: .working, slowConnection: true)
-    try render("LightSlow", slow, slow, 1)
     let paused = VoiceStatus(phase: .paused)
     let weak = VoiceStatus(phase: .listening, slowConnection: true)
     let hearing = VoiceStatus(phase: .listening, speaking: true, slowConnection: true)

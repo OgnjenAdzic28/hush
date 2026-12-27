@@ -131,17 +131,24 @@ private struct Activity: View {
 // Tick just the highlight and activity indicator. Frozen renders and
 // Reduce Motion never schedule a frame.
 private struct Motion: View {
+  @Environment(\.colorScheme) private var scheme
   let spin: VoiceSpin
   let from, to: VoiceStatus.Phase
   let mix: CGFloat
   let speech: CGFloat
 
+  private var backdrop: LinearGradient {
+    let colors: [Color] = scheme == .dark
+      ? [Color(red: 0.157, green: 0.141, blue: 0.125), Color(red: 0.478, green: 0.404, blue: 0.337)]
+      : [.cream, Color(red: 0.79, green: 0.68, blue: 0.56)]
+    return LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+  }
+
   private func frame(_ angle: Double) -> some View {
     ZStack {
       Circle()
-        .fill(LinearGradient(colors: [.cream, Color(red: 0.79, green: 0.68, blue: 0.56)],
-                             startPoint: .top, endPoint: .bottom))
-        .overlay { Circle().strokeBorder(.white.opacity(0.6), lineWidth: 0.7) }
+        .fill(backdrop)
+        .overlay { Circle().strokeBorder(.white.opacity(scheme == .dark ? 0.24 : 0.6), lineWidth: 0.7) }
         .rotationEffect(.degrees(angle))
         .frame(width: 38, height: 38)
         .offset(x: -74)
