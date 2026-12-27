@@ -9,6 +9,12 @@ mkdir -p "$stage/bin" "$stage/hush_voice"
 cp mac/install voice/requirements.txt "$stage/"
 cp voice/hush_voice/*.py "$stage/hush_voice/"
 
+# Ship both the layered icon and the fallback for macOS 15. The installer
+# runs on machines without Xcode.
+scripts/quiet xcrun actool --compile "$stage" --platform macosx --target-device mac \
+    --minimum-deployment-target 15.0 --app-icon Hush --standalone-icon-behavior all \
+    --output-partial-info-plist "$work/icon.plist" "$PWD/mac/Hush.icon"
+
 compile() {
     local binary=$1
     shift
