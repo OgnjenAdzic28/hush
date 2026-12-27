@@ -1,18 +1,21 @@
 import { useEffect, useRef } from 'react'
 import { motion, useAnimate, useReducedMotion, useSpring } from 'motion/react'
 
-// The Hush mascot from the brand kit (hush-brand/t3/hush-icon.svg): a soft cursor with two eyes.
-const BODY =
-  'M298.90,175.80A160.00,160.00 0 0 0 60.22,341.50L219.04,1242.24A180.00,180.00 0 0 0 532.45,1328.73L579.64,1274.16A80.00,80.00 0 0 1 706.12,1281.25L905.43,1571.85A150.00,150.00 0 0 0 1112.37,1611.80L1232.61,1531.60A150.00,150.00 0 0 0 1271.28,1319.41L1112.60,1098.10A80.00,80.00 0 0 1 1163.73,972.70L1113.23,981.60A160.00,160.00 0 0 0 1166.56,686.12Z'
+import lightIcon from '../assets/hush-default.webp'
+import darkIcon from '../assets/hush-dark.webp'
+
+// The Icon Composer exports omit the eye layer so we can animate it here.
+const BODY = 'M340 167C240 121 168 179 187 284L261 692C278 787 364 809 429 740L458 709C478 688 499 692 516 718L592 829C622 873 668 883 718 850L765 819C814 787 823 738 789 691L710 583C691 557 699 539 730 530L776 517C865 492 881 416 792 375Z'
 
 type Props = {
   className?: string
   eye?: string
   /** Eyes follow the pointer. */
   track?: boolean
+  eyesOnly?: boolean
 }
 
-export function Mascot({ className = '', eye = 'var(--color-surface)', track = false }: Props) {
+export function Mascot({ className = '', eye = 'var(--color-surface)', track = false, eyesOnly = false }: Props) {
   const reduce = useReducedMotion()
   const svg = useRef<SVGSVGElement>(null)
   const [scope, animate] = useAnimate<SVGGElement>()
@@ -39,7 +42,7 @@ export function Mascot({ className = '', eye = 'var(--color-surface)', track = f
       const r = svg.current?.getBoundingClientRect()
       if (!r) return
       const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2)
-      const d = Math.hypot(dx, dy) || 1, k = Math.min(d / 320, 1) * 70
+      const d = Math.hypot(dx, dy) || 1, k = Math.min(d / 320, 1) * 29
       ex.set((dx / d) * k)
       ey.set((dy / d) * k)
     }
@@ -50,34 +53,36 @@ export function Mascot({ className = '', eye = 'var(--color-surface)', track = f
   return (
     <motion.svg
       ref={svg}
-      viewBox="-20 -20 1581 1734"
+      viewBox={eyesOnly ? '0 0 1024 1024' : '180 145 680 730'}
       className={className}
       aria-hidden="true"
       style={{ originX: 0.5, originY: 0.6, overflow: 'visible' }}
     >
-      <path fill="currentColor" d={BODY} />
+      {!eyesOnly && <path fill="currentColor" d={BODY} />}
       <motion.g style={{ x: ex, y: ey }}>
         <g ref={scope} style={{ fill: eye, transformBox: 'fill-box', transformOrigin: 'center' }}>
-          <ellipse cx="481.3" cy="829.0" rx="95.0" ry="135.0" transform="rotate(-10 481.3 829.0)" />
-          <ellipse cx="806.3" cy="771.7" rx="95.0" ry="135.0" transform="rotate(-10 806.3 771.7)" />
+          <ellipse cx="398" cy="511" rx="53" ry="94" transform="rotate(-16 398 511)" />
+          <ellipse cx="565" cy="476" rx="60" ry="105" transform="rotate(-6 565 476)" />
         </g>
       </motion.g>
     </motion.svg>
   )
 }
 
-/** The app icon: the mascot on the light brand tile. */
 export function AppIcon({ size = 76, track = false }: { size?: number; track?: boolean }) {
   return (
-    <motion.div
+    <motion.span
       whileHover={{ rotate: -4, scale: 1.03 }}
       transition={{ type: 'spring', stiffness: 400, damping: 18 }}
-      className="grid shrink-0 place-items-center bg-gradient-to-b from-tile to-tile-2 text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_8%,transparent)]"
-      style={{ width: size, height: size, borderRadius: size * 0.235 }}
-      role="img"
-      aria-label="Hush"
+      className="relative block shrink-0 drop-shadow-[0_0.06em_0.12em_#32216a29]"
+      style={{ width: size, height: size, fontSize: size }}
+      aria-hidden="true"
     >
-      <Mascot className="h-[60%] w-[52%]" eye="var(--color-tile)" track={track} />
-    </motion.div>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcSet={darkIcon} />
+        <img src={lightIcon} alt="" width={size} height={size} />
+      </picture>
+      <Mascot className="absolute inset-0 size-full" eye="white" track={track} eyesOnly />
+    </motion.span>
   )
 }

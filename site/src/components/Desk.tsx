@@ -81,7 +81,7 @@ export function Desk() {
 
   const rig: Rig = { screen, live, log, notify, reduce }
   return (
-    <div ref={desk} className="desk relative grid h-full min-h-[520px] place-items-center overflow-hidden rounded-[22px] bg-wall max-[1080px]:min-h-0 max-[1080px]:pb-4 max-[1080px]:pt-[4cqw] max-sm:rounded-[18px]">
+    <div ref={desk} className="desk relative grid h-full min-h-[520px] place-items-center overflow-hidden rounded-[22px] wallpaper max-[1080px]:min-h-0 max-[1080px]:pb-4 max-[1080px]:pt-[4cqw] max-sm:rounded-[18px]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--color-ink)_7%,transparent)_1px,transparent_0)] bg-[size:22px_22px]" />
       <Menubar total={total} />
       <div ref={screen} className="relative aspect-[16/11] w-full min-[1081px]:aspect-auto min-[1081px]:self-stretch">
@@ -134,8 +134,8 @@ function Folder() {
   return (
     <motion.div {...enter(0.05)} className="absolute left-[6.5%] top-[76%] flex w-[9cqw] flex-col items-center gap-[.5cqw]">
       <span className="relative block h-[4.2cqw] w-[5.4cqw]">
-        <span className="absolute left-0 top-0 h-[1.2cqw] w-[2.4cqw] rounded-t-[.5cqw] bg-[#b9b2a4]" />
-        <span className="absolute inset-x-0 bottom-0 top-[.7cqw] rounded-[.5cqw] bg-[#c9c2b4] shadow-[0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]" />
+        <span className="absolute left-0 top-0 h-[1.2cqw] w-[2.4cqw] rounded-t-[.5cqw] bg-[#6281e8]" />
+        <span className="absolute inset-x-0 bottom-0 top-[.7cqw] rounded-[.5cqw] bg-[#91b8ff] shadow-[0_.6cqw_1.2cqw_-.4cqw_rgba(0,0,0,.25)]" />
       </span>
       <span className="rounded-[.4cqw] bg-surface/70 px-[.5cqw] text-[1cqw] font-medium text-desk-fg">Receipts</span>
     </motion.div>
