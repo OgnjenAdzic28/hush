@@ -89,12 +89,7 @@ async fn read(
             next.extend(children.into_iter().map(|child| (child, Some(place))));
         }
         let room = BUDGET.saturating_sub(read.len());
-        for (_, parent) in next.iter().skip(room) {
-            if let Some(parent) = *parent {
-                read[parent].node.unread += 1;
-            }
-        }
-        next.truncate(room);
+        limit(&mut next, room, |parent| read[parent].node.unread += 1);
         level = next;
     }
     Ok(Snapshot::new(
@@ -213,4 +208,78 @@ async fn text_value(bus: &Bus, element: &Element, role: Role) -> Option<String> 
     (text.chars().count() == usize::try_from(count).ok()?
         && bus.character_count(element).await.ok()? == count)
         .then_some(text)
+}
+
+/// Children are contiguous by parent. Allocate the remaining slots one per
+/// parent per round, then read the retained prefixes in their original order.
+fn limit<T>(level: &mut Vec<(T, Option<usize>)>, room: usize, mut skipped: impl FnMut(usize)) {
+    if level.len() <= room {
+        return;
+    }
+    let mut groups = std::collections::VecDeque::new();
+    let mut start = 0;
+    for group in level.chunk_by(|a, b| a.1 == b.1) {
+        groups.push_back(start..start + group.len());
+        start += group.len();
+    }
+    let mut keep = vec![false; level.len()];
+    for _ in 0..room {
+        let Some(mut group) = groups.pop_front() else {
+            break;
+        };
+        keep[group.start] = true;
+        group.start += 1;
+        if !group.is_empty() {
+            groups.push_back(group);
+        }
+    }
+    let mut positions = keep.into_iter();
+    level.retain(|(_, parent)| {
+        let take = positions.next().expect("one flag per child");
+        if !take && let Some(parent) = *parent {
+            skipped(parent);
+        }
+        take
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::limit;
+
+    #[test]
+    fn a_grid_cannot_consume_the_entire_budget_before_a_sibling_tab_bar() {
+        let mut nodes: Vec<_> = (0..1000).map(|i| (i, Some(0))).collect();
+        nodes.extend([(1000, Some(1)), (1001, Some(1)), (1002, Some(2))]);
+        let mut missed = [0; 3];
+        limit(&mut nodes, 6, |parent| missed[parent] += 1);
+        assert_eq!(missed, [997, 0, 0]);
+        assert_eq!(
+            nodes.iter().map(|x| x.0).collect::<Vec<_>>(),
+            [0, 1, 2, 1000, 1001, 1002]
+        );
+    }
+
+    #[test]
+    fn preserve_each_prefix_and_count_every_skipped_child() {
+        let input = [
+            (1, Some(1)),
+            (2, Some(1)),
+            (3, Some(4)),
+            (4, Some(4)),
+            (5, Some(5)),
+        ];
+        for budget in 0..=6 {
+            let mut nodes = input.to_vec();
+            let mut missed = [0; 6];
+            limit(&mut nodes, budget, |parent| missed[parent] += 1);
+            assert_eq!(nodes.len(), budget.min(input.len()));
+            assert_eq!(missed.iter().sum::<usize>(), input.len() - nodes.len());
+            for (parent, count) in missed.iter().enumerate() {
+                let all: Vec<_> = input.iter().filter(|n| n.1 == Some(parent)).collect();
+                let kept: Vec<_> = nodes.iter().filter(|n| n.1 == Some(parent)).collect();
+                assert_eq!(kept, all[..all.len() - count]);
+            }
+        }
+    }
 }
