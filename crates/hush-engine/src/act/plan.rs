@@ -1,9 +1,12 @@
 //! Resolve each step against the read that proved the previous one. A failed
 //! read after dispatch is uncertain, so the caller must never replay the batch.
 
-use super::{CONDITION_POLL, Mirror, OUTLINE_BUDGET, key, native::exact};
+use super::{
+    CONDITION_POLL, Mirror, OUTLINE_BUDGET, key,
+    native::{available, exact},
+};
 use crate::Engine;
-use hush_core::plan::{self, Action, Goal};
+use hush_core::plan::{self, Action, Address, Goal};
 use hush_core::{
     Access, AppInfo, Button, Error, Platform, Result, States, Step, Target, WindowInfo,
 };
@@ -88,7 +91,7 @@ impl<P: Platform> Engine<P> {
                         crate::confirm::check(&self.limits, &app, step, mirror, false, &steps[i])
                             .map_err(|_| Error::Permission(format!(
                                 "the user wants to be asked before pressing \"{}\" in {}. After approval, use act with confirm for that press only",
-                                action.target.name, app.name
+                                action.target.label().name, app.name
                             )))?;
                     }
                     Ok(step)
@@ -129,14 +132,7 @@ impl<P: Platform> Engine<P> {
                         self.plan_read(&app, &mut window, read)?;
                         if let Some((before, handle)) = &selected
                             && *before != window.title
-                            && exact(
-                                self.mirror(&app, &window),
-                                action.target.role,
-                                &action.target.name,
-                            )?
-                            .1
-                            .handle
-                                != *handle
+                            && locate(action, self.mirror(&app, &window))?.1.handle != *handle
                         {
                             return Err(Error::Stale(
                                 "view selector changed with the title".into(),
@@ -236,11 +232,26 @@ fn assignment(action: &Action) -> bool {
     matches!(action.goal, Goal::Value { .. } | Goal::Checked(_))
 }
 
+fn locate<'a, H: Clone + Eq + std::hash::Hash>(
+    action: &Action,
+    mirror: &'a Mirror<H>,
+) -> Result<(hush_core::Ref, &'a hush_core::Node<H>)> {
+    let label = action.target.label();
+    let (r, node) = exact(mirror, label.role, &label.name)?;
+    if let Address::FieldRightOf(_) = action.target {
+        let field = plan::field_right_of(node, &mirror.snapshot().nodes).ok_or_else(|| {
+            Error::NotFound("expected one unnamed field immediately right of the label".into())
+        })?;
+        return available(mirror, field);
+    }
+    Ok((r, node))
+}
+
 fn resolve<H: Clone + Eq + std::hash::Hash>(
     action: &Action,
     mirror: &Mirror<H>,
 ) -> Result<Option<Step>> {
-    let (r, node) = exact(mirror, action.target.role, &action.target.name)?;
+    let (r, node) = locate(action, mirror)?;
     if let Some(why) = mirror.behind_sheet(r) {
         return Err(Error::Stale(why));
     }
@@ -283,12 +294,11 @@ fn resolve<H: Clone + Eq + std::hash::Hash>(
 }
 
 fn verify<H: Clone + Eq + std::hash::Hash>(action: &Action, mirror: &Mirror<H>) -> Result<()> {
-    let proof = match &action.goal {
+    let (_, node) = match &action.goal {
         Goal::Window(title) if *title == mirror.snapshot().window.title => return Ok(()),
-        Goal::Appears(proof, _) => proof,
-        _ => &action.target,
+        Goal::Appears(proof, _) => exact(mirror, proof.role, &proof.name)?,
+        _ => locate(action, mirror)?,
     };
-    let (_, node) = exact(mirror, proof.role, &proof.name)?;
     if !action.satisfied(node) {
         return Err(Error::Stale("expected state was not observed".into()));
     }

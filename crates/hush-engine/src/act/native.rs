@@ -93,6 +93,20 @@ pub(super) fn exact<'a, H: Clone + Eq + std::hash::Hash>(
     if target.name != name {
         return Err(missing());
     }
+    available(mirror, target)
+}
+
+pub(super) fn available<'a, H: Clone + Eq + std::hash::Hash>(
+    mirror: &'a Mirror<H>,
+    target: &'a hush_core::Node<H>,
+) -> Result<(hush_core::Ref, &'a hush_core::Node<H>)> {
+    let missing = || {
+        Error::NotFound(format!(
+            "Expected one available native {}",
+            target.role.word()
+        ))
+    };
+    let nodes = &mirror.snapshot().nodes;
     let mut node = target;
     loop {
         if [
@@ -111,7 +125,7 @@ pub(super) fn exact<'a, H: Clone + Eq + std::hash::Hash>(
     }
     let found = mirror
         .nodes()
-        .find(|(_, n)| n.role == role && n.name == name)
+        .find(|(_, n)| std::ptr::eq(*n, target))
         .ok_or_else(missing)?;
     Ok(found)
 }

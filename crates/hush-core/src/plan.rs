@@ -1,8 +1,11 @@
 //! Literal, state-checked native steps. No refs, substitutions or fallback matching.
 
-use crate::{Node, Role, States, locator::take_quoted};
+mod neighbor;
 
-pub const SYNTAX: &str = r#"set field|search "Name" "Value" [from "Old"] · set checkbox|switch "Name" on|off · select tab|radio "Name" · click button "Name" expect ROLE "Label" [= "Value"]"#;
+use crate::{Node, Role, States, locator::take_quoted};
+pub use neighbor::field_right_of;
+
+pub const SYNTAX: &str = r#"set field|search "Name" "Value" [from "Old"] · set field right-of text|button "Label" "Value" from "Old" · set checkbox|switch "Name" on|off · select tab|radio "Name" · click button "Name" expect ROLE "Label" [= "Value"]"#;
 
 #[derive(Debug, PartialEq)]
 pub struct Control {
@@ -20,8 +23,22 @@ pub enum Goal {
 }
 
 #[derive(Debug, PartialEq)]
+pub enum Address {
+    Named(Control),
+    FieldRightOf(Control),
+}
+
+impl Address {
+    pub fn label(&self) -> &Control {
+        match self {
+            Self::Named(label) | Self::FieldRightOf(label) => label,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
 pub struct Action {
-    pub target: Control,
+    pub target: Address,
     pub goal: Goal,
 }
 
@@ -31,8 +48,18 @@ impl Action {
             return None;
         }
         let (verb, rest) = text.split_once(' ')?;
-        let (target, tail) = named(rest)?;
-        let goal = match (verb, target.role) {
+        let (target, role, tail) = if let Some(anchor) = rest.strip_prefix("field right-of ") {
+            let (label, tail) = named(anchor)?;
+            if !matches!(label.role, Role::Text | Role::Button) {
+                return None;
+            }
+            (Address::FieldRightOf(label), Role::TextField, tail)
+        } else {
+            let (control, tail) = named(rest)?;
+            let role = control.role;
+            (Address::Named(control), role, tail)
+        };
+        let goal = match (verb, role) {
             ("set", Role::TextField | Role::SearchField) => {
                 let (value, tail) = quoted(tail.strip_prefix(' ')?)?;
                 let from = if tail.is_empty() {
@@ -40,6 +67,9 @@ impl Action {
                 } else {
                     Some(literal(tail.strip_prefix(" from ")?)?)
                 };
+                if matches!(target, Address::FieldRightOf(_)) && from.is_none() {
+                    return None;
+                }
                 Goal::Value { value, from }
             }
             ("set", Role::CheckBox | Role::Switch) => Goal::Checked(match tail {
@@ -126,6 +156,8 @@ mod tests {
             }
         );
         for text in [
+            r#"set field right-of button "Choose..." "Ada" from """#,
+            r#"set field right-of text "Title" "New" from "Old""#,
             r#"set checkbox "Gift" off"#,
             r#"select radio "Blue""#,
             r#"click button "Open" expect text "Inside""#,
@@ -134,6 +166,9 @@ mod tests {
             assert!(Action::parse(text).is_some(), "{text}");
         }
         for text in [
+            r#"set field right-of text "Title" "Ada""#,
+            r#"set field right-of field "Title" "Ada" from """#,
+            r#"click field right-of button "Next" expect window "Page""#,
             r#"set field[1] "Name" "Ada""#,
             r#"set field " " "Ada""#,
             r#"set field "Name" "a\q""#,
