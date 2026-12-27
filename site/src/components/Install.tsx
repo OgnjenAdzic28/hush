@@ -36,7 +36,7 @@ export function Closing() {
             {item.label}
             {item === method && <motion.span layoutId={reduced ? undefined : 'install-method'}
               transition={{ type: 'spring', stiffness: 480, damping: 39 }}
-              className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" />}
+              className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-ink" />}
           </button>
         ))}
       </div>

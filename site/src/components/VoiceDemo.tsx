@@ -241,7 +241,7 @@ function Overlay({ clock, turn, scene, finished, reduce }: {
     <div className="absolute inset-x-0 top-[2.4cqw]">
       <VoiceIndicator turn={turn} light={light} working={working} resting={resting} blink={blink} />
       <motion.div style={{ opacity: reduce ? 1 : opacity }}
-        className="mx-auto mt-[2.4cqw] flex w-fit max-w-[96%] flex-wrap justify-center rounded-[4cqw] bg-surface/80 ring-1 ring-inset ring-white/25 backdrop-blur-lg px-[.7em] py-[.36em] text-[3.85cqw] leading-[1.18] tracking-[-.015em] text-ink shadow-lg">
+        className="mx-auto mt-[2.4cqw] flex w-fit max-w-[96%] flex-wrap justify-center rounded-[4cqw] bg-black px-[.7em] py-[.36em] text-[3.85cqw] leading-[1.18] tracking-[-.015em] text-white shadow-lg">
         {reduce || finished ? text : words.map((word, i) => (
           <Word key={`${scene}-${i}`} clock={clock} start={start + i * speechLength / words.length} word={i ? ' ' + word : word} />
         ))}
@@ -256,7 +256,7 @@ function Segment({ clock, index, onClick }: { clock: Clock; index: number; onCli
   return (
     <button type="button" onClick={onClick} title={label} aria-label={label} className="group flex h-11 flex-1 cursor-pointer items-center px-0.5">
       <span className="block h-1 w-full overflow-hidden rounded-full bg-track transition-transform group-hover:scale-y-150">
-        <motion.span className="block size-full origin-left rounded-full bg-accent" style={{ scaleX }} />
+        <motion.span className="block size-full origin-left rounded-full bg-ink" style={{ scaleX }} />
       </span>
     </button>
   )
@@ -276,7 +276,7 @@ export function VoiceDemo() {
   const button = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-[background-color,transform] hover:bg-ink/5 active:scale-95'
   return (
     <div ref={stage} role="group" aria-label="Hush Voice demo" className="desk max-sm:-mx-3">
-      <div className="relative h-[100cqw] overflow-hidden rounded-[22px] wallpaper text-desk-fg" aria-hidden>
+      <div className="relative h-[100cqw] overflow-hidden rounded-[22px] bg-wall text-desk-fg" aria-hidden>
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--color-ink)_8%,transparent)_1px,transparent_0)] bg-[size:18px_18px]" />
         <div className="absolute inset-x-0 top-[32cqw]">
           <Windows clock={clock} notes={notesStatus} mail={mailStatus} />

@@ -62,7 +62,8 @@ export function Hero() {
         variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.1 } } }}
         className={`${tile} flex flex-col justify-end px-(--inset) py-[clamp(24px,5.6vw,100px)] max-[1080px]:pt-16 max-sm:pb-9 max-sm:pt-12`}
       >
-        <motion.div variants={rise} id="hero-mark" className="mb-9 w-fit max-sm:mb-7"><AppIcon size={84} track /></motion.div>
+        {/* Sizes and gaps follow the Rex page's hero: a 64 px icon, a display headline, large buttons. */}
+        <motion.div variants={rise} id="hero-mark" className="mb-9 w-fit max-sm:mb-7"><AppIcon size={64} track /></motion.div>
         <motion.h1 variants={rise} className="text-display">
           Meet Hush. <span className="block text-mute">Your agents work in the background.</span>
         </motion.h1>
@@ -71,7 +72,7 @@ export function Hero() {
           <ButtonLink href="#install">Install</ButtonLink>
           <ButtonLink href={REPO} variant="soft"><GitHubMark className="size-5" />GitHub<Stars divider /></ButtonLink>
         </motion.div>
-        <motion.a variants={rise} href="#voice" className="mt-5 block w-fit text-body text-accent hover:underline underline-offset-4">Try the Voice demo</motion.a>
+        <motion.a variants={rise} href="#voice" className="mt-5 block w-fit text-body hover:opacity-70">Try the Voice demo</motion.a>
         <motion.div variants={rise} className="mt-8 flex flex-wrap gap-4.5 font-mono text-code text-mute"><span>macOS 15+</span><span>Linux</span><span>MIT</span></motion.div>
       </motion.div>
       <motion.div initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.9, ease: easeOut, delay: 0.15 }} className="h-full">
@@ -110,7 +111,7 @@ export function Speed() {
               <span className={me ? 'text-ink' : 'text-mute'}>{b.name}</span>
               <div className="h-2.5 rounded-full bg-ink/[.06] max-sm:col-span-2 max-sm:row-start-2">
                 <motion.div
-                  className={`h-full min-w-2.5 origin-left rounded-full ${me ? 'bg-accent' : 'bg-track'}`}
+                  className={`h-full min-w-2.5 origin-left rounded-full ${me ? 'bg-ink' : 'bg-track'}`}
                   style={{ width: `${(b.ms / max) * 100}%` }}
                   initial={{ scaleX: 0 }}
                   animate={inView ? { scaleX: 1 } : {}}
@@ -216,7 +217,7 @@ export function Features() {
     <section className={`${tile} ${pad} grid grid-cols-4 gap-x-8 gap-y-[clamp(48px,5vw,80px)] py-(--section-y) text-center max-[1080px]:grid-cols-2 max-sm:gap-x-4 max-sm:gap-y-11`}>
       {FEATS.map((f, i) => (
         <Reveal key={f.h} delay={(i % 4) * 0.06} className="group">
-          <motion.svg whileHover={{ y: -4 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} viewBox="0 0 52 52" className="mx-auto mb-4.5 size-13 fill-none stroke-accent [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.3]">
+          <motion.svg whileHover={{ y: -4 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }} viewBox="0 0 52 52" className="mx-auto mb-4.5 size-13 fill-none stroke-ink [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.3]">
             {f.icon}
           </motion.svg>
           <h3 className="text-body">{f.h}</h3>
