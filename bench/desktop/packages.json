@@ -1,7 +1,7 @@
 {
   "Inkscape": {
-    "url": "https://media.inkscape.org/dl/resources/file/Inkscape-1.4.4_arm64.dmg",
-    "sha256": "eacca94ab01e59467cdd5452a2867c3734450f9a4cfb3346956cc9b07f34f3f1"
+    "url": "https://media.inkscape.org/dl/resources/file/Inkscape-1.4.4_x86_64.dmg",
+    "sha256": "17ff9f49b60115237cad9b60605950e26b11b04600e726a4513224aa373aee11"
   },
   "krita": {
     "url": "https://download.kde.org/stable/krita/5.3.5/krita-5.3.5-signed.dmg",
@@ -12,8 +12,8 @@
     "sha256": "b1cd481dd8f1271ffc7478dcc65d7e3a1f17893a3bc1f4afa38a9a93beaf5877"
   },
   "Audacity 4": {
-    "url": "https://github.com/audacity/audacity/releases/download/Audacity-4.0.2/audacity-macOS-4.0.2-arm64.dmg",
-    "sha256": "fd462da6204cbf9758b44c7ce1c29d5fe5cab4f31ba308d33c125f1b170401c3"
+    "url": "https://github.com/audacity/audacity/releases/download/Audacity-4.0.2/audacity-macOS-4.0.2-x86_64.dmg",
+    "sha256": "4bf24e9f68e4af31dc47a6b1d02a44a74b537bdb88298d3bc14be55fb1fe6e58"
   },
   "HandBrake": {
     "url": "https://github.com/HandBrake/HandBrake/releases/download/1.12.0/HandBrake-1.12.0.dmg",
