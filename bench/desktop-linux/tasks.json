@@ -112,5 +112,63 @@
     "visit",
     "Week",
     "Month"
+  ],
+  "retext": [
+    "draft",
+    "Canyon 03",
+    "Canyon 05"
+  ],
+  "scite": [
+    "draft",
+    "Blue Lake",
+    "Blue River"
+  ],
+  "feathernotes": [
+    "draft",
+    "Blue hour",
+    "Morning"
+  ],
+  "speedcrunch": [
+    "math",
+    "18",
+    "+",
+    "24",
+    "42",
+    "*",
+    "2",
+    "84"
+  ],
+  "deepin-calculator": [
+    "math",
+    "32",
+    "+",
+    "25",
+    "57",
+    "*",
+    "4",
+    "228"
+  ],
+  "pencil2d": [
+    "visit",
+    "Eraser",
+    "Pencil"
+  ],
+  "pinta": [
+    "visit",
+    "Eraser",
+    "Pencil"
+  ],
+  "mtpaint": [
+    "visit",
+    "Line",
+    "Brush"
+  ],
+  "openshot-qt": [
+    "track",
+    "Track"
+  ],
+  "shotcut": [
+    "track",
+    "Video Track"
   ]
 }

@@ -10,6 +10,7 @@ import tempfile
 from time import monotonic
 
 from goals import solve, Blocked
+from paired import pairs, qualify
 
 
 def run(*args):
@@ -54,7 +55,7 @@ def trial(package, task, data):
     data["app"] = app
     events = data["events"] = []
 
-    def call(verb, *args):
+    def invoke(events, verb, *args):
         if len(events) >= 40 or verb not in {"observe", "act", "plan", "see"}:
             raise Blocked("call limit")
         start = monotonic()
@@ -65,10 +66,13 @@ def trial(package, task, data):
         if reply.returncode:
             raise Blocked(f"{verb} failed")
         if verb == "act":
-            steps = sum(arg != "--full" for arg in args)
+            steps = len(args) - int("--full" in args) - 2 * int("--window" in args)
             if f"# {steps}/{steps} steps" not in text or "# stopped at step" in text:
                 raise Blocked("action stopped")
         return text
+
+    def call(verb, *args):
+        return invoke(events, verb, *args)
 
     # Include the first launch in cold time. Count the proof reads inside the task time.
     started = monotonic()
@@ -97,6 +101,11 @@ def trial(package, task, data):
         data["verified"] = True
     finally:
         data["warm_ms"] = round(1000 * (monotonic() - warm), 2)
+    if qualified := qualify(task, events[-1]["reply"]):
+        try:
+            pairs(invoke, task, request, qualified, data.setdefault("navigation", []))
+        except subprocess.TimeoutExpired:
+            data["timing_error"] = "timed out"
 
 
 def main():

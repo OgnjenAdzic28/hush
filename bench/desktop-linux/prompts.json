@@ -8,5 +8,13 @@
   "lxappearance": "Switch to \"Icon Theme\" and then \"Mouse Cursor\" and restore the first tab.",
   "kcharselect": "Search for \"umbrella\" and then clear the search.",
   "kolourpaint": "Select \"Eraser\" and then \"Pen\" without drawing anything.",
-  "gnome-calendar": "Show \"Week\" then \"Month\" without creating an event."
+  "gnome-calendar": "Show \"Week\" then \"Month\" without creating an event.",
+  "retext": "In a new document write \"Canyon 03\" and replace that with \"Canyon 05\".",
+  "scite": "Please enter \"Blue Lake\" and change the text to \"Blue River\".",
+  "feathernotes": "Draft \"Blue hour\" then revise it to \"Morning\".",
+  "speedcrunch": "Calculate 18 plus 24 then double the answer.",
+  "deepin-calculator": "Add 32 and 25 then multiply the result by 4.",
+  "pencil2d": "Select \"Eraser\" then \"Pencil\" without drawing.",
+  "pinta": "Choose \"Eraser\" and then \"Pencil\".",
+  "mtpaint": "Switch to \"Line\" and then \"Brush\" without drawing anything."
 }

@@ -133,9 +133,59 @@ class Outcomes(unittest.TestCase):
         with self.assertRaises(Blocked):
             self.drive(task, map(view, ["0", "5", "5"]))
 
+    def test_labelled_button_wrappers_share_only_their_own_toolbar(self):
+        before = (
+            'e1 toolbar\n  e2 group "Ink"\n    b1 button "Ink" [checked]\n'
+            '  e3 group "Wash"\n    b2 button "Wash"'
+        )
+        after = before.replace(" [checked]", "") + " [checked]"
+        self.drive(["visit_restore", "Wash"], [before, after, before])
+        for wrong in [
+            before.replace("e1 toolbar", "e1 group"),
+            before.replace("  e3", "e4 toolbar\n  e3"),
+        ]:
+            with self.assertRaises(Blocked):
+                self.drive(["visit_restore", "Wash"], [wrong])
+            self.assertEqual(self.commands, [])
+
+    def test_numbered_line_requires_consistent_cursor_and_length(self):
+        start = '# Local · window "new 3 - Test"\np1 tab "new 3"\nb1 button "UTF-8"'
+
+        def draft(text):
+            return (
+                start
+                + '\ne4 web "Editor"\n  e6 text "1 '
+                + text
+                + '"\ne7 text "Ln 1, Col 4    Sel 0 (1)    3 chars, 1 lines"'
+            )
+
+        self.drive(["draft", "red", "sky"], [start, draft("red"), draft("sky")])
+        for wrong in [draft("old"), draft("red").replace("3 chars", "4 chars")]:
+            with self.assertRaises(Blocked):
+                self.drive(["draft", "red"], [start, wrong])
+
+    def test_clear_only_accepts_original_cell_prefix(self):
+        start = 't1 search = ""\ne2 table\n  i1 cell "Bright"\n  i2 cell "Bright"'
+        found = 't1 search = "Sky"\ne2 table\n  i3 cell "Sky blue"'
+        later = start + '\n  i4 cell "White"'
+        self.drive(["search", "Sky"], [start, found, later, later])
+        with self.assertRaises(Blocked):
+            self.drive(["search", "Sky"], [start, found, later, later.replace("i2", "i9")])
+
+    def test_a_changed_category_may_require_a_newly_enabled_back_control(self):
+        start = 't1 search = ""\nt2 combo "Food"\nb1 button "Back" [disabled]\ni1 cell "Carrot"'
+        found = 't1 search = "Tree"\nt2 combo "Forest"\nb1 button "Back"\ni1 cell "Tree"'
+        after = found.replace('= "Tree"', '= ""')
+        self.drive(["search", "Tree"], [start, found, after, start, start])
+        self.assertEqual(self.commands[-1], ("click b1",))
+        with self.assertRaises(Blocked):
+            self.drive(["search", "Tree"], [start, found, after, after])
+
     def test_a_search_heading_is_not_proof_of_the_symbol(self):
         before = 't1 search = ""\ne1 group "Names"\ne2 text "Search the list"'
-        after = 't1 search = "smiling face with halo"\ne1 group "Search Results"'
+        after = (
+            't1 search = "smiling face with halo"\ne1 group "Search Results"\ne2 text "Search the list"'
+        )
         for scores, verified in [
             ([0.1, 0.93, 0.1], True),
             ([0.1, 0.22], False),
@@ -148,10 +198,11 @@ class Outcomes(unittest.TestCase):
             def call(verb, *args):
                 if verb == "observe":
                     return next(screens)
-                return str(next(frames)) if verb == "see" else ""
+                return str(next(frames, scores[-1])) if verb == "see" else ""
 
             try:
-                solve(call, ["search", "smiling face with halo"])
+                with patch("goals.monotonic", side_effect=range(0, 30, 2)):
+                    solve(call, ["search", "smiling face with halo"])
             except Blocked:
                 self.assertFalse(verified)
             else:

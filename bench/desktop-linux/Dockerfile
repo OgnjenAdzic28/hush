@@ -6,11 +6,12 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     abiword gnumeric galculator gnome-clocks gnome-characters gucharmap kwrite \
     focuswriter xournalpp gnome-font-viewer librsvg2-common libgtk-3-bin shared-mime-info \
     $(for p in l3afpad ghostwriter notepadqq kcalc mate-calc mate-system-monitor lxappearance \
-       kcharselect kolourpaint gnome-calendar; do if apt-cache show "$p" >/dev/null 2>&1; then echo "$p"; fi; done) \
+       kcharselect kolourpaint gnome-calendar retext scite feathernotes speedcrunch \
+       deepin-calculator pencil2d pinta mtpaint openshot-qt shotcut; do if apt-cache show "$p" >/dev/null 2>&1; then echo "$p"; fi; done) \
     && rm -rf /var/lib/apt/lists/*
 COPY hush /usr/local/bin/hush
 RUN ldd /usr/local/bin/hush && /usr/local/bin/hush --version
-COPY goals.py glyph.py one.py tasks.json language.py weights.json prompts.json /
+COPY goals.py glyph.py one.py paired.py tasks.json language.py weights.json prompts.json /
 USER ubuntu
 ENV HOME=/home/ubuntu OMP_THREAD_LIMIT=1 OPENBLAS_NUM_THREADS=1 LANG=C.UTF-8 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 \
     XDG_RUNTIME_DIR=/tmp/seat PYTHONDONTWRITEBYTECODE=1 HUSH_SESSION=trial

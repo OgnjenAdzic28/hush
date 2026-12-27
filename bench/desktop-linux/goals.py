@@ -40,15 +40,24 @@ def items(text):
             indent = len(line) - len(line.lstrip())
             while path and path[-1][0] >= indent:
                 path.pop()
+            parent = path[-1][1] if path else None
+            if (
+                role == "button"
+                and name
+                and len(path) >= 2
+                and path[-1][2:] == ("group", name)
+                and path[-2][2] == "toolbar"
+            ):
+                parent = path[-2][1]
             yield Item(
                 ref,
                 role,
                 name or "",
                 quoted if quoted is not None else plain,
                 state or "",
-                path[-1][1] if path else None,
+                parent,
             )
-            path.append((indent, ref))
+            path.append((indent, ref, role, name))
 
 
 def one(matches):
@@ -114,6 +123,17 @@ class View:
             for i, text in enumerate(texts):
                 self.act(*(["key ctrl+a"] if i else []), "type " + json.dumps(text))
                 self.read()
+                if fresh_editor and self.matches({"web"}):
+                    # A numbered line plus the editor's own selection, length and
+                    # cursor counters avoid reading a blinking caret as text.
+                    status = rf"Ln 1, Col {len(text) + 1}\s+Sel 0 \(1\)\s+{len(text)} chars?, 1 lines?"
+                    if (
+                        len(self.matches({"web"})) == 1
+                        and len(self.matches({"text"}, "1 " + text)) == 1
+                        and not any(self.matches({"text"}, "1 " + old) for old in texts[:i])
+                        and any(re.fullmatch(status, n.name) for n in self.matches({"text"}))
+                    ):
+                        continue
                 lines = [s.strip() for s in self.call("see").splitlines()]
                 if lines.count(text) != 1 or any(earlier in lines for earlier in texts[:i]):
                     raise Blocked("draft not visible")
@@ -210,6 +230,40 @@ class View:
         if not changed:
             raise Blocked("no transition")
 
+    def track(self, name):
+        # Only unsaved timelines with a visible stack of tracks qualify.
+        def tracks():
+            pattern = (
+                r"(?:video track ?\d+|v\d+)"
+                if name == "Video Track"
+                else r"(?:video |audio )?track ?\d+"
+            )
+            return {
+                n.name
+                for n in self.nodes
+                if n.role in {"text", "group", "item", "row", "label", "button", "cell"}
+                and re.fullmatch(pattern, n.name, re.I)
+            }
+
+        def controls(verbs):
+            return [
+                n
+                for n in self.matches({"button", "menuitem"})
+                if n.name.rstrip("…").casefold() in verbs
+            ]
+
+        if self.matches({"dialog", "alert", "sheet"}) or "Sign in" in self.screen:
+            raise Blocked("project setup")
+        original = tracks()
+        if not original:
+            raise Blocked("no readable timeline tracks")
+        add = one(controls({"add " + name.lower(), "insert " + name.lower()}))
+        self.act("click " + add.ref)
+        self.see(lambda: original < tracks() and len(tracks()) == len(original) + 1)
+        undo = one(controls({"undo", "undo add " + name.lower(), "undo insert " + name.lower()}))
+        self.act("click " + undo.ref)
+        self.see(lambda: tracks() == original)
+
     def math(self, left, op, right, first, op2, factor, second):
         def display():
             # Some native displays are numeric titles of a child window.
@@ -274,7 +328,24 @@ class View:
             self.see(lambda: bool(self.matches({"search", "field"})))
         if field().value != "":
             raise Blocked("search in use")
+
+        def cells():
+            return [(n.ref, n.name) for n in self.matches({"cell"})]
+
+        def filters():
+            return [(n.name, n.value) for n in self.matches({"combo"})]
+
+        def history():
+            return self.matches({"button"}, "Previous in History", "Go Back", "Back")
+
+        def visible(excluding):
+            return [(n.role, n.name) for n in self.nodes if n.name and n.role not in excluding]
+
         original = names()
+        rows = cells()
+        controls = visible({"cell", "text"})
+        combos = filters()
+        previous = history()
         table = self.matches({"table"})
         try:
             glyph = unicodedata.lookup(query.upper())
@@ -290,15 +361,16 @@ class View:
             self.see(
                 lambda: (
                     field().value == query
-                    and bool(original - names())
                     and any(
                         re.search(r"\bresults?\b", n.name, re.I)
                         for n in self.matches({"group", "list", "table"})
                     )
                 )
             )
-            if float(self.call("see", query)) < 0.85:
-                raise Blocked("symbol not verified")
+            until = monotonic() + 1.5
+            while float(self.call("see", query)) < 0.85:
+                if monotonic() >= until:
+                    raise Blocked("symbol not verified")
         else:
             self.see(
                 lambda: (
@@ -309,13 +381,41 @@ class View:
             )
         self.act("set " + field().ref + ' ""')
         self.see(lambda: field().value == "")
+        if (
+            len(previous) == 1
+            and "disabled" in previous[0].state
+            and combos
+            and filters() != combos
+            and len(history()) == 1
+            and history()[0].name == previous[0].name
+        ):
+            self.act("click " + one(history()).ref)
+            self.see(lambda: field().value == "" and filters() == combos)
         if names() != original and len(table) == 1 and len(self.matches({"table"})) == 1:
             # A virtual grid sometimes anchors its scroll position to the last
             # match. Check the original viewport, including the original items.
             self.act("scroll " + one(self.matches({"table"})).ref + " up 12")
-        self.see(lambda: field().value == "" and names() == original)
-        if drawn and float(self.call("see", query)) >= 0.68:
-            raise Blocked("symbol still visible")
+
+        def restored():
+            if field().value != "" or filters() != combos:
+                return False
+            if len(table) == 1 and rows and not combos:
+                # A virtual table can load more rows below the initial viewport.
+                # Require every original cell, including duplicates, in order.
+                return (
+                    len(self.matches({"table"})) == 1
+                    and cells()[: len(rows)] == rows
+                    and controls == visible({"cell", "text"})
+                    and original <= names()
+                )
+            return names() == original
+
+        self.see(restored)
+        if drawn:
+            until = monotonic() + 1.5
+            while float(self.call("see", query)) >= 0.68:
+                if monotonic() >= until:
+                    raise Blocked("symbol still visible")
 
 
 def solve(call, task):
@@ -324,6 +424,10 @@ def solve(call, task):
     if verb in {"visit", "visit_restore"}:
         view.visit(args, verb == "visit_restore")
     else:
-        {"draft": view.draft, "math": view.math, "search": view.search, "sheet": view.sheet}[verb](
-            *args
-        )
+        {
+            "draft": view.draft,
+            "math": view.math,
+            "search": view.search,
+            "sheet": view.sheet,
+            "track": view.track,
+        }[verb](*args)
