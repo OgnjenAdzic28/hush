@@ -38,9 +38,11 @@ After reading a window, a planner can propose a [short plan](../docs/plans.md).
 {"app":"Studio","window":"Project","plan":["select tab \"Details\"","set field \"Room\" \"Atrium\""]}
 ```
 
-Use one to eight exact `select tab`, `select radio`, `set field`,
+Use one to eight exact `select tab`, `select radio`, `select row`, `set field`,
 `set checkbox`, `set switch` or `click button "Name" expect window "Title"`
-steps. Voice reviews each planner action separately. A plan saves calls to
+steps. Voice reviews each planner action separately. Row selection requires review
+even with automatic actions enabled. Some apps open an item when selecting it.
+A plan saves calls to
 the planner between steps. The planner still checks the overall result.
 Checked plans need a Hush build with the `plan` tool. Voice stops if a
 check fails. Re-read the window before retrying. Plans cannot be saved
