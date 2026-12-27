@@ -45,6 +45,31 @@ class Proof(unittest.TestCase):
             self.rig(screen, screen).execute(task)
         self.rig(screen, 'p2 popup "Type" = "Small"', screen).execute(task)
 
+    def test_an_unavailable_list_needs_a_fresh_read_before_filtering(self):
+        before = 't1 search = ""\ne1 list [disabled]\n  i1 row "Cap"\n  i2 row "Cloth"'
+        busy = 't1 search = ""\ne1 list [disabled]\n  i2 row "Cloth"'
+        during = before.replace('""', '"Cap"').split("\n  i2")[0]
+        trial = self.rig(busy, before, during, before)
+        trial.execute({"kind": "filter", "target": "Cap"})
+        self.assertEqual([e["verb"] for e in trial.events[:3]], ["observe", "observe", "act"])
+        with self.assertRaises(Blocked):
+            self.rig(busy, busy.replace("Cloth", "Consent")).execute(
+                {"kind": "filter", "target": "Cap"}
+            )
+
+    def test_a_choice_can_open_on_another_window_of_the_same_app(self):
+        settings = '# Utility also has window "Document (Wide)" open (name one with window)\n# Utility · window "General" 45x60\np1 popup = "Automatic"'
+        main = '# Utility · window "Document (Wide)" 50x65\np2 popup = "Wide"'
+        task = {"kind": "choice", "options": ["Narrow", "Wide"]}
+        trial = self.rig(settings, main, main, main.replace("Wide", "Narrow"), main)
+        trial.execute(task)
+        self.assertEqual(trial.events[3]["steps"], ["--full", 'pick p2 "Narrow"'])
+        for wrong in [settings, main.replace("Wide", "Narrow"), main + '\nb2 button "Allow access"']:
+            invalid = self.rig(settings, main, wrong)
+            with self.assertRaises(Blocked):
+                invalid.execute(task)
+            self.assertFalse(any(e["verb"] == "act" for e in invalid.events))
+
     def test_no_acceptance_for_prompt(self):
         screen = 'e1 dialog "Would you allow access?"\n  b1 button "Allow"\n  b2 button "Continue"'
         trial = self.rig(screen)

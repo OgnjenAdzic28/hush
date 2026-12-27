@@ -31,8 +31,8 @@ class Control:
         event["state"] = self.scrub(text)
         return text
 
-    def look(self):
-        self.screen = self.do("observe", "--full")
+    def look(self, *target):
+        self.screen = self.do("observe", "--full", *target)
         self.nodes = list(parse(self.screen))
         if re.search(
             r"\b(?:consent|allow access|terms and conditions|license agreement|send diagnostics|permissions?|sign in|privacy policy|check for updates automatically)\b",
@@ -108,6 +108,32 @@ class Control:
             if len(found) != 1 or not found[0].enabled:
                 raise Blocked("no unique choice")
             return found[0]
+
+        if not any(n.role == "popup" and n.value in options for n in self.nodes):
+            # A preferences window may be the initial window. Try only an
+            # advertised sibling whose title names a possible current value.
+            others = re.findall(
+                r'^# .+ also has window "([^"]+)" open \(name one with window\)$',
+                self.screen,
+                re.MULTILINE,
+            )
+            hints = [
+                (name, value)
+                for name in others
+                for value in options
+                if re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", name)
+            ]
+            if len(hints) != 1 or any(n.role in {"dialog", "sheet"} for n in self.nodes):
+                raise Blocked("no unique choice")
+            name, value = hints[0]
+            self.look("--native", "--window", name)
+            if title(self.screen) != name or current().value != value:
+                raise Blocked("other window did not match")
+            # The ordinary read must land on that same window before its
+            # refs can be used for an ordinary action.
+            self.look()
+            if title(self.screen) != name or current().value != value:
+                raise Blocked("window changed")
 
         popup = current()
         original = popup.value
@@ -217,6 +243,20 @@ class Control:
         search = any(n.role == "search" for n in self.nodes)
         label = None
         if search:
+            deadline = monotonic() + 6
+            initial = title(self.screen)
+            # A result list may stay disabled even once populated. Wait
+            # for a visible candidate before reading the full starting set.
+            while any(n.role in {"table", "list", "tree"} for n in self.nodes) and not any(
+                n.role in {"button", "item", "row", "cell", "radio"}
+                and query.casefold() in n.name.casefold()
+                for n in self.nodes
+            ):
+                if monotonic() >= deadline:
+                    raise Blocked("result list unavailable")
+                self.look()
+                if title(self.screen) != initial:
+                    raise Blocked("window changed")
             field = self.one({"search"})
             if field.value != "":
                 raise Blocked("search already in use")
