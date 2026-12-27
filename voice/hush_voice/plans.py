@@ -12,14 +12,14 @@ from .wording import title
 INSTRUCTIONS = r"""
 After a read, group up to eight predictable named actions in one window.
 Example: {"app":"Editor","window":"Draft","plan":["select tab \"Details\"","set field \"Name\" \"Ada\""]}
-Use exact labels with select tab|radio, set field, set checkbox|switch "Label" on|off,
+Use exact labels with select tab|radio|row, set field, set checkbox|switch "Label" on|off,
 or click button "Label" expect window "New title". No refs or confirmation in a plan.
 Voice verifies each step and may ask for review. Check the latest outline for the
 whole goal before returning done. Use a single step when the next choice needs judgment.
 """
 LABEL = r'[\w][\w .&()/+-]{0,79}'
 STEP = re.compile(
-    rf'(?:select (?:tab|radio) "{LABEL}"|set (?:checkbox|switch) "{LABEL}" (?:on|off)|'
+    rf'(?:select (?:tab|radio|row) "{LABEL}"|set (?:checkbox|switch) "{LABEL}" (?:on|off)|'
     rf'set field "{LABEL}" "[^"\\]{{1,120}}"|click button "{LABEL}" expect window "{LABEL}")'
 )
 VIEW = re.compile(
@@ -156,7 +156,10 @@ def evidence(step, screen):
         return f'window "{window}"' if title(screen) == window else None
     if step.startswith("select "):
         named = step.removeprefix("select ")
-        tail = r' = on' if named.startswith("radio ") else r'(?: = "1")? \[selected\]'
+        if named.startswith("row "):
+            tail = r' \[selected(?:, (?:expanded|collapsed))?\]'
+        else:
+            tail = r' = on' if named.startswith("radio ") else r'(?: = "1")? \[selected\]'
         lines = re.findall(rf'^ *[a-z]\d+ ({re.escape(named)}{tail}) *$', screen, re.M)
     else:
         named, value = step.removeprefix("set ").split('" ', 1)

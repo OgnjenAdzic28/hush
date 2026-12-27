@@ -7,7 +7,7 @@ from pathlib import Path
 from hush_voice.board import Board, Job
 from hush_voice.driver import Runner, plan_prompt
 from hush_voice.liveplan import Draft
-from hush_voice.plans import VIEW, proposal, view_step
+from hush_voice.plans import VIEW, evidence, proposal, view_step, views
 
 
 class CheckedPlans(unittest.IsolatedAsyncioTestCase):
@@ -51,7 +51,7 @@ class CheckedPlans(unittest.IsolatedAsyncioTestCase):
         if self.legacy:
             raise ValueError("unknown tool plan")
         if not self.ignore:
-            if step.startswith("select radio"):
+            if step.startswith(("select radio", "select row")):
                 self.view = step.split('"')[1]
             elif step.startswith("set field"):
                 m = re.fullmatch(r'set field "(\w+)" "([^"]*)" from "([^"]*)"', step)
@@ -218,6 +218,37 @@ class CheckedPlans(unittest.IsolatedAsyncioTestCase):
         self.board.submit("approve task 1")
         await job.task
         self.assertEqual((job.state, self.proposals, len(self.calls)), ("done", 2, 2))
+
+    async def test_rows_require_review_even_with_automatic_actions(self):
+        def sidebar():
+            lines = ['# Atlas · window "Studio" 800x640', 'e1 tree "Categories"']
+            for i, name in enumerate(("List", "Map"), 1):
+                state = " [selected, expanded]" if self.view == name else ""
+                lines.append(f'  i{i} row "{name}"{state}')
+            return "\n".join(lines) + "\n"
+
+        async def rows(job, apps):
+            if self.calls:
+                return {"app": "Atlas", "done": "On Map.", "evidence": 'row "Map" [selected, expanded]'}
+            return {"app": "Atlas", "window": self.title, "plan": ['select row "Map"']}
+
+        self.screen = sidebar
+        self.assertFalse(list(views(sidebar())))
+        self.runner.planner, self.runner.context = rows, True
+        job = await self.say("In Atlas, show Map view")
+        self.assertEqual(job.state, "review", job.note)
+        self.assertEqual(job.describe()["step"], 'select row "Map"')
+        self.assertEqual(self.calls, [])
+        self.board.submit("approve task 1")
+        await job.task
+        self.assertEqual((job.state, self.calls), ("done", ['select row "Map"']), job.note)
+
+    def test_row_evidence_requires_one_exact_selected_label(self):
+        step = 'select row "North"'
+        for other in ('i1 row "North" [expanded]', 'i1 row "North" = on',
+                      'i1 row "North" [disabled, selected]', 'i1 row "North West" [selected]',
+                      'i1 row "North" [selected]\ni2 row "North" [selected]'):
+            self.assertIsNone(evidence(step, other))
 
     def test_partial_speech_and_untrusted_plans_cannot_approve_or_mix_verbs(self):
         draft = Draft("Show Map", [{"app": "Atlas", "outline": self.screen()}])

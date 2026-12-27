@@ -20,10 +20,11 @@ For example, update a draft only if the title still has its earlier value.
 hush plan Editor --window "Draft" 'set field "Title" "Q4" from "Q3"' 'set checkbox "Wrap" on'
 ```
 
-A plan can also `select tab "Details"`, `select radio "List"` or
+A plan can also `select tab "Details"`, `select radio "List"`, `select row "Overview"` or
 `click button "Next" expect field "Page" = "2"`. Hush resolves each name on the
 current screen, checks each result and returns the final outline. Keep field and toggle
 assignments visible for the final check. A verified step may already have been satisfied.
+Use a row's exact native name. Selecting a row may open an item.
 Check that the result proves the whole task.
 
 If a plan stops, earlier changes remain and the last action may have run. Observe again
