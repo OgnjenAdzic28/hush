@@ -604,6 +604,21 @@ fn an_act_starts_from_the_last_read_when_the_app_reported_nothing_since() {
 }
 
 #[test]
+fn an_act_refreshes_a_native_only_controls_read_even_without_events() {
+    let mut engine = Engine::new(Fake::new());
+    engine.platform().world.borrow_mut().activity.events = 1;
+    engine.observe("Editor", ObserveOptions::default()).unwrap();
+    engine.controls("Editor", None).unwrap();
+    let reads = engine.platform().world.borrow().reads;
+    engine.act("Editor", None, &steps(&["click b1"])).unwrap();
+    assert_eq!(
+        engine.platform().world.borrow().reads_at_first_op,
+        Some(reads + 1),
+        "native controls cannot stand in for the whole window"
+    );
+}
+
+#[test]
 fn an_act_reads_again_after_the_app_reported_a_change() {
     let mut engine = Engine::new(Fake::new());
     engine.platform().world.borrow_mut().activity.events = 1;

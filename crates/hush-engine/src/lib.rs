@@ -120,12 +120,14 @@ impl<P: Platform> Engine<P> {
         window: &WindowInfo,
         native: bool,
     ) -> Result<hush_core::Snapshot<P::Handle>> {
+        if native {
+            // Native reads omit labels found in pixels. Invalidate even a
+            // previous full read before replacing the shared mirror.
+            self.read_at.remove(&key(app, window));
+            return self.platform.read_native(app, window);
+        }
         let events = self.platform.activity(app).events;
-        let snapshot = if native {
-            self.platform.read_native(app, window)?
-        } else {
-            self.platform.read(app, window)?
-        };
+        let snapshot = self.platform.read(app, window)?;
         self.read_at
             .insert(key(app, window), (events, std::time::Instant::now()));
         Ok(snapshot)
