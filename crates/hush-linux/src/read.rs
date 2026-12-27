@@ -70,6 +70,7 @@ async fn read(
         )
         .await;
         let mut next = Vec::new();
+        let mut tabs = Vec::new();
         for ((_, parent), result) in level.into_iter().zip(results) {
             let (node, children) = match result {
                 Ok(Some(found)) => found,
@@ -79,6 +80,9 @@ async fn read(
                 Err(e) => return Err(e),
             };
             let place = read.len();
+            if node.role == Role::TabGroup {
+                tabs.push(place);
+            }
             read.push(Read {
                 node: Node { parent, ..node },
                 children: Vec::new(),
@@ -89,7 +93,9 @@ async fn read(
             next.extend(children.into_iter().map(|child| (child, Some(place))));
         }
         let room = BUDGET.saturating_sub(read.len());
-        limit(&mut next, room, |parent| read[parent].node.unread += 1);
+        limit(&mut next, room, &tabs, |parent| {
+            read[parent].node.unread += 1
+        });
         level = next;
     }
     Ok(Snapshot::new(
@@ -210,27 +216,43 @@ async fn text_value(bus: &Bus, element: &Element, role: Role) -> Option<String> 
         .then_some(text)
 }
 
-/// Children are contiguous by parent. Allocate the remaining slots one per
-/// parent per round, then read the retained prefixes in their original order.
-fn limit<T>(level: &mut Vec<(T, Option<usize>)>, room: usize, mut skipped: impl FnMut(usize)) {
+/// Split scarce slots round-robin between parents, reserving up to half
+/// for tab bars so a grid doesn't hide the way out. Preserve source order.
+fn limit<T>(
+    level: &mut Vec<(T, Option<usize>)>,
+    room: usize,
+    tabs: &[usize],
+    mut skipped: impl FnMut(usize),
+) {
     if level.len() <= room {
         return;
     }
     let mut groups = std::collections::VecDeque::new();
+    let mut navigation = std::collections::VecDeque::new();
     let mut start = 0;
     for group in level.chunk_by(|a, b| a.1 == b.1) {
-        groups.push_back(start..start + group.len());
+        let range = start..start + group.len();
+        if group[0].1.is_some_and(|p| tabs.binary_search(&p).is_ok()) {
+            navigation.push_back(range);
+        } else {
+            groups.push_back(range);
+        }
         start += group.len();
     }
     let mut keep = vec![false; level.len()];
-    for _ in 0..room {
-        let Some(mut group) = groups.pop_front() else {
+    for slot in 0..room {
+        let queue = if groups.is_empty() || (slot < room / 2 && !navigation.is_empty()) {
+            &mut navigation
+        } else {
+            &mut groups
+        };
+        let Some(mut group) = queue.pop_front() else {
             break;
         };
         keep[group.start] = true;
         group.start += 1;
         if !group.is_empty() {
-            groups.push_back(group);
+            queue.push_back(group);
         }
     }
     let mut positions = keep.into_iter();
@@ -252,12 +274,37 @@ mod tests {
         let mut nodes: Vec<_> = (0..1000).map(|i| (i, Some(0))).collect();
         nodes.extend([(1000, Some(1)), (1001, Some(1)), (1002, Some(2))]);
         let mut missed = [0; 3];
-        limit(&mut nodes, 6, |parent| missed[parent] += 1);
+        limit(&mut nodes, 6, &[], |parent| missed[parent] += 1);
         assert_eq!(missed, [997, 0, 0]);
         assert_eq!(
             nodes.iter().map(|x| x.0).collect::<Vec<_>>(),
             [0, 1, 2, 1000, 1001, 1002]
         );
+    }
+
+    #[test]
+    fn many_siblings_cannot_hide_the_selected_tab_at_the_end_of_a_short_bar() {
+        let mut nodes: Vec<_> = (0..1000).map(|i| (i, Some(0))).collect();
+        nodes.extend([(1000, Some(1)), (1001, Some(1))]);
+        nodes.extend((1002..2002).map(|i| (i, Some(2))));
+        nodes.extend((2002..2102).map(|i| (i, Some(i - 1999))));
+        let mut missed = [0; 103];
+        limit(&mut nodes, 4, &[1], |parent| missed[parent] += 1);
+        assert_eq!(
+            nodes.iter().map(|x| x.0).collect::<Vec<_>>(),
+            [0, 1000, 1001, 1002]
+        );
+        assert_eq!(missed[..3], [999, 0, 999]);
+        assert_eq!(missed[3..], [1; 100]);
+    }
+
+    #[test]
+    fn a_large_tab_bar_leaves_room_for_other_controls() {
+        let mut nodes: Vec<_> = (0..1000).map(|i| (i, Some(0))).collect();
+        nodes.extend([(1000, Some(1)), (1001, Some(2))]);
+        let mut missed = [0; 3];
+        limit(&mut nodes, 5, &[0], |parent| missed[parent] += 1);
+        assert_eq!(missed, [997, 0, 0]);
     }
 
     #[test]
@@ -272,7 +319,7 @@ mod tests {
         for budget in 0..=6 {
             let mut nodes = input.to_vec();
             let mut missed = [0; 6];
-            limit(&mut nodes, budget, |parent| missed[parent] += 1);
+            limit(&mut nodes, budget, &[], |parent| missed[parent] += 1);
             assert_eq!(nodes.len(), budget.min(input.len()));
             assert_eq!(missed.iter().sum::<usize>(), input.len() - nodes.len());
             for (parent, count) in missed.iter().enumerate() {
