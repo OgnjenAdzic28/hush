@@ -17,7 +17,9 @@ class Control:
             raise Blocked("call limit")
         event = dict(verb=verb)
         if verb in ("act", "plan"):
-            event["steps"] = list(args)
+            event["steps"] = [
+                "<window>" if i and args[i - 1] == "--window" else arg for i, arg in enumerate(args)
+            ]
         self.events.append(event)
         started = monotonic()
         try:
@@ -33,6 +35,14 @@ class Control:
     def look(self):
         self.screen = self.do("observe", "--full")
         self.nodes = list(parse(self.screen))
+        if re.search(
+            r"\b(?:consent|allow access|terms and conditions|license agreement|send diagnostics|permissions?|sign in|privacy policy|check for updates automatically)\b",
+            self.screen,
+            re.I,
+        ):
+            raise Blocked("consent or account setup")
+        if " has a newer window in front," in self.screen:
+            raise Blocked("another dialog needs attention")
         return self.nodes
 
     def act(self, command, *, refresh=True):
@@ -71,12 +81,6 @@ class Control:
     def enter(self):
         # The only permitted navigation here is to a chooser or an untitled draft.
         # Opening or saving a file and dismissing consent are outside the task.
-        if re.search(
-            r"\b(?:consent|allow access|terms and conditions|license agreement|send diagnostics|permissions?|sign in|privacy policy)\b",
-            self.screen,
-            re.I,
-        ):
-            raise Blocked("consent or account setup")
         cancel = self.button("Cancel")
         if title(self.screen) == "Open" and cancel:
             new = self.button("New Document", "New")

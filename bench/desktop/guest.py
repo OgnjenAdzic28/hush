@@ -66,15 +66,14 @@ class Desktop:
         self.process_state = {}
 
     def _run(self, *args):
-        env = self.env
-        # Diagnostic control, only inside the guest, for an app without a second virtual display.
-        if args[0] == "open":
-            env = dict(env, HUSH_NO_DAEMON="1")
-            del env["HUSH_SESSION"]
         start = time.monotonic()
         try:
             result = subprocess.run(
-                [self.command, *args], env=env, capture_output=True, text=True, timeout=25
+                [self.command, *args],
+                env=self.env,
+                capture_output=True,
+                text=True,
+                timeout=55 if args[0] == "open" else 25,
             )
         except subprocess.TimeoutExpired:
             raise Blocked(f"{args[0]} timed out") from None

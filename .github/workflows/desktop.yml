@@ -15,10 +15,10 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    timeout-minutes: 15
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,8 +38,8 @@ jobs:
       - if: steps.binary.outputs.cache-hit != 'true'
         run: cargo build --locked --release -p hush
       - run: shasum -a 256 target/release/hush
-      - name: Verify six guest tasks through Hush
-        run: python3 -u bench/desktop/run.py
+      - name: Verify guest tasks through Hush
+        run: PYTHONPATH=voice python3 -u bench/desktop/run.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

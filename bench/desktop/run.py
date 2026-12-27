@@ -1,5 +1,6 @@
 """Bounded trial on the checked-in goals in one disposable Mac VM."""
 
+import asyncio
 import json
 import re
 import subprocess
@@ -9,13 +10,16 @@ from pathlib import Path
 from guest import Blocked, Desktop
 from doccontrol import Agent
 from packages import prepare
-from reading import parse
+from reading import parse, title
+from paired import route, compare, pairs
+from spoken import exercise
 
 HERE = Path(__file__).parent
 
 
 def targets(desktop):
-    packages = prepare(desktop.root, ["Keka"])
+    more = ["CotEditor", "HandBrake", "Audacity 4"]
+    packages = prepare(desktop.root, ["Keka", *more])
     developer = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
     xcode = Path(developer).parent / "Applications"
     apps = Path("/System/Applications")
@@ -26,6 +30,10 @@ def targets(desktop):
         apps / "Automator.app",
         apps / "Utilities/System Information.app",
         packages.get("Keka", desktop.root / "missing/Keka.app"),
+        apps / "Utilities/Script Editor.app",
+        apps / "Utilities/VoiceOver Utility.app",
+        apps / "Stickies.app",
+        *(packages.get(name, desktop.root / "missing" / f"{name}.app") for name in more),
     ]
 
 
@@ -82,11 +90,40 @@ def attempt(desktop, bundle, task, result):
                 except Blocked:
                     pass
 
+        if result["completed"] and task["kind"] in ("choice", "visit", "filter"):
+
+            def scrub(text):
+                return safe_read(bundle.stem, text)
+
+            try:
+                pairs(call, task, scrub, result.setdefault("reads", []))
+                if not result["reads"][-1]["completed"]:
+                    return
+                if task["kind"] == "visit" and any(
+                    n.role == "row" and n.name == task["choices"][0] for n in actor.nodes
+                ):
+                    goals = route(actor, task)
+                    compare(call, task, scrub, result.setdefault("navigation", []), goals)
+                    if result["navigation"][-1]["completed"]:
+                        asyncio.run(
+                            exercise(
+                                bundle.stem,
+                                title(actor.screen),
+                                goals,
+                                call,
+                                result.setdefault("voice", {}),
+                            )
+                        )
+            except (Blocked, ValueError, ImportError) as exc:
+                result["timing_error"] = type(exc).__name__
+
 
 def main():
     desktop = Desktop()
     bundles = targets(desktop)
-    cases = json.loads((HERE / "cases.json").read_text())
+    cases = json.loads((HERE / "cases.json").read_text()) + json.loads(
+        (HERE / "newtasks.json").read_text()
+    )
     trials = [
         {"app": p.stem, "completed": False, "events": [], "blocked": "not attempted"} for p in bundles
     ]

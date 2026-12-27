@@ -1,12 +1,32 @@
 """Typed task families for new scratch documents and editable views."""
 
 import json
+import re
 from guest import Blocked
 from reading import title, menus
 from control import Control
 
 
 class Agent(Control):
+    def editor(self):
+        areas = [n for n in self.nodes if n.role == "textarea"]
+        if len(areas) == 1:
+            return self.one({"textarea"})
+        # A blank, untitled document can also have a description or notes.
+        # Require an explicit focus on a single editor and unchanged blank peers.
+        focus = re.search(r"^# menus: .* · focus ([a-z]\d+)$", self.screen, re.M)
+        if (
+            focus
+            and title(self.screen) == "Untitled"
+            and all(n.ref == focus[1] or n.value == "" for n in areas)
+        ):
+            active = [n for n in areas if n.ref == focus[1] and n.enabled]
+            if len(active) == 1 and re.search(
+                r"\b(?:body|content|document|draft|editor|source|text)\b", active[0].name, re.I
+            ):
+                return active[0]
+        raise Blocked("ambiguous editor")
+
     def new_document(self, kind):
         if kind == "newNote":
             self.command("File", "New Note")
@@ -14,7 +34,7 @@ class Agent(Control):
             n.role == "textarea" and n.value == "" for n in self.nodes
         ):
             self.enter()
-        doc = self.one({"textarea"})
+        doc = self.editor()
         if doc.value != "":
             raise Blocked("missing blank document")
         return doc
@@ -23,7 +43,10 @@ class Agent(Control):
         doc = self.new_document(entry)
         for value in values:
             self.act("set " + doc.ref + " " + json.dumps(value))
-            doc = self.one({"textarea"})
+            before = doc
+            doc = self.editor()
+            if doc.name != before.name:
+                raise Blocked("editor changed")
             if doc.value != value.replace("\n", r"\n"):
                 raise Blocked("unverified document value")
 

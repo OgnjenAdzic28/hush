@@ -52,3 +52,31 @@ class Drafts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Areas(unittest.TestCase):
+    def test_check_the_same_focused_document_beside_an_empty_annotation(self):
+        def view(text, focus="t2", note=""):
+            return (
+                f'# Editor · window "Untitled" 800x600\n# menus: Editor · File · focus {focus}\n'
+                f't1 textarea "Notes" = "{note}"\nt2 textarea "Draft" = "{text}"'
+            )
+
+        request = {"kind": "document", "entry": "new", "drafts": ["draft", "edited"]}
+
+        def trial(*windows):
+            views = iter(windows)
+            agent = Agent(
+                lambda verb, *args: next(views) if verb == "observe" else "# 1/1 steps", str, []
+            )
+            agent.execute(request)
+            return agent
+
+        agent = trial(view(""), view("draft"), view("edited"))
+        self.assertEqual(
+            [e["steps"][-1] for e in agent.events if e["verb"] == "act"],
+            ['set t2 "draft"', 'set t2 "edited"'],
+        )
+        for drift in (view("", focus="e1"), view("draft", focus="t1"), view("draft", note="changed")):
+            with self.assertRaises(Blocked):
+                trial(view(""), drift)
