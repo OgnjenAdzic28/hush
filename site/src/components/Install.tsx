@@ -3,7 +3,6 @@ import { motion, useReducedMotion } from 'motion/react'
 import cursorIcon from '../assets/cursor.png'
 import vscodeIcon from '../assets/vscode.png'
 import { INSTALL, REPO, SKILLS } from '../lib/data'
-import { AppIcon } from './Mascot'
 import { ButtonLink, CopyButton, Reveal, buttonClass } from './ui'
 
 const methods = [
@@ -24,9 +23,8 @@ export function Closing() {
   const reduced = useReducedMotion()
   return (
     <section id="install" className="scroll-mt-16 px-(--inset) pt-[clamp(56px,7vw,110px)]">
-      <Reveal className="flex flex-wrap items-center gap-7 max-sm:justify-between max-sm:gap-5">
-        <AppIcon size={64} track />
-        <h2 className="min-w-[min(280px,100%)] flex-1 text-display max-sm:order-last max-sm:basis-full">Your agent drives. You keep working.</h2>
+      <Reveal className="flex flex-wrap items-center gap-3">
+        <h2 className="flex-1 basis-56 text-display text-balance">Stop being your agent’s mouse.</h2>
         <ButtonLink variant="soft" href={REPO + '#install'}>Docs</ButtonLink>
       </Reveal>
       <div role="group" aria-label="Install method" className="mt-10 flex flex-wrap gap-x-5 gap-y-1 max-sm:gap-x-3 max-[370px]:grid max-[370px]:grid-cols-2">
