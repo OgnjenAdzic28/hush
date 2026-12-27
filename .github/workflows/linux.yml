@@ -103,7 +103,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             xvfb dbus dbus-x11 at-spi2-core fontconfig fonts-dejavu-core \
-            gnome-calculator mousepad gnome-text-editor \
+            gnome-calculator mousepad gnome-text-editor gnome-font-viewer \
             libreoffice-writer libreoffice-gtk3 featherpad \
             firefox gdb
       - name: Skip Firefox's first-run pages, as on a browser someone already uses
@@ -121,7 +121,7 @@ jobs:
             | sudo tee /etc/opt/chrome/policies/managed/hush.json
       - run: cargo build --release -p hush
       - name: Drive them through hush
-        run: xvfb-run -a dbus-run-session -- scripts/linux-apps.sh target/release/hush calculator gtk3 gtk4 writer qt firefox chrome split_bill correct_note transfer booking
+        run: xvfb-run -a dbus-run-session -- scripts/linux-apps.sh target/release/hush calculator gtk3 gtk4 fonts writer qt firefox chrome split_bill correct_note transfer booking
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4

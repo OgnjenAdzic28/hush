@@ -153,13 +153,15 @@ async fn read_one(
         });
     // The second round: whatever the first round says is worth asking for.
     let (text, number, description, children) = futures_util::join!(
-        OptionFuture::from(roles::has_text_value(role, set).then(|| bus.text(element))),
+        OptionFuture::from(
+            roles::has_text_value(role, set).then(|| text_value(bus, element, role))
+        ),
         OptionFuture::from(roles::has_number_value(role).then(|| bus.number(element))),
         OptionFuture::from(name.trim().is_empty().then(|| bus.description(element))),
         OptionFuture::from(showing.then(|| bus.children(element))),
     );
     let value = match (text, number) {
-        (Some(text), _) => text.ok(),
+        (Some(text), _) => text,
         (_, Some(n)) => n.ok().map(format_number),
         _ => None,
     };
@@ -193,4 +195,22 @@ fn format_number(n: f64) -> String {
     } else {
         format!("{n}")
     }
+}
+
+/// GTK 4.14's editable text adapter clamps the usual end offset of -1
+/// to zero. Only retry an empty read, and never expand a password range.
+async fn text_value(bus: &Bus, element: &Element, role: Role) -> Option<String> {
+    let text = bus.text(element, -1).await.ok()?;
+    if !text.is_empty() || role == Role::SecureField {
+        return Some(text);
+    }
+    let Ok(count @ 1..) = bus.character_count(element).await else {
+        return Some(text);
+    };
+    let text = bus.text(element, count).await.ok()?;
+    // A concurrent edit may leave a valid-looking prefix. Do not treat
+    // that prefix as the whole value in a checked plan.
+    (text.chars().count() == usize::try_from(count).ok()?
+        && bus.character_count(element).await.ok()? == count)
+        .then_some(text)
 }

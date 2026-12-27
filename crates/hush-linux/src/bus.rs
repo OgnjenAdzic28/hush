@@ -204,8 +204,8 @@ impl Bus {
         }))
     }
 
-    pub(crate) async fn text(&self, element: &Element) -> Reply<String> {
-        self.call(element, TEXT, "GetText", &(0i32, -1i32)).await
+    pub(crate) async fn text(&self, element: &Element, end: i32) -> Reply<String> {
+        self.call(element, TEXT, "GetText", &(0i32, end)).await
     }
 
     pub(crate) async fn number(&self, element: &Element) -> Reply<f64> {
