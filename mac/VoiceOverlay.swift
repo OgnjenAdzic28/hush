@@ -10,17 +10,6 @@ struct VoiceStatus: Equatable {
     case paused = "Paused"
     case question = "Question"
     case off = "Off"
-
-    var width: CGFloat {
-      switch self {
-      case .listening: return 89
-      case .working: return 84
-      case .starting: return 83
-      case .review, .paused: return 78
-      case .question: return 90
-      case .off: return 58
-      }
-    }
   }
 
   let phase: Phase
@@ -50,64 +39,6 @@ struct VoiceStatus: Equatable {
     return Self(phase: phase, speaking: !draft.isEmpty, caption: caption,
                 slowConnection: slowConnection)
   }
-
-  var bright: Bool { speaking || phase == .working }
-}
-
-// Five soft lobes. Only the glass turns, so the cursor stays legible.
-private struct GlassBloom: Shape {
-  func path(in rect: CGRect) -> Path {
-    var p = Path()
-    p.move(to: CGPoint(x: 28, y: 1))
-    for (x, y, a, b, c, d): (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) in [
-      (41, 10, 36, 1, 39, 7),
-      (54, 24, 44, 13, 54, 12),
-      (49, 37, 54, 30, 50, 33),
-      (38, 53, 48, 42, 49, 50),
-      (23, 51, 32, 55, 28, 50),
-      (5, 41, 12, 53, 5, 49),
-      (4, 29, 5, 35, 6, 34),
-      (12, 10, -2, 17, 5, 12),
-      (28, 1, 18, 9, 19, 1),
-    ] {
-      p.addCurve(to: CGPoint(x: x, y: y), control1: CGPoint(x: a, y: b),
-                 control2: CGPoint(x: c, y: d))
-    }
-    return p.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY)
-        .scaledBy(x: rect.width / 56, y: rect.height / 55))
-  }
-}
-
-// Hush's cursor, with the eyes cut out so the color behind them shows through.
-private struct HushCursor: Shape {
-  let openness: CGFloat
-
-  func path(in rect: CGRect) -> Path {
-    var p = Path()
-    p.move(to: CGPoint(x: 4.5, y: 1))
-    p.addCurve(to: CGPoint(x: 1, y: 3.5), control1: CGPoint(x: 2.8, y: 0),
-               control2: CGPoint(x: 0.6, y: 1.6))
-    p.addLine(to: CGPoint(x: 3.5, y: 17))
-    p.addCurve(to: CGPoint(x: 8.3, y: 18.3), control1: CGPoint(x: 4, y: 19.6),
-               control2: CGPoint(x: 6.7, y: 20.2))
-    p.addQuadCurve(to: CGPoint(x: 11, y: 18), control: CGPoint(x: 10, y: 16))
-    p.addLine(to: CGPoint(x: 14, y: 22.4))
-    p.addQuadCurve(to: CGPoint(x: 17.2, y: 23), control: CGPoint(x: 15.3, y: 24.4))
-    p.addLine(to: CGPoint(x: 19, y: 21.8))
-    p.addQuadCurve(to: CGPoint(x: 19.6, y: 18.6), control: CGPoint(x: 21, y: 20.5))
-    p.addLine(to: CGPoint(x: 17.1, y: 15.2))
-    p.addQuadCurve(to: CGPoint(x: 18, y: 13.3), control: CGPoint(x: 16.2, y: 13.7))
-    p.addCurve(to: CGPoint(x: 18.2, y: 8.8), control1: CGPoint(x: 20.6, y: 12.9),
-               control2: CGPoint(x: 20.7, y: 10.1))
-    p.closeSubpath()
-    let height = 1.1 + 3.5 * openness
-    for x: CGFloat in [5.5, 10.7] {
-      let eye = CGRect(x: x - 1.55, y: 11.7 - height / 2, width: 3.1, height: height)
-      p.addEllipse(in: eye, transform: CGAffineTransform(rotationAngle: -0.17))
-    }
-    return p.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY)
-        .scaledBy(x: rect.width / 21, y: rect.height / 24))
-  }
 }
 
 // Integrate speed from the last change, so even a short interruption keeps
@@ -132,7 +63,8 @@ struct VoiceSpin {
   }
 
   mutating func update(_ status: VoiceStatus, at now: Double) {
-    let rate = status.speaking ? 90.0 : status.phase == .paused ? 0.0 : 15.0
+    let resting = status.phase == .paused || status.phase == .off
+    let rate = status.speaking ? 90.0 : resting ? 0.0 : 15.0
     guard target != rate else { return }
     let current = sample(at: now)
     angle = current.angle.truncatingRemainder(dividingBy: 360)
@@ -145,197 +77,21 @@ struct VoiceSpin {
   var moving: Bool { target != 0 }
 }
 
-// Only the glass needs display ticks. The cursor, controls and replies
-// stay outside this timeline, and a still frame has no schedule.
-private struct RotateGlass: ViewModifier {
-  let spin: VoiceSpin
-
-  func body(content: Content) -> some View {
-    if spin.moving {
-      TimelineView(.animation) { _ in
-        content.rotationEffect(.degrees(spin.sample(at: CACurrentMediaTime()).angle))
-      }
-    } else {
-      content.rotationEffect(.degrees(spin.angle))
-    }
-  }
-}
-
-// Use opaque surfaces on older Macs and when transparency is disabled.
-private struct VoiceGlass<S: Shape>: ViewModifier {
-  @Environment(\.accessibilityReduceTransparency) private var opaque
-  let shape: S
-  var tint: Color?
-
-  func body(content: Content) -> some View {
-    if #available(macOS 26, *), !opaque {
-      content.glassEffect(.regular.tint(tint), in: shape)
-    } else {
-      content
-        .background(tint ?? .clear, in: shape)
-        .background(Color(nsColor: .windowBackgroundColor), in: shape)
-        .background { shape.stroke(.primary.opacity(0.16), lineWidth: 1.5) }
-        .shadow(color: .black.opacity(0.14), radius: 9, y: 4)
-    }
-  }
-}
-
-private struct VoiceMark: View {
-  let light: Double
-  let spin: VoiceSpin
-  let openness: CGFloat
-
-  var body: some View {
-    let tint = Color(red: 0.43 - 0.20 * light, green: 0.38 + 0.38 * light, blue: 1)
-    ZStack {
-      Color.clear
-        .modifier(VoiceGlass(shape: GlassBloom(), tint: tint.opacity(0.38 + light * 0.32)))
-        .modifier(RotateGlass(spin: spin))
-      HushCursor(openness: openness)
-        .fill(.primary, style: FillStyle(eoFill: true))
-        .frame(width: 22, height: 25).offset(x: 1, y: 1)
-    }.frame(width: 56, height: 55)
-  }
-}
-
-struct VoiceArtwork: View {
-  let from: VoiceStatus
-  let to: VoiceStatus
-  let elapsed: TimeInterval
-  var spin = VoiceSpin()
-  static let size = CGSize(width: 509, height: 440)
-  static let captionY: CGFloat = 121
-  static let pillY: CGFloat = 95
-
-  private var mix: CGFloat {
-    let t = min(1, max(0, elapsed / 0.30))
-    return t * t * (3 - 2 * t)
-  }
-  private func label(_ phase: VoiceStatus.Phase) -> some View {
-    Text(phase.rawValue).font(.system(size: 11, weight: .semibold))
-      .fixedSize()
-  }
-  private func reply(_ text: String, progress: CGFloat) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
-    return Text(text).font(.system(size: 17, weight: .medium)).tracking(-0.16)
-      .lineSpacing(4).multilineTextAlignment(.leading)
-      .lineLimit(9).fixedSize(horizontal: false, vertical: true)
-      .padding(.horizontal, 16).padding(.vertical, 11)
-      .modifier(VoiceGlass(shape: shape))
-      .frame(maxWidth: 357)
-      .scaleEffect(0.94 + progress * 0.06, anchor: .top)
-      .opacity(progress)
-  }
-
-  var body: some View {
-    let width = from.phase.width + (to.phase.width - from.phase.width) * mix
-    let change = from.phase != to.phase
-    let light = (from.bright ? 1 - mix : 0) + (to.bright ? mix : 0)
-    let movement = sin(mix * .pi)
-    let resting = (from.phase == .paused ? 1 - mix : 0) + (to.phase == .paused ? mix : 0)
-    let blink = change && from.phase != .paused && to.phase == .working ? pow(movement, 6) : 0
-    VStack(spacing: 0) {
-      ZStack {
-        ZStack {
-          if change && mix < 1 {
-            label(from.phase).offset(y: -14 * mix).opacity(1 - mix)
-          }
-          label(to.phase).offset(y: change ? 14 * (1 - mix) : 0).opacity(change ? mix : 1)
-        }.frame(height: 21).clipped().offset(x: -9)
-        Image(systemName: "stop.circle.fill")
-          .resizable().frame(width: 16, height: 16).offset(x: width / 2 - 14.5)
-      }
-      .frame(width: width, height: 27)
-      .modifier(VoiceGlass(shape: Capsule()))
-      .position(x: Self.size.width / 2, y: Self.pillY)
-    }
-    .overlay(alignment: .top) {
-      VoiceMark(light: light, spin: spin,
-                openness: (1 - resting) * (1 - blink))
-        .scaleEffect(1 + 0.035 * movement).offset(y: 26.5)
-    }
-    .overlay(alignment: .top) {
-      if to.slowConnection {
-        HStack(spacing: 5) {
-          Image(systemName: "wifi.exclamationmark").opacity(0.65)
-          Text("Slow connection")
-        }.font(.system(size: 11, weight: .semibold))
-          .frame(width: 126, height: 27)
-          .modifier(VoiceGlass(shape: Capsule()))
-          .opacity(from.slowConnection ? 1 : mix).offset(y: 115.5)
-      }
-    }
-    .overlay(alignment: .top) {
-      if !from.caption.isEmpty && from.caption != to.caption && mix < 1 {
-        reply(from.caption, progress: 1 - mix)
-          .offset(y: (from.slowConnection ? 158.5 : Self.captionY) - 8 * mix)
-      }
-      if !to.caption.isEmpty {
-        let show = from.caption == to.caption ? 1 : mix
-        reply(to.caption, progress: show)
-          .offset(y: (to.slowConnection ? 158.5 : Self.captionY) - 9 * (1 - show))
-      }
-    }
-    .frame(width: Self.size.width, height: Self.size.height)
-  }
-}
-
 private struct Transition: View {
   let old, new: VoiceStatus
   let spin: VoiceSpin
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let start = Date()
   var body: some View {
-    let animate = old.phase != new.phase || old.bright != new.bright ||
-      old.caption != new.caption || old.slowConnection != new.slowConnection
-    if reduceMotion || !animate {
+    if reduceMotion || old == new {
       VoiceArtwork(from: new, to: new, elapsed: 1, spin: reduceMotion ? VoiceSpin() : spin)
     } else {
-      // Limit label, color and blink transitions to their first 300 ms.
+      // Limit label, speech and blink transitions to their first 300 ms.
       let frames = (0...19).map { start.addingTimeInterval(Double($0) / 60) }
       TimelineView(.explicit(frames)) { tick in
         VoiceArtwork(from: old, to: new, elapsed: tick.date.timeIntervalSince(start), spin: spin)
       }
     }
-  }
-}
-
-/// One proposed step under the pill, in full, with the two possible answers.
-struct ReviewCard: View {
-  @Environment(\.accessibilityReduceTransparency) private var opaque
-  let job: Job
-  let waiting: Int
-  let decide: (Bool) -> Void
-
-  @ViewBuilder
-  private var actions: some View {
-    let skip = Button("Skip") { decide(false) }
-    let approve = Button("Do it") { decide(true) }
-    if #available(macOS 26, *), !opaque {
-      skip.buttonStyle(.glass)
-      approve.buttonStyle(.glassProminent)
-    } else {
-      skip.buttonStyle(.bordered)
-      approve.buttonStyle(.borderedProminent)
-    }
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 5) {
-      Text([job.app ?? "Hush", job.window ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-        + (waiting > 0 ? " · \(waiting) more after this" : ""))
-        .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(job.note).font(.system(size: 17)).lineSpacing(3)
-        .fixedSize(horizontal: false, vertical: true)
-      HStack(spacing: 8) {
-        Spacer()
-        actions
-      }.controlSize(.large).padding(.top, 7)
-    }
-    .padding(.leading, 16).padding([.trailing, .bottom], 12).padding(.top, 12)
-    .frame(width: 330)
-    .modifier(VoiceGlass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
   }
 }
 
@@ -361,7 +117,7 @@ final class VoiceOverlay {
   private var waiting = 0
   private var reviewShown = Date.distantPast
   private lazy var artwork = panel(VoiceArtwork.size)
-  private lazy var control = panel(CGSize(width: 20, height: 20))
+  private lazy var control = panel(VoiceArtwork.stopFrame.size)
   private lazy var card = panel(CGSize(width: 330, height: 100))
   private(set) lazy var stop = NSButton(title: "", target: self, action: #selector(stopListening))
 
@@ -407,12 +163,13 @@ final class VoiceOverlay {
   @objc private func stopListening() { desk?.stopFromPill() }
 
   @objc private func place() {
-    guard let screen = NSScreen.screens.first, let status else { return }
+    guard let screen = NSScreen.screens.first, status != nil else { return }
     let center = screen.frame.midX
     let top = screen.frame.maxY - max(5, screen.safeAreaInsets.top - 25)
-    artwork.setFrameTopLeftPoint(CGPoint(x: center - VoiceArtwork.size.width / 2, y: top))
-    control.setFrameTopLeftPoint(CGPoint(x: center + status.phase.width / 2 - 24.5,
-                                         y: top - VoiceArtwork.pillY + 10))
+    let left = center - VoiceArtwork.size.width / 2
+    artwork.setFrameTopLeftPoint(CGPoint(x: left, y: top))
+    let target = VoiceArtwork.stopFrame
+    control.setFrameTopLeftPoint(CGPoint(x: left + target.minX, y: top - target.minY))
     card.setFrameTopLeftPoint(CGPoint(x: center - card.frame.width / 2, y: top - VoiceArtwork.captionY))
   }
 
@@ -527,7 +284,7 @@ final class VoiceOverlay {
     let review = desk.draft.isEmpty ? reviews.first : nil
     let line = review == nil ? caption(desk) : ""
     guard var next = VoiceStatus.current(loading: desk.micBusy, listening: desk.listening,
-          jobs: desk.jobs, draft: desk.draft, caption: line, slowConnection: slow) else {
+          jobs: desk.jobs, draft: desk.draft, caption: line, slowConnection: review == nil && slow) else {
       hide()
       return
     }
