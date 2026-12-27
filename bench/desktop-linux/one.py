@@ -1,0 +1,86 @@
+"""Run inside the offline container. One fresh X server and session bus per task."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from time import monotonic
+
+from goals import solve, Blocked
+
+
+def run(*args):
+    return subprocess.run(args, capture_output=True, text=True, timeout=20)
+
+
+def desktop_name(package):
+    files = run("dpkg-query", "-L", package)
+    choices = []
+    for item in files.stdout.splitlines():
+        if not item.startswith("/usr/share/applications/") or not item.endswith(".desktop"):
+            continue
+        text = Path(item).read_text().partition("[Desktop Entry]")[2].split("\n[", 1)[0]
+        match = re.search(r"^Name=(.+)$", text, re.M)
+        if match and not re.search(r"^(Hidden|NoDisplay)=true$", text, re.M):
+            choices.append(match[1])
+    if len(choices) != 1:
+        raise Blocked("no unique desktop entry")
+    return choices[0]
+
+
+def trial(package, task, data):
+    if not Path("/.dockerenv").exists() or os.getuid() == 0 or not os.environ.get("DISPLAY"):
+        raise SystemExit("Run only in a disposable desktop")
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    runtime.mkdir(mode=0o700)
+    app = desktop_name(package)
+    data["app"] = app
+    events = data["events"] = []
+
+    def call(verb, *args):
+        if len(events) >= 40 or verb not in {"observe", "act", "plan"}:
+            raise Blocked("call limit")
+        start = monotonic()
+        reply = run("hush", verb, app, *args)
+        elapsed = round(1000 * (monotonic() - start), 2)
+        text = reply.stdout if not reply.returncode else reply.stderr
+        events.append(dict(verb=verb, args=args, ms=elapsed, reply=text[:16000], code=reply.returncode))
+        if reply.returncode:
+            raise Blocked(f"{verb} failed")
+        if verb == "act":
+            steps = sum(arg != "--full" for arg in args)
+            if f"# {steps}/{steps} steps" not in text or "# stopped at step" in text:
+                raise Blocked("action stopped")
+        return text
+
+    # Include the first launch in cold time. Count the proof reads inside the task time.
+    started = monotonic()
+    view = call("observe", "--full")
+    while not re.search(r"^ *[a-z]\d+ ", view, re.M):
+        if monotonic() - started > 12:
+            raise Blocked("no controls")
+        view = call("observe", "--full")
+    data["launch_ms"] = round(1000 * (monotonic() - started), 2)
+    warm = monotonic()
+    try:
+        solve(call, task)
+        data["verified"] = True
+    finally:
+        data["warm_ms"] = round(1000 * (monotonic() - warm), 2)
+
+
+def main():
+    name = sys.argv[1]
+    task = json.loads(Path("/tasks.json").read_text())[name]
+    data = dict(package=name, verified=False)
+    try:
+        trial(name, task, data)
+    except (Blocked, subprocess.TimeoutExpired) as exc:
+        data["blocked"] = str(exc)
+    print(json.dumps(data))
+
+
+if __name__ == "__main__":
+    main()

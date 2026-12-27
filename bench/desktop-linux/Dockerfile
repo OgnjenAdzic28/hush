@@ -7,5 +7,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && rm -rf /var/lib/apt/lists/*
 COPY hush /usr/local/bin/hush
 RUN ldd /usr/local/bin/hush && /usr/local/bin/hush --version
+COPY goals.py one.py tasks.json /
 USER ubuntu
-ENV HOME=/home/ubuntu LANG=C.UTF-8 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1
+ENV HOME=/home/ubuntu LANG=C.UTF-8 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 \
+    XDG_RUNTIME_DIR=/tmp/seat PYTHONDONTWRITEBYTECODE=1 HUSH_SESSION=trial
+ENTRYPOINT ["timeout","-k","5","90","xvfb-run","-a","dbus-run-session","--","python3","/one.py"]

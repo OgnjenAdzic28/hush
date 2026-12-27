@@ -1,0 +1,57 @@
+{
+  "abiword": [
+    "draft",
+    "Plan 104",
+    "Plan 205"
+  ],
+  "gnumeric": [
+    "sheet",
+    "A1",
+    "12",
+    "B1",
+    "24"
+  ],
+  "galculator": [
+    "math",
+    "37",
+    "+",
+    "54",
+    "91",
+    "*",
+    "2",
+    "182"
+  ],
+  "gnome-clocks": [
+    "visit",
+    "Stopwatch",
+    "Timer"
+  ],
+  "gnome-characters": [
+    "search",
+    "rocket"
+  ],
+  "gucharmap": [
+    "visit_restore",
+    "Greek",
+    "Cyrillic"
+  ],
+  "kwrite": [
+    "draft",
+    "Window 9",
+    "Window 10"
+  ],
+  "focuswriter": [
+    "draft",
+    "Page 36",
+    "Page 48"
+  ],
+  "xournalpp": [
+    "visit",
+    "Eraser",
+    "Pen"
+  ],
+  "gnome-font-viewer": [
+    "search",
+    "Mono"
+  ]
+}
