@@ -39,7 +39,7 @@ def recognize(app, *glyph):
         return run("tesseract", frame, "stdout", "--psm", "11")
 
 
-def desktop_name(package):
+def desktop_name(package, data):
     files = run("dpkg-query", "-L", package)
     choices = {}
     for item in files.stdout.splitlines():
@@ -53,6 +53,7 @@ def desktop_name(package):
             and not re.search(r"^(Hidden|NoDisplay)=true$", text, re.MULTILINE)
         ):
             choices[Path(item).stem] = match[1]
+    data["entries"] = sorted(choices)
     return choose_entry(package, choices)
 
 
@@ -79,7 +80,9 @@ def trial(package, task, data):
         "--load=module-native-protocol-unix",
     )
     data["virtual_audio"] = audio.returncode == 0
-    app = desktop_name(package)
+    for folder in ("Documents", "Desktop", "Pictures", "Videos", "Music", "Downloads"):
+        (Path.home() / folder).mkdir(exist_ok=True)
+    app = desktop_name(package, data)
     data["app"] = app
     events = data["events"] = []
 
@@ -94,7 +97,13 @@ def trial(package, task, data):
                 if not reply.returncode:
                     screen = next(e["reply"] for e in reversed(events) if e["verb"] == "observe")
                     try:
-                        reply.stdout = target(screen, args[0], json.loads(path.read_text()))
+                        view = json.loads(path.read_text())
+                        # Keep only geometry and refs so an overlap or a panel using
+                        # its own coordinate system can be diagnosed after teardown.
+                        data["layout"] = {
+                            item["ref"]: item["frame"] for item in view["elements"][:2500]
+                        }
+                        reply.stdout = target(screen, args[0], view)
                     except (OSError, ValueError, IndexError, KeyError, TypeError):
                         reply.returncode = 1
                         reply.stderr = "unverified control bounds"
@@ -106,6 +115,8 @@ def trial(package, task, data):
             {"verb": verb, "args": args, "ms": elapsed, "reply": text[:16000], "code": reply.returncode}
         )
         if reply.returncode:
+            if verb == "observe" and "start_index" not in data:
+                data["apps"] = run("hush", "apps").stdout[:512]
             raise Blocked(f"{verb} failed")
         if verb == "act":
             steps = len(args)

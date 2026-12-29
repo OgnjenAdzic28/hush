@@ -87,6 +87,23 @@ def decode(package, output):
     return {"package": package, "verified": False, "blocked": "missing or invalid trial record"}
 
 
+def collect(cases, path):
+    all_trials = {key: {"package": key, "verified": False, "blocked": "not run"} for key in cases}
+    path.write_text(json.dumps(all_trials, indent=2))
+    for package in cases:
+        try:
+            entry = all_trials[package] = run(package)
+        except subprocess.TimeoutExpired:
+            # We cannot establish that the old container stopped. Never start
+            # another desktop on this runner after losing the Docker client.
+            all_trials[package]["blocked"] = "host timeout"
+            path.write_text(json.dumps(all_trials, indent=2))
+            break
+        path.write_text(json.dumps(all_trials, indent=2))
+        print(package, "verified" if entry["verified"] else entry.get("blocked", "failed"))
+    return all_trials
+
+
 def main():
     if not (
         os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -101,12 +118,7 @@ def main():
         raise SystemExit("Requires a hosted Linux runner")
     path = Path(os.environ["RUNNER_TEMP"]) / "trials.json"
     cases = json.loads(Path(__file__).with_name("tasks.json").read_text())
-    all_trials = {key: {"package": key, "verified": False, "blocked": "not run"} for key in cases}
-    path.write_text(json.dumps(all_trials, indent=2))
-    for package in cases:
-        entry = all_trials[package] = run(package)
-        path.write_text(json.dumps(all_trials, indent=2))
-        print(package, "verified" if entry["verified"] else entry.get("blocked", "failed"))
+    all_trials = collect(cases, path)
     successes = sum(t["verified"] for t in all_trials.values())
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         print(f"### {successes}/{len(cases)} tasks verified\n", file=summary)
